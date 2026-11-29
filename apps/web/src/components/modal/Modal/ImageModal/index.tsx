@@ -127,7 +127,7 @@ function ImageModal({
       src={src}
       alt={imageAlt}
       draggable={isMobileNavigation ? false : undefined}
-      onLoad={isRoomGallery ? () => swiperRef.current?.updateAutoHeight() : undefined}
+      onLoad={isDesktopGallery ? () => swiperRef.current?.updateAutoHeight() : undefined}
       style={{
         transform: `translate(${translate.x}px, ${translate.y}px) scale(${scale})`,
       }}
@@ -138,7 +138,7 @@ function ImageModal({
     <Swiper
       className={styles.slides}
       initialSlide={selectedIndex}
-      autoHeight
+      autoHeight={!isMobileNavigation}
       allowTouchMove={isMobileNavigation && scale === 1}
       touchEventsTarget="container"
       focusableElements="input, select, option, textarea, video, label"
@@ -146,6 +146,9 @@ function ImageModal({
         swiperRef.current = swiper;
       }}
       onSlideChange={({ activeIndex }) => setSelectedIndex(activeIndex)}
+      onClick={(swiper, event) => {
+        if (isMobileNavigation && event.target === swiper.slides[swiper.activeIndex]) onClose();
+      }}
     >
       {imageList.map((src, index) => (
         <SwiperSlide
@@ -153,30 +156,36 @@ function ImageModal({
           key={index}
           aria-hidden={index !== selectedIndex}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) onClose();
+            if (!isMobileNavigation && event.target === event.currentTarget) onClose();
           }}
         >
-          {renderImage(src, index === selectedIndex)}
+          {isMobileNavigation ? (
+            <div className={styles['mobile-gallery__photo']}>
+              {renderImage(src, index === selectedIndex)}
+              {index === selectedIndex && scale === 1 && imageList.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className={`${styles['mobile-gallery__tap']} ${styles['mobile-gallery__tap--previous']}`}
+                    aria-label="이전 건물 사진"
+                    aria-disabled={selectedIndex === 0}
+                    onClick={() => navigateImage(-1)}
+                  />
+                  <button
+                    type="button"
+                    className={`${styles['mobile-gallery__tap']} ${styles['mobile-gallery__tap--next']}`}
+                    aria-label="다음 건물 사진"
+                    aria-disabled={selectedIndex === imageList.length - 1}
+                    onClick={() => navigateImage(1)}
+                  />
+                </>
+              )}
+            </div>
+          ) : (
+            renderImage(src, index === selectedIndex)
+          )}
         </SwiperSlide>
       ))}
-      {isMobileNavigation && scale === 1 && imageList.length > 1 && (
-        <div slot="container-end">
-          <button
-            type="button"
-            className={`${styles['mobile-gallery__tap']} ${styles['mobile-gallery__tap--previous']}`}
-            aria-label="이전 건물 사진"
-            aria-disabled={selectedIndex === 0}
-            onClick={() => navigateImage(-1)}
-          />
-          <button
-            type="button"
-            className={`${styles['mobile-gallery__tap']} ${styles['mobile-gallery__tap--next']}`}
-            aria-label="다음 건물 사진"
-            aria-disabled={selectedIndex === imageList.length - 1}
-            onClick={() => navigateImage(1)}
-          />
-        </div>
-      )}
     </Swiper>
   ) : (
     renderImage(imageList[selectedIndex])

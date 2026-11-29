@@ -125,13 +125,28 @@
 }
 
 .mobile-gallery {
-  position: relative;
-  display: flex;
-  width: calc(100% - 68px);
+  position: absolute;
+  inset: 0;
   touch-action: none;
 
+  .slides {
+    height: 100%;
+  }
+
+  [class~="swiper-slide"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
   .image {
+    max-width: calc(100vw - 68px);
     max-height: calc(100dvh - 100px);
+  }
+
+  &__photo {
+    position: relative;
   }
 
   &__tap {
