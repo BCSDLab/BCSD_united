@@ -37,6 +37,7 @@ export default function ReportForm({ articleId, onClose, isModal }: ReportFormPr
       return;
     }
 
+    logItemPostReportConfirm();
     const selectedOptions = options.filter((option) => selectedReason.includes(option.value));
     try {
       await reportArticle({
@@ -53,10 +54,7 @@ export default function ReportForm({ articleId, onClose, isModal }: ReportFormPr
       }
     } catch {
       showToast('error', '신고 중 오류가 발생했습니다. 다시 시도해주세요.');
-
-      return;
     }
-    logItemPostReportConfirm();
   };
 
   return (

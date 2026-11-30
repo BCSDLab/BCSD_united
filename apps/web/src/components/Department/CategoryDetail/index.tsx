@@ -6,6 +6,7 @@ import { DEPARTMENT_CATEGORIES } from 'components/Department/categories';
 import { formatUpdatedAt } from 'components/Department/formatUpdatedAt';
 import useKeywordSearch from 'components/Department/useKeywordSearch';
 import { BUS_FEEDBACK_FORM } from 'static/bus';
+import useLogger from 'utils/hooks/analytics/useLogger';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 
 import CategoryDetailDesktop from './CategoryDetailDesktop';
@@ -19,6 +20,7 @@ interface CategoryDetailPageProps {
 
 export default function CategoryDetailPage({ category }: CategoryDetailPageProps) {
   const isMobile = useMediaQuery();
+  const logger = useLogger();
   const { searchValue, keyword, changeSearchValue } = useKeywordSearch();
 
   const { data } = useQuery({
@@ -27,6 +29,18 @@ export default function CategoryDetailPage({ category }: CategoryDetailPageProps
   });
 
   const updatedAt = data?.updated_at ? formatUpdatedAt(data.updated_at) : DEPARTMENT_INFO_UPDATED_AT_FALLBACK;
+
+  const handleSearchSubmit = () => {
+    if (!searchValue.trim()) {
+      return;
+    }
+
+    logger.actionEventClick({
+      event_name: 'DA2',
+      event_label: 'department__department_list__search__click',
+      value: searchValue.trim(),
+    });
+  };
 
   const handleFeedbackClick = () => {
     window.open(BUS_FEEDBACK_FORM);
@@ -37,6 +51,7 @@ export default function CategoryDetailPage({ category }: CategoryDetailPageProps
     categoryName: DEPARTMENT_CATEGORIES.find((item) => item.category === category)?.title ?? '',
     searchValue,
     onSearchChange: changeSearchValue,
+    onSearchSubmit: handleSearchSubmit,
     departments: data?.departments ?? [],
     isLoaded: !!data,
     onFeedbackClick: handleFeedbackClick,

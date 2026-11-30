@@ -62,15 +62,20 @@ export default function CallvanPageLayout({
     author !== 'ALL' ||
     joined;
 
-  const getBackEventLabel = () => {
-    if (routeLocation.pathname === ROUTES.Callvan()) return 'callvan_back';
-    if (routeLocation.pathname === ROUTES.CallvanAdd()) return 'callvan_write_back';
-
-    return '';
+  const logBack = () => {
+    if (routeLocation.pathname === ROUTES.Callvan()) {
+      logger.actionEventClick({
+        event_name: 'DA2',
+        event_label: 'callvan__callvan_list__navigation__back__click',
+        value: '뒤로가기',
+      });
+    } else if (routeLocation.pathname === ROUTES.CallvanAdd()) {
+      logger.actionEventClick({ event_label: 'callvan_write_back', team: 'CAMPUS', value: '' });
+    }
   };
 
   const handleBack = () => {
-    logger.actionEventClick({ event_label: getBackEventLabel(), team: 'CAMPUS', value: '' });
+    logBack();
     router.history.back();
   };
 
