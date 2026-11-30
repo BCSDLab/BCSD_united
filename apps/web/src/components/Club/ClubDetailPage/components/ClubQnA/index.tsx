@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from 'react';
 
 import ClubQnACard from 'components/Club/ClubDetailPage/components/ClubQnACard';
 import useClubQnA from 'components/Club/ClubDetailPage/hooks/useClubQnA';
-import useLogger from 'utils/hooks/analytics/useLogger';
+import useClubLogger from 'components/Club/hooks/useClubLogger';
 import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
 
 import styles from './ClubQnA.module.scss';
@@ -19,13 +19,9 @@ interface ClubQnAProps {
 export default function ClubQnA({ isManager, openModal, clubId, openAuthModal, setQnA, setReplyId }: ClubQnAProps) {
   const { clubQnAData } = useClubQnA(clubId);
   const isLoggedIn = useIsLoggedIn();
-  const logger = useLogger();
+  const { logClub } = useClubLogger();
   const hadleClickAddButton = () => {
-    logger.actionEventClick({
-      team: 'CAMPUS',
-      event_label: 'club_Q&A_add',
-      value: 'Q&A',
-    });
+    logClub('club__club_detail__qna_write__entry__click', '질의응답 추가');
     if (!isLoggedIn) {
       openAuthModal();
     } else {

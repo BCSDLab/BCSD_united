@@ -5,8 +5,8 @@ import UpArrow from 'assets/svg/Club/event-filter-up-arrow.svg';
 import ClubEventCard from 'components/Club/ClubDetailPage/components/ClubEventCard';
 import ClubEventDetailView from 'components/Club/ClubDetailPage/components/ClubEventDetailView';
 import { useClubEventList } from 'components/Club/ClubDetailPage/hooks/useClubEvent';
+import useClubLogger from 'components/Club/hooks/useClubLogger';
 import { NO_SELECTED_EVENT_ID } from 'static/club';
-import useLogger from 'utils/hooks/analytics/useLogger';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 
 import styles from './ClubEventList.module.scss';
@@ -35,7 +35,7 @@ export default function ClubEventList({
   setEventId,
   clubName,
 }: ClubEventListProps) {
-  const logger = useLogger();
+  const { logClub } = useClubLogger();
   const isMobile = useMediaQuery();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState<'RECENT' | 'UPCOMING' | 'ONGOING' | 'ENDED'>('RECENT');
@@ -50,11 +50,7 @@ export default function ClubEventList({
   };
 
   const handleStatusSelect = (value: 'RECENT' | 'UPCOMING' | 'ONGOING' | 'ENDED') => {
-    logger.actionEventClick({
-      team: 'CAMPUS',
-      event_label: 'club_event_filter',
-      value: `${getStatusLabel(value)}`,
-    });
+    logClub('club__club_detail__filter__event_status__click', getStatusLabel(value));
     setSelectedStatus(value);
     setIsOpen(false);
   };
