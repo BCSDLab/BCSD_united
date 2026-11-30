@@ -106,10 +106,6 @@ const roomPanelHref = (id: string) => ROUTES.Room() + stringifySearch({ roomId: 
 
 const loadPage = definePageLoad(async ({ params, queryClient }, cacheControl, serverRequest) => {
   const { id } = params;
-  if (!isMobileView(serverRequest.device)) {
-    throw redirect({ href: roomPanelHref(id), statusCode: 302 });
-  }
-
   if (!id) {
     cacheControl.enablePublicCache(`public, s-maxage=${ROOM_EDGE_CACHE_SECONDS}, stale-while-revalidate=300`);
     throw notFound();
@@ -123,6 +119,10 @@ const loadPage = definePageLoad(async ({ params, queryClient }, cacheControl, se
       throw notFound();
     }
     throw error;
+  }
+
+  if (!isMobileView(serverRequest.device)) {
+    throw redirect({ href: roomPanelHref(id), statusCode: 302 });
   }
 
   cacheControl.enablePublicCache(`public, s-maxage=${ROOM_EDGE_CACHE_SECONDS}, stale-while-revalidate=300`);
