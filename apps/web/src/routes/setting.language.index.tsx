@@ -6,7 +6,8 @@ import { createServerFn } from '@tanstack/react-start';
 import { languageQueries } from 'api/language/queries';
 import Layout from 'components/layout';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
-import { LANGUAGE_CODES, LANGUAGE_NATIVE_NAMES, type LanguageCode } from 'static/language';
+import { LANGUAGE_CODES, LANGUAGE_LOG_VALUES, LANGUAGE_NATIVE_NAMES, type LanguageCode } from 'static/language';
+import useLogger from 'utils/hooks/analytics/useLogger';
 import { parseLanguage } from 'utils/language/language';
 import { useLanguage } from 'utils/language/useLanguage';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
@@ -32,6 +33,7 @@ function useLanguageOptions(): Array<{ code: LanguageCode; name: string }> {
 function LanguageSettingPage() {
   const { language, changeLanguage } = useLanguage();
   const options = useLanguageOptions();
+  const logger = useLogger();
   const [pendingLanguage, setPendingLanguage] = useState<LanguageCode | null>(null);
   const { mutate } = useMutation({
     mutationFn: changeLanguage,
@@ -63,6 +65,12 @@ function LanguageSettingPage() {
                   disabled={isChanging}
                   onChange={() => {
                     if (code === language) return;
+                    logger.actionEventClick({
+                      event_name: 'DA1',
+                      event_label: 'account__language_setting__language_setting__select',
+                      value: LANGUAGE_LOG_VALUES[code],
+                      event_category: 'select',
+                    });
                     setPendingLanguage(code);
                     mutate(code);
                   }}

@@ -99,6 +99,10 @@ function DetailContent({ recruitment, onEdit, onDelete }: DetailContentProps) {
       teamQueries.detail(recruitment.id, isLoggedIn),
       (data) => data.translation_source_version,
     ),
+    logLabels: {
+      request: 'team_recruit__team_detail__translation__request__click',
+      original: 'team_recruit__team_detail__translation__original__click',
+    },
   });
   // 번역을 보여주는 동안에만 제목·소개·지원 자격을 번역문으로 바꾼다
   const { translated } = translation;
