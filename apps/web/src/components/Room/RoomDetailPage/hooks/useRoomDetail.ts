@@ -12,18 +12,7 @@ const useRoomDetail = (id: string) => {
     if (!roomDetail) throw error;
   }
 
-  const roomOptions = Object.entries(roomDetail || {}).reduce((acc, [key, val]) => {
-    if (key.startsWith('opt')) {
-      return {
-        ...acc,
-        [key]: val,
-      };
-    }
-
-    return acc;
-  }, {});
-
-  return { roomDetail, roomOptions };
+  return { roomDetail };
 };
 
 export default useRoomDetail;
