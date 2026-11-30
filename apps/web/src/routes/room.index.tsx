@@ -64,9 +64,10 @@ function RoomPage() {
   useBlocker({
     disabled: !hasSelection,
     enableBeforeUnload: false,
+    // 뒤로가기 로그는 헤더 화살표만 대상이라 브라우저 뒤로가기는 패널만 닫는다
     shouldBlockFn: ({ action }) => {
       if (action !== 'BACK') return false;
-      handleBack();
+      closeSelection();
 
       return true;
     },

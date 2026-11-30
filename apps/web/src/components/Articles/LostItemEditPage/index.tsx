@@ -98,8 +98,8 @@ export default function LostItemEditPage({ articleId }: LostItemEditPageProps) {
       delete_image_ids: deleteImageIds,
     };
 
-    await putLostItem(data);
     logLostItemModifyComplete(type === 'LOST' ? '분실물' : '습득물');
+    await putLostItem(data);
     router.navigate({ href: ROUTES.LostItemDetail({ id: String(articleId) }), replace: true });
   };
 

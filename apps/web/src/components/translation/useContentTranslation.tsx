@@ -13,6 +13,8 @@ import { translationQueries, translationQueryKeys } from 'api/translation/querie
 import type { Portal } from 'components/modal/Modal/PortalProvider';
 import type { TranslateButtonState } from 'components/translation/TranslateButton';
 import TranslationErrorModal from 'components/translation/TranslationErrorModal';
+import type { NamingRuleEventLabel } from 'lib/gtag';
+import useLogger from 'utils/hooks/analytics/useLogger';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
 import { useIsLanguageSettled, useLanguage } from 'utils/language/useLanguage';
 import { TranslationRequestError } from 'utils/translation/translateContent';
@@ -32,6 +34,14 @@ export function translationSource<TData, TError, TQueryKey extends QueryKey>(
   };
 }
 
+/** 번역 버튼과 안내 모달의 로그 label. 넘기지 않은 로그는 보내지 않으므로, 명세에 그 로그가 없는 화면은 비워 둔다. */
+export interface TranslationLogLabels {
+  request: NamingRuleEventLabel;
+  original: NamingRuleEventLabel;
+  unavailable?: NamingRuleEventLabel;
+  failed?: NamingRuleEventLabel;
+}
+
 export interface UseContentTranslationOptions {
   /** 번역할 원문의 종류 */
   resourceType: TranslationResourceType;
@@ -44,6 +54,7 @@ export interface UseContentTranslationOptions {
   source: TranslationSource;
   /** `false`면 원문 언어를 확인하지 않아 버튼을 보여주지 않는다. 쪽지처럼 많은 원문을 화면에 보일 때만 확인할 때 쓴다. */
   enabled?: boolean;
+  logLabels?: TranslationLogLabels;
 }
 
 /**
@@ -63,7 +74,9 @@ export default function useContentTranslation<T>({
   sourceVersion,
   source,
   enabled = true,
+  logLabels,
 }: UseContentTranslationOptions) {
+  const logger = useLogger();
   const { language } = useLanguage();
   const isLanguageSettled = useIsLanguageSettled();
   const queryClient = useQueryClient();
@@ -113,17 +126,29 @@ export default function useContentTranslation<T>({
   // 번역 중이거나 번역을 보고 있으면, 원문 버전이 바뀌어 원문 언어를 다시 확인하는 동안에도 버튼을 보여준다
   const canTranslate = sourceLanguage?.data?.translation_required === true || isTranslating || isShowingTranslation;
 
+  const logTranslation = (
+    event_label: NamingRuleEventLabel | undefined,
+    value: string,
+    event_category: 'click' | 'exposure' = 'click',
+  ) => {
+    if (event_label) logger.actionEventClick({ event_name: 'DA1', event_label, value, event_category });
+  };
+
   const openErrorModal = (type: 'failed' | 'unavailable') => {
+    if (type === 'unavailable') logTranslation(logLabels?.unavailable, '번역미제공', 'exposure');
+    else logTranslation(logLabels?.failed, '번역실패', 'exposure');
     portalManager.open((portal: Portal) => <TranslationErrorModal type={type} onClose={portal.close} />);
   };
 
   const toggle = async () => {
     if (isTranslating || !sourceVersion) return;
     if (isShowingTranslation) {
+      logTranslation(logLabels?.original, '원문보기');
       setShownKey(null);
 
       return;
     }
+    logTranslation(logLabels?.request, '번역');
     if (translation) {
       setShownKey(activeKey);
 

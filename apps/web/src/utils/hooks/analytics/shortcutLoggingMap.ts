@@ -1,15 +1,12 @@
-import type { LoggingEventName, LoggingTarget, LoggingTeam, NamingRuleEventLabel } from 'lib/gtag';
+import type { LoggingEventName, LoggingTarget, NamingRuleEventLabel } from 'lib/gtag';
 import type { SubmenuTitle } from 'static/category';
 
 type ShortcutPosition = 'header' | 'footer';
 
-/**
- * 헤더·푸터 바로가기 로깅. 기존 로깅은 team과 공용 label(header·footer)을 쓰고,
- * 네이밍룰 v1.0으로 바꾼 서비스는 event_name과 위치별 label을 쓴다.
- */
-type ShortcutLoggingInfo =
-  | { team: LoggingTeam; value: string }
-  | ({ event_name: LoggingEventName; value: string } & Record<ShortcutPosition, NamingRuleEventLabel>);
+type ShortcutLoggingInfo = { event_name: LoggingEventName; value: string } & Record<
+  ShortcutPosition,
+  NamingRuleEventLabel
+>;
 
 export const SHORTCUT_LOGGING_MAP: Partial<Record<SubmenuTitle, ShortcutLoggingInfo>> = {
   공지사항: {
@@ -72,15 +69,24 @@ export const SHORTCUT_LOGGING_MAP: Partial<Record<SubmenuTitle, ShortcutLoggingI
     header: 'department__header__department_entry__header_entry__click',
     footer: 'department__footer__department_entry__footer_entry__click',
   },
-  '코인 사장님': { team: 'BUSINESS', value: '코인 사장님' },
   쪽지: {
     event_name: 'DA2',
     value: '쪽지',
     header: 'chat__header__chat_entry__header_entry__click',
     footer: 'chat__footer__chat_entry__footer_entry__click',
   },
-  동아리: { team: 'CAMPUS', value: '동아리' },
-  '팀원 모집': { team: 'CAMPUS', value: '팀원 모집' },
+  동아리: {
+    event_name: 'DA1',
+    value: '동아리',
+    header: 'club__header__club_entry__header_entry__click',
+    footer: 'club__footer__club_entry__footer_entry__click',
+  },
+  '팀원 모집': {
+    event_name: 'DA1',
+    value: '팀원 모집',
+    header: 'team_recruit__header__team_recruit_entry__header_entry__click',
+    footer: 'team_recruit__footer__team_recruit_entry__footer_entry__click',
+  },
 };
 
 /** 헤더·푸터 바로가기 클릭 로그. 로깅 대상이 아닌 메뉴면 `null`이다 */
@@ -91,7 +97,5 @@ export const getShortcutLog = (
   const info = SHORTCUT_LOGGING_MAP[title];
   if (!info) return null;
 
-  if ('event_name' in info) return { event_name: info.event_name, event_label: info[position], value: info.value };
-
-  return { team: info.team, event_label: position, value: info.value };
+  return { event_name: info.event_name, event_label: info[position], value: info.value };
 };

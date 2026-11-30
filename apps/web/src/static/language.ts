@@ -15,3 +15,14 @@ export const LANGUAGE_NATIVE_NAMES: Record<LanguageCode, string> = {
   'my-MM': 'မြန်မာဘာသာ',
   'ja-JP': '日本語',
 };
+
+// 로그 value는 화면 표기와 관계없이 명세의 표준 이름으로 보낸다
+export const LANGUAGE_LOG_VALUES: Record<LanguageCode, string> = {
+  'ko-KR': '한국어',
+  'en-US': '영어',
+  'zh-Hans': '중국어간체',
+  'mn-MN': '몽골어',
+  'uz-Latn': '우즈베크어',
+  'my-MM': '미얀마어',
+  'ja-JP': '일본어',
+};

@@ -101,6 +101,10 @@ function LostItemDetailPage({ articleId }: LostItemDetailPageProps) {
       articleQueries.lostItemDetail(isLoggedIn, articleId),
       (data) => data.translation_source_version,
     ),
+    logLabels: {
+      request: 'board__lost_item_detail__translation__request__click',
+      original: 'board__lost_item_detail__translation__original__click',
+    },
   });
   // 번역을 보여주는 동안에만 습득 장소와 내용을 번역문으로 바꾼다
   const shownPlace = translation.translated?.found_place ?? found_place;

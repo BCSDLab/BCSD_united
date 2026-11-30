@@ -39,8 +39,8 @@ export default function PlaceSelect({
   const { containerRef } = useOutsideClick({ onOutsideClick: closeDropdown });
 
   const handleSelectBoxClick = () => {
+    if (!dropdownOpen) logBoxClick();
     toggleDropdown();
-    logBoxClick();
   };
 
   const handleDropdownItemClick = (locationName: LocationDisplay) => {
