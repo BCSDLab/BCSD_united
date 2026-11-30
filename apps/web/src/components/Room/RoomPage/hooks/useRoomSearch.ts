@@ -5,7 +5,7 @@ import { roomQueries } from 'api/room/queries';
 import filterRoomsByName from 'components/Room/utils/filterRoomsByName';
 import useParamsHandler from 'utils/hooks/routing/useParamsHandler';
 
-export default function useRoomSearch() {
+export default function useRoomSearch({ replacePage = false }: { replacePage?: boolean } = {}) {
   const { data } = useQuery(roomQueries.list());
   const { searchParams, setParams } = useParamsHandler();
   const keyword = searchParams.get('keyword') ?? '';
@@ -13,7 +13,7 @@ export default function useRoomSearch() {
   const rooms = data?.lands;
   const results = useMemo(() => filterRoomsByName(rooms, keyword), [rooms, keyword]);
 
-  const searchRooms = (value: string) => setParams({ keyword: value || undefined, roomId: undefined });
+  const searchRooms = (value: string) => setParams({ keyword: value || undefined, roomId: undefined }, { replacePage });
   const clearLinkedRoom = () => {
     if (linkedRoomId !== null) void setParams({ roomId: undefined }, { replacePage: true });
   };
