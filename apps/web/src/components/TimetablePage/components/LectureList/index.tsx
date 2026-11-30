@@ -110,13 +110,15 @@ function CurrentSemesterLectureList({
       myLectures={myLectures}
       selectedLecture={tempLecture ?? undefined}
       semester={currentSemester}
-      onClickRow={(clickedLecture) => {
+      onClickRow={(clickedLecture, options) => {
         if ('lecture_id' in clickedLecture) return;
-        logger.actionEventClick({
-          event_name: 'DA1',
-          event_label: 'timetable__timetable_edit__lecture_add__lecture_entry__click',
-          value: clickedLecture.name,
-        });
+        if (!options?.isDoubleClick) {
+          logger.actionEventClick({
+            event_name: 'DA1',
+            event_label: 'timetable__timetable_edit__lecture_add__lecture_entry__click',
+            value: clickedLecture.name,
+          });
+        }
         updateTempLecture(clickedLecture);
       }}
       onDoubleClickRow={(clickedLecture) => {
@@ -200,7 +202,7 @@ function LectureList({ timetableFrameId, semester }: { timetableFrameId: number;
   const logger = useLogger();
 
   const { onClickSearchButton, onKeyDownSearchInput, value: searchValue, searchInputRef } = useSearch();
-  const { value: departmentFilterValue, onChangeSelect: onChangeDeptSelect } = useSelect();
+  const { value: departmentFilterValue, onChangeSelect: onChangeDeptSelect } = useSelect('전체');
 
   const { myLectures } = useMyLectures(timetableFrameId, semester);
 

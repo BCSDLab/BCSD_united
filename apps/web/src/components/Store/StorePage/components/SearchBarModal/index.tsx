@@ -28,7 +28,10 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
   const router = useRouter();
   const { backgroundRef } = useOutsideClick({ onOutsideClick: onClose });
   useEscapeKeyDown({ onEscape: onClose });
+  // 진입 때 준 자동 포커스는 기록하지 않고, 그 상태에서 처음 누르거나 입력할 때 기록한다
+  const hasPendingAutoFocusLog = useRef(false);
   useEffect(() => {
+    hasPendingAutoFocusLog.current = true;
     storeRef.current?.focus();
   }, []);
   const debounceTimeout = useRef<null | NodeJS.Timeout>(null);
@@ -58,6 +61,21 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
     onClose();
   };
 
+  const logSearchEntry = () => {
+    const currentCategoryId = Number(params.category);
+    logger.actionEventClick({
+      event_name: 'DA1',
+      event_label: 'shop__shop_list__search__click',
+      value: categories.shop_categories.find((category) => category.id === currentCategoryId)?.name || '전체보기',
+    });
+  };
+
+  const logAutoFocusedEntry = () => {
+    if (!hasPendingAutoFocusLog.current) return;
+    hasPendingAutoFocusLog.current = false;
+    logSearchEntry();
+  };
+
   return (
     <div className={styles['search-bar-modal__background']} ref={backgroundRef}>
       <div className={styles['search-bar-modal__container']}>
@@ -70,23 +88,21 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
             name="search"
             placeholder="검색어를 입력하세요"
             autoComplete="off"
-            onChange={handleInputChange}
+            onChange={(e) => {
+              logAutoFocusedEntry();
+              handleInputChange(e);
+            }}
             onKeyUp={(e) => {
               if (e.key === 'Enter') {
                 handleSearch();
               }
             }}
             onFocus={() => {
-              const currentCategoryId = Number(params.category); // 검색창에 포커스되면 로깅
-              if (categories) {
-                logger.actionEventClick({
-                  event_name: 'DA1',
-                  event_label: 'shop__shop_list__search__click',
-                  value:
-                    categories.shop_categories.find((category) => category.id === currentCategoryId)?.name ||
-                    '전체보기',
-                });
-              }
+              if (!hasPendingAutoFocusLog.current) logSearchEntry();
+            }}
+            onPointerDown={logAutoFocusedEntry}
+            onBlur={() => {
+              hasPendingAutoFocusLog.current = false;
             }}
           />
           <button className={styles['search-bar-modal__icon']} type="button" onClick={handleSearch}>
