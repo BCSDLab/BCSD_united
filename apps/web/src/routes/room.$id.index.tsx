@@ -17,6 +17,7 @@ import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import { isMobileView } from 'utils/hooks/layout/useMobileView';
 import useScrollToTop from 'utils/hooks/ui/useScrollToTop';
+import { stringifySearch } from 'utils/routing/search';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
 import { createPageLoader, definePageLoad } from 'utils/ssr/pageLoader';
 import { ROOM_EDGE_CACHE_SECONDS, withStaticFetchRetry } from 'utils/ts/edgeCache';
@@ -101,12 +102,14 @@ function RoomDetailPage({ id }: RoomDetailPageProps) {
   );
 }
 
+const roomPanelHref = (id: string) => ROUTES.Room() + stringifySearch({ roomId: id });
+
 const loadPage = definePageLoad(async ({ params, queryClient }, cacheControl, serverRequest) => {
+  const { id } = params;
   if (!isMobileView(serverRequest.device)) {
-    throw redirect({ href: ROUTES.Room(), statusCode: 302 });
+    throw redirect({ href: roomPanelHref(id), statusCode: 302 });
   }
 
-  const { id } = params;
   if (!id) {
     cacheControl.enablePublicCache(`public, s-maxage=${ROOM_EDGE_CACHE_SECONDS}, stale-while-revalidate=300`);
     throw notFound();
@@ -143,7 +146,7 @@ function RouteComponent() {
   const { id, serverRequest } = Route.useLoaderData();
 
   return (
-    <MobileOnlyPage device={serverRequest.device} desktopHref={ROUTES.Room()} className={styles.layout}>
+    <MobileOnlyPage device={serverRequest.device} desktopHref={roomPanelHref(id)} className={styles.layout}>
       <RoomDetailPage id={id} />
     </MobileOnlyPage>
   );

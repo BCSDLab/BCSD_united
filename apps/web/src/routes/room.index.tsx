@@ -30,19 +30,22 @@ import styles from 'pages/room/RoomPage.module.scss';
 const LOCATION = { latitude: 36.764617, longitude: 127.283154 };
 
 function RoomPage() {
-  const { rooms, results, keyword, searchRooms } = useRoomSearch();
+  const { rooms, results, keyword, searchRooms, linkedRoomId, clearLinkedRoom } = useRoomSearch();
   const logger = useLogger();
   const goBack = useRoomBack('room_list');
   const isSearchEmpty = !!keyword && results?.length === 0;
   const [rentType, setRentType] = useState<RoomRentType>('all');
-  const [selectedRoom, setSelectedRoom] = useState<LandList | null>(null);
+  const [selection, setSelectedRoom] = useState<LandList | null>();
+  const selectedRoom =
+    selection === undefined ? (rooms?.find((room) => String(room.id) === linkedRoomId) ?? null) : selection;
   const [clusterRoomIds, setClusterRoomIds] = useState<Set<number> | null>(null);
   const [returnFocusRoomId, setReturnFocusRoomId] = useState<number | null>(null);
-  const [previousKeyword, setPreviousKeyword] = useState(keyword);
+  const [previousSearch, setPreviousSearch] = useState({ keyword, linkedRoomId });
   const mapControlsRef = useRef<HTMLDivElement>(null);
   const closeSelection = () => {
     setSelectedRoom(null);
     setClusterRoomIds(null);
+    clearLinkedRoom();
   };
   const hasSelection = selectedRoom !== null || clusterRoomIds !== null;
   const handleBack = () => {
@@ -62,7 +65,8 @@ function RoomPage() {
   };
 
   useBlocker({
-    disabled: !hasSelection,
+    // 주소로 열린 패널은 브라우저 뒤로가기로 이전 방문 기록에 돌아간다.
+    disabled: !hasSelection || (selection === undefined && linkedRoomId !== null),
     enableBeforeUnload: false,
     shouldBlockFn: ({ action }) => {
       if (action !== 'BACK') return false;
@@ -75,15 +79,18 @@ function RoomPage() {
   const handleSelectRoom = (room: LandList) => {
     setReturnFocusRoomId(room.id);
     setSelectedRoom(room);
+    clearLinkedRoom();
   };
   const handleSelectMarker = (room: LandList) => {
     setReturnFocusRoomId(null);
     setSelectedRoom(room);
+    clearLinkedRoom();
   };
   const handleSelectCluster = (ids: number[]) => {
     setSelectedRoom(null);
     setReturnFocusRoomId(null);
     setClusterRoomIds(new Set(ids));
+    clearLinkedRoom();
   };
   const lands = results?.filter((room) => {
     if (rentType === 'monthly') return room.is_monthly_available;
@@ -107,11 +114,13 @@ function RoomPage() {
 
   useScrollToTop();
 
-  if (previousKeyword !== keyword) {
-    setPreviousKeyword(keyword);
-    setSelectedRoom(null);
-    setReturnFocusRoomId(null);
-    setClusterRoomIds(null);
+  if (previousSearch.keyword !== keyword || previousSearch.linkedRoomId !== linkedRoomId) {
+    setPreviousSearch({ keyword, linkedRoomId });
+    if (previousSearch.keyword !== keyword || linkedRoomId !== null) {
+      setSelectedRoom(undefined);
+      setReturnFocusRoomId(null);
+      setClusterRoomIds(null);
+    }
   }
 
   return (
