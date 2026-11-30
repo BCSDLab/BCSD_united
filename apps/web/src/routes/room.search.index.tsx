@@ -20,7 +20,7 @@ import { ROOM_EDGE_CACHE_SECONDS, withStaticFetchRetry } from 'utils/ts/edgeCach
 import styles from 'pages/room/search/RoomSearchPage.module.scss';
 
 function RoomSearchPage() {
-  const { rooms, results, keyword, searchRooms } = useRoomSearch();
+  const { rooms, results, keyword, searchRooms } = useRoomSearch({ replacePage: true });
   const logger = useLogger();
   const handleBack = useRoomBack('room_list', ROUTES.Room());
 
