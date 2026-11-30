@@ -100,7 +100,7 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
             onFocus={() => {
               if (!hasPendingAutoFocusLog.current) logSearchEntry();
             }}
-            onPointerDown={logAutoFocusedEntry}
+            onClick={logAutoFocusedEntry}
             onBlur={() => {
               hasPendingAutoFocusLog.current = false;
             }}
