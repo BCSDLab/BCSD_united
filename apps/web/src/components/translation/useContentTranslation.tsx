@@ -14,6 +14,7 @@ import type { Portal } from 'components/modal/Modal/PortalProvider';
 import type { TranslateButtonState } from 'components/translation/TranslateButton';
 import TranslationErrorModal from 'components/translation/TranslationErrorModal';
 import type { NamingRuleEventLabel } from 'lib/gtag';
+import { I18N_ENABLED } from 'static/language';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
 import { useIsLanguageSettled, useLanguage } from 'utils/language/useLanguage';
@@ -60,7 +61,7 @@ export interface UseContentTranslationOptions {
 /**
  * 콘텐츠 번역 버튼의 상태와 번역 결과를 관리한다.
  *
- * 원문 언어가 화면 언어와 달라 번역이 필요할 때만 `canTranslate`가 `true`다. 번역을 보고 있는 동안에는 원문으로 돌아갈 수 있도록 계속 `true`다.
+ * 국제화 기능이 켜져 있고 원문 언어가 화면 언어와 달라 번역이 필요할 때만 `canTranslate`가 `true`다. 번역을 보고 있는 동안에는 원문으로 돌아갈 수 있도록 계속 `true`다.
  * 번역문은 원문 버전·화면 언어별로 캐시해 다시 요청하지 않고, 원문 보기와 번갈아 보여준다.
  * 번역에 실패하거나 제공할 수 없으면 원문을 유지하고 안내 모달을 띄운다.
  * 응답 전에 화면을 떠나거나 다른 글·언어로 바뀌면 요청을 취소한다.
@@ -100,7 +101,7 @@ export default function useContentTranslation<T>({
       sourceVersion,
     ),
     // 화면 언어가 정해지기 전에 조회하면 바뀌기 전 언어로 한 번 더 나간다. 원문 버전이 없으면 번역을 요청할 수 없으니 조회하지 않는다.
-    enabled: enabled && isLanguageSettled && !!sourceVersion,
+    enabled: I18N_ENABLED && enabled && isLanguageSettled && !!sourceVersion,
   });
 
   const contentQuery = (version: string) =>
@@ -113,18 +114,19 @@ export default function useContentTranslation<T>({
   // 요청 중이 아니면 캐시만 읽는다. 화면을 떠나거나 다른 글·언어로 바뀌어 이 구독이 끊기면 진행 중인 요청이 취소된다.
   const { data: translation } = useQuery({
     ...contentQuery(requestedVersion ?? sourceVersion ?? ''),
-    enabled: requestedVersion !== null,
+    enabled: I18N_ENABLED && requestedVersion !== null,
   });
 
-  const isTranslating = requestedVersion !== null;
-  const isShowingTranslation = !isTranslating && shownKey === activeKey && !!translation;
+  const isTranslating = I18N_ENABLED && requestedVersion !== null;
+  const isShowingTranslation = I18N_ENABLED && !isTranslating && shownKey === activeKey && !!translation;
 
   let state: TranslateButtonState = 'original';
   if (isTranslating) state = 'translating';
   else if (isShowingTranslation) state = 'translated';
 
   // 번역 중이거나 번역을 보고 있으면, 원문 버전이 바뀌어 원문 언어를 다시 확인하는 동안에도 버튼을 보여준다
-  const canTranslate = sourceLanguage?.data?.translation_required === true || isTranslating || isShowingTranslation;
+  const canTranslate =
+    I18N_ENABLED && (sourceLanguage?.data?.translation_required === true || isTranslating || isShowingTranslation);
 
   const logTranslation = (
     event_label: NamingRuleEventLabel | undefined,
@@ -141,7 +143,7 @@ export default function useContentTranslation<T>({
   };
 
   const toggle = async () => {
-    if (isTranslating || !sourceVersion) return;
+    if (!I18N_ENABLED || isTranslating || !sourceVersion) return;
     if (isShowingTranslation) {
       logTranslation(logLabels?.original, '원문보기');
       setShownKey(null);

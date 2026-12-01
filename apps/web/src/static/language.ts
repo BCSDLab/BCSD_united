@@ -5,6 +5,8 @@ export type LanguageCode = (typeof LANGUAGE_CODES)[number];
 
 export const DEFAULT_LANGUAGE: LanguageCode = 'ko-KR';
 
+export const I18N_ENABLED = process.env.NEXT_PUBLIC_I18N_ENABLED === 'true';
+
 // 언어 목록을 받기 전이나 받지 못했을 때 보여줄 고유 표기 이름. API의 `name`과 같다.
 export const LANGUAGE_NATIVE_NAMES: Record<LanguageCode, string> = {
   'ko-KR': '한국어',

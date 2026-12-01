@@ -54,6 +54,8 @@ pnpm dev
 
 네이버 지도는 `NEXT_PUBLIC_NAVER_MAPS_CLIENT_ID`를 빌드 시 주입해야 합니다. 로컬은 `apps/web/.env.local`, Cloudflare는 `koin-web`의 Workers Builds 빌드 변수에 설정합니다. 런타임 변수만 바꿔서는 이미 생성된 브라우저 번들이 갱신되지 않습니다. Workers Builds 배포 빌드는 ID가 없거나 가짜 값이면 실패하며, 키가 없는 로컬·격리 빌드는 잘못된 SDK 요청을 만들지 않습니다.
 
+다국어는 웹 빌드 변수 `NEXT_PUBLIC_I18N_ENABLED`가 정확히 `true`일 때만 켜집니다. 미설정·그 외 값은 한국어 전용입니다. Cloudflare의 `koin-web` Workers Builds 빌드 변수는 `false`로 유지하고, 로컬에서 다국어를 개발할 때만 `apps/web/.env.local`에 `true`를 설정합니다. 로컬은 개발 서버 재시작, Cloudflare는 재빌드가 필요하며, 기존 공유 캐시 HTML이 남아 있으면 만료 또는 무효화가 필요합니다. 꺼져 있을 때 일반 설정·약관 화면은 유지하고, 언어 메뉴·번역 버튼과 관련 요청은 차단합니다. 사용자의 기존 언어 쿠키·서버 선호 언어는 보존합니다.
+
 ## 검증
 
 ```sh
