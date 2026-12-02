@@ -14,7 +14,7 @@ import {
 import ApplicationProviders from 'components/app/ApplicationProviders';
 import Layout from 'components/layout';
 import { NotFoundPage } from 'routes/404.index';
-import { isDisabledOrderPath, isProtectedPath } from 'static/routeAccess';
+import { isDisabledLanguageSettingPath, isDisabledOrderPath, isProtectedPath } from 'static/routeAccess';
 import ROUTES from 'static/routes';
 import { parseSearch, stringifySearch } from 'utils/routing/search';
 import { getClientRootSnapshot, type RootSnapshot } from 'utils/ssr/pageLoader';
@@ -30,6 +30,7 @@ export const Route = createRootRoute({
     parseSearch(stringifySearch(search)),
   beforeLoad: async ({ location, matches }): Promise<RootSnapshot> => {
     if (isDisabledOrderPath(location.pathname)) throw notFound();
+    if (isDisabledLanguageSettingPath(location.pathname)) throw redirect({ href: ROUTES.Setting() });
     // 하이드레이션 이후 화면 이동은 서버 함수를 거치지 않고 SSR 스냅샷과 브라우저 세션으로 만든다.
     // 루트 매치는 항상 matches[0]이고 loaderData는 아래 loader가 돌려준 값이다. 자기 참조라 타입을 직접 적는다
     const rootLoaderData = matches[0]?.loaderData as { serverRequest?: ServerRequestContext } | undefined;
@@ -43,7 +44,7 @@ export const Route = createRootRoute({
 
     return snapshot;
   },
-  loader: ({ context }) => ({ serverRequest: context.serverRequest }),
+  loader: ({ context }) => ({ serverRequest: context.serverRequest, messages: context.messages ?? null }),
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -105,7 +106,9 @@ function RootDocument({ children }: { children: ReactNode }) {
             />
           </noscript>
         )}
-        <ApplicationProviders serverRequest={data?.serverRequest ?? null}>{children}</ApplicationProviders>
+        <ApplicationProviders serverRequest={data?.serverRequest ?? null} messages={data?.messages ?? null}>
+          {children}
+        </ApplicationProviders>
         {gtmId && (
           <script
             dangerouslySetInnerHTML={{

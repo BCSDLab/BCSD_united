@@ -15,6 +15,7 @@ import CustomInput from 'components/Auth/SignupPage/components/CustomInput';
 import { isKoinError } from 'interfaces/APIError';
 import type { InputMessage } from 'interfaces/InputMessage';
 import { REGEX, MESSAGES } from 'static/auth';
+import { useSessionLogger } from 'utils/hooks/analytics/useSessionLogger';
 import useBooleanState from 'utils/hooks/state/useBooleanState';
 import showToast from 'utils/ts/showToast';
 
@@ -47,6 +48,7 @@ function MobileExternalDetailStep({ onNext }: MobileExternalDetailStepProps) {
   const passwordCheck = useWatch({ control, name: 'password_check' });
   const { errors } = useFormState({ control });
 
+  const sessionLogger = useSessionLogger();
   const [isCorrectId, setIsCorrectId, setInCorrectId] = useBooleanState(false);
   const [isCorrectNickname, setIsCorrectNickname, setIsInCorrectNickname] = useBooleanState(false);
 
@@ -61,6 +63,12 @@ function MobileExternalDetailStep({ onNext }: MobileExternalDetailStepProps) {
     onSuccess: () => {
       setIdMessage({ type: 'success', content: MESSAGES.USERID.AVAILABLE });
       setIsCorrectId();
+      sessionLogger.actionSessionEvent({
+        event_name: 'DA2',
+        event_label: 'account__input_user_info__sign_up__id_available__click',
+        value: '아이디생성',
+        session_name: 'sign_up',
+      });
     },
     onError: (err) => {
       if (isKoinError(err)) {
@@ -80,6 +88,12 @@ function MobileExternalDetailStep({ onNext }: MobileExternalDetailStepProps) {
     onSuccess: () => {
       setNicknameMessage({ type: 'success', content: MESSAGES.NICKNAME.AVAILABLE });
       setIsCorrectNickname();
+      sessionLogger.actionSessionEvent({
+        event_name: 'DA2',
+        event_label: 'account__input_user_info__sign_up__nickname_available__click',
+        value: '닉네임생성',
+        session_name: 'sign_up',
+      });
     },
     onError: (err) => {
       if (isKoinError(err)) {
@@ -97,6 +111,12 @@ function MobileExternalDetailStep({ onNext }: MobileExternalDetailStepProps) {
   const { mutate: signup } = useMutation({
     mutationFn: (variables: GeneralFormValues) => signupGeneral(variables),
     onSuccess: () => {
+      sessionLogger.actionSessionEvent({
+        event_name: 'DA2',
+        event_label: 'account__input_user_info__sign_up__confirm__click',
+        value: '회원가입완료',
+        session_name: 'sign_up',
+      });
       onNext();
     },
     onError: (err) => {

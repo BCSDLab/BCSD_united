@@ -142,9 +142,10 @@ function Store() {
   };
 
   const handleSortCheckBox = (type: StoreSorterType) => () => {
+    const isSelecting = storeSorter !== type;
     setStoreSorter((prevSorter) => (prevSorter === type ? 'NONE' : type));
 
-    if (type === 'COUNT' || type === 'RATING') {
+    if (isSelecting && (type === 'COUNT' || type === 'RATING')) {
       logger.actionEventClick({
         event_name: 'DA1',
         event_label: 'shop__shop_list__filter__checkbox__select',
@@ -155,37 +156,41 @@ function Store() {
   };
 
   const handleFilterCheckBox = (type: StoreFilterType) => () => {
+    const isSelecting = !storeFilterList[type];
     setStoreFilterList((prevFilterList) => ({ ...prevFilterList, [type]: !prevFilterList[type] }));
 
-    logger.actionEventClick({
-      event_name: 'DA1',
-      event_label: 'shop__shop_list__filter__checkbox__select',
-      value: TOGGLE_LOG_VALUE[type],
-      event_category: 'select',
-    });
+    if (isSelecting) {
+      logger.actionEventClick({
+        event_name: 'DA1',
+        event_label: 'shop__shop_list__filter__checkbox__select',
+        value: TOGGLE_LOG_VALUE[type],
+        event_category: 'select',
+      });
+    }
   };
 
-  const storeScrollLogging = () => {
-    const currentCategoryId = selectedCategory;
+  const selectedCategoryName =
+    categories.shop_categories.find((item) => item.id === selectedCategory)?.name || '전체보기';
 
+  const storeScrollLogging = () => {
     logger.actionEventClick({
       event_name: 'DA1',
       event_label: 'shop__shop_list__shop_list__scroll',
-      value: categories.shop_categories[currentCategoryId]?.name || '전체보기',
+      value: selectedCategoryName,
       event_category: 'scroll',
     });
   };
 
   useScrollToTop();
-  useScrollLogging(storeScrollLogging);
+  useScrollLogging(storeScrollLogging, { resetKey: String(selectedCategory) });
   useEffect(() => {
     if (enterCategoryTimeRef.current === null) {
       const currentTime = new Date().getTime();
       initializeCategoryEntryTime();
       enterCategoryTimeRef.current = currentTime;
     }
-    isomorphicSessionStorage.setItem('cameFrom', categories.shop_categories[selectedCategory]?.name || '전체보기');
-  }, [categories, selectedCategory]);
+    isomorphicSessionStorage.setItem('cameFrom', selectedCategoryName);
+  }, [selectedCategoryName]);
 
   const handleBenefitClick = () => {
     logger.actionEventClick({
@@ -225,7 +230,7 @@ function Store() {
                 width={50}
                 height={50}
               />
-              <span>{category.name}</span>
+              <span>{category.display_name ?? category.name}</span>
             </button>
           ))}
         </div>

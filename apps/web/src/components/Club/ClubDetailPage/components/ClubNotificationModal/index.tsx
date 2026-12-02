@@ -1,3 +1,4 @@
+import useClubLogger from 'components/Club/hooks/useClubLogger';
 import LoginRequiredModal from 'components/modal/LoginRequiredModal';
 import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
 import { useEscapeKeyDown } from 'utils/hooks/ui/useEscapeKeyDown';
@@ -19,6 +20,7 @@ export default function ClubNotificationModal({
   type = 'subscribed',
 }: ClubNotificationModalProps) {
   const isLoggedIn = useIsLoggedIn();
+  const { getLoginPopupLogProps } = useClubLogger();
 
   const notifyType = variant === 'recruit' ? '모집' : '행사';
   const infoText = `${notifyType} 알림을 ${type === 'unsubscribed' ? '취소하시겠어요?' : '받으시겠어요?'}`;
@@ -33,6 +35,7 @@ export default function ClubNotificationModal({
         title={`${notifyType} 알림 기능을 사용하기`}
         description={`동아리 ${notifyType} 알림 기능은 로그인이 필요한 서비스입니다.`}
         onClose={closeModal}
+        {...getLoginPopupLogProps('club_detail')}
       />
     );
   }

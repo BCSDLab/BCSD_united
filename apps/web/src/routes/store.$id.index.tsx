@@ -32,7 +32,7 @@ import { copyToClipboard } from 'utils/ts/copyToClipboard';
 import { isomorphicSessionStorage } from 'utils/ts/env';
 import getDayOfWeek from 'utils/ts/getDayOfWeek';
 import getElapsedSeconds from 'utils/ts/getElapsedSeconds';
-import { isNotFoundKoinError } from 'utils/ts/isr';
+import { isNotFoundKoinError } from 'utils/ts/httpError';
 import { parseQueryId } from 'utils/ts/parseServerSideParams';
 import showToast from 'utils/ts/showToast';
 
@@ -186,7 +186,7 @@ function StoreDetailPage({ id }: Props) {
   useScrollToTop();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 언마운트 시 1회만 정리 (portalManager 참조 변경은 무시)
   React.useEffect(() => () => portalManager.close(), []);
-  useScrollLogging(detailScrollLogging);
+  useScrollLogging(detailScrollLogging, { resetKey: searchParams.get('state') ?? '메뉴' });
 
   React.useEffect(() => {
     if (searchParams.get('state') !== '리뷰') {
@@ -243,7 +243,7 @@ function StoreDetailPage({ id }: Props) {
         <div className={styles['section__store-info']}>
           {storeDetail && (
             <div className={styles.store}>
-              <div className={styles.store__name}>{storeDetail?.name}</div>
+              <div className={styles.store__name}>{storeDetail?.display_name ?? storeDetail?.name}</div>
               <div className={styles.store__detail}>
                 <span>전화번호</span>
                 {storeDetail?.phone}

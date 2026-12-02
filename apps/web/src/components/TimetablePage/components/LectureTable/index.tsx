@@ -20,7 +20,8 @@ interface LectureTableProps {
   list: Lecture[] | MyLectureInfo[];
   myLectures: Lecture[] | MyLectureInfo[];
   selectedLecture: Lecture | undefined;
-  onClickRow: ((value: Lecture | MyLectureInfo) => void) | undefined;
+  /** 더블클릭으로 추가한 뒤 다시 미리 보기를 고를 때는 `isDoubleClick`이 `true`다. */
+  onClickRow: ((value: Lecture | MyLectureInfo, options?: { isDoubleClick: boolean }) => void) | undefined;
   onDoubleClickRow: ((value: Lecture | MyLectureInfo) => void) | undefined;
   version: 'semesterLectureList' | 'myLectureList';
   semester?: Semester;
@@ -96,7 +97,7 @@ function LectureTable({
     if (e.detail === 2 && onDoubleClickRow !== undefined) {
       onDoubleClickRow(value);
       if (tempLecture !== null && onClickRow !== undefined) {
-        onClickRow(value);
+        onClickRow(value, { isDoubleClick: true });
       }
     }
   };
@@ -229,7 +230,7 @@ function LectureTable({
                       {headerItem.key === 'professor' &&
                         (lecture[headerItem.key] === '' ? '미배정' : lecture[headerItem.key])}
                       {headerItem.key === null && '수정'}
-                      {headerItem.key === 'name' && 'name' in lecture && lecture.name}
+                      {headerItem.key === 'name' && 'name' in lecture && (lecture.display_name ?? lecture.name)}
                       {headerItem.key === 'name' && 'class_title' in lecture && lecture.class_title}
                       {headerItem.key !== null &&
                         headerItem.key !== 'professor' &&

@@ -4,8 +4,9 @@ import ChevronRightIcon from 'assets/svg/Team/chevron-right-icon.svg';
 import AuthenticateUserModal from 'components/AuthenticateUserModal';
 import Layout from 'components/layout';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
-import { LANGUAGE_NATIVE_NAMES } from 'static/language';
+import { I18N_ENABLED, LANGUAGE_NATIVE_NAMES } from 'static/language';
 import ROUTES from 'static/routes';
+import useLogger from 'utils/hooks/analytics/useLogger';
 import useBooleanState from 'utils/hooks/state/useBooleanState';
 import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
 import { useLanguage } from 'utils/language/useLanguage';
@@ -49,6 +50,7 @@ function LinkRow({ title, href }: { title: string; href: string }) {
 
 function SettingPage() {
   const { language } = useLanguage();
+  const logger = useLogger();
   const [isAuthModalOpen, openAuthModal, closeAuthModal] = useBooleanState(false);
 
   return (
@@ -62,13 +64,25 @@ function SettingPage() {
           <ul className={styles.list}>
             <AccountRow title="프로필" onAuthenticate={openAuthModal} />
             <AccountRow title="비밀번호 변경" onAuthenticate={openAuthModal} />
-            <li>
-              <Link to={ROUTES.SettingLanguage()} className={styles.row}>
-                <span className={styles.row__title}>언어 설정</span>
-                <span className={styles.row__value}>{LANGUAGE_NATIVE_NAMES[language]}</span>
-                <ChevronRightIcon className={styles.row__icon} aria-hidden />
-              </Link>
-            </li>
+            {I18N_ENABLED && (
+              <li>
+                <Link
+                  to={ROUTES.SettingLanguage()}
+                  className={styles.row}
+                  onClick={() =>
+                    logger.actionEventClick({
+                      event_name: 'DA1',
+                      event_label: 'account__account_config__language_setting__entry__click',
+                      value: '언어 설정',
+                    })
+                  }
+                >
+                  <span className={styles.row__title}>언어 설정</span>
+                  <span className={styles.row__value}>{LANGUAGE_NATIVE_NAMES[language]}</span>
+                  <ChevronRightIcon className={styles.row__icon} aria-hidden />
+                </Link>
+              </li>
+            )}
           </ul>
         </section>
         <section aria-labelledby="setting-service">

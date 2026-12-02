@@ -13,11 +13,11 @@ import MikeIcon from 'assets/svg/Club/mike-icon.svg';
 import ReligionIcon from 'assets/svg/Club/religion-icon.svg';
 import ClubSearchContainer from 'components/Club/ClubListPage/components/ClubSearchContainer';
 import useClubLike from 'components/Club/hooks/useClubLike';
+import useClubLogger from 'components/Club/hooks/useClubLogger';
 import { SSRLayout } from 'components/layout';
 import LoginRequiredModal from 'components/modal/LoginRequiredModal';
 import type { Portal } from 'components/modal/Modal/PortalProvider';
 import { Selector } from 'components/ui/Selector';
-import useLogger from 'utils/hooks/analytics/useLogger';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
 import useParamsHandler from 'utils/hooks/routing/useParamsHandler';
@@ -74,7 +74,7 @@ export const parseClubListQuery = createQueryParser<ClubListQuery>({
 });
 
 function ClubListPage({ initialQuery }: Awaited<ReturnType<typeof getPageData>>) {
-  const logger = useLogger();
+  const { logClub, getLoginPopupLogProps } = useClubLogger();
   const isLoggedIn = useIsLoggedIn();
 
   const routeNavigate = useNavigate();
@@ -113,11 +113,7 @@ function ClubListPage({ initialQuery }: Awaited<ReturnType<typeof getPageData>>)
   const [isAuthModalOpen, openAuthModal, closeAuthModal] = useBooleanState(false);
 
   const handleCreateClubClick = () => {
-    logger.actionEventClick({
-      team: 'CAMPUS',
-      event_label: 'club_main_create',
-      value: '생성하기',
-    });
+    logClub('club__club_list__club_create__entry__click', '생성하기');
     if (!isLoggedIn) {
       openAuthModal();
     } else {
@@ -127,6 +123,11 @@ function ClubListPage({ initialQuery }: Awaited<ReturnType<typeof getPageData>>)
 
   const onChangeSort = (e: { target: { value: string } }) => {
     const changedSort = e.target.value;
+    const changedOption = DEFAULT_SORT_OPTIONS.find((option) => option.value === changedSort);
+    // 모집 중 정렬(모집 글 생성순·모집 마감 순)은 명세 value에 없어 보내지 않는다
+    if (changedSort !== sortValue && changedOption) {
+      logClub('club__club_list__filter__sort__select', changedOption.label, 'select');
+    }
 
     if (changedSort === 'RECRUITMENT_UPDATED_DESC' || changedSort === 'RECRUITING_DEADLINE_ASC') {
       searchParams.set('isRecruiting', 'true');
@@ -138,11 +139,7 @@ function ClubListPage({ initialQuery }: Awaited<ReturnType<typeof getPageData>>)
   const handleRecruitmentFilterToggle = () => {
     const next = !isRecruitingParam;
 
-    logger.actionEventClick({
-      team: 'CAMPUS',
-      event_label: 'club_main_recruiting_toggle',
-      value: next ? 'on' : 'off',
-    });
+    logClub('club__club_list__filter__recruiting__click', next ? '모집 중 보기 설정' : '모집 중 보기 해제');
     if (!next && (sortValue === 'RECRUITMENT_UPDATED_DESC' || sortValue === 'RECRUITING_DEADLINE_ASC')) {
       setSearchParams({ sortType: 'CREATED_AT_ASC' });
     }
@@ -155,11 +152,7 @@ function ClubListPage({ initialQuery }: Awaited<ReturnType<typeof getPageData>>)
   };
 
   const handleCategoryClick = (name: string, id: number) => {
-    logger.actionEventClick({
-      team: 'CAMPUS',
-      event_label: 'club_main_category',
-      value: `${name}`,
-    });
+    logClub('club__club_list__filter__category__click', name);
     const isSelected = selectedCategoryId === id;
 
     if (isSelected) {
@@ -170,15 +163,11 @@ function ClubListPage({ initialQuery }: Awaited<ReturnType<typeof getPageData>>)
   };
 
   const handleCardClick = (name: string, id: number) => {
-    logger.actionEventClick({
-      team: 'CAMPUS',
-      event_label: 'club_main_select',
-      value: `${name}`,
-    });
+    logClub('club__club_list__club_detail__card_entry__click', name);
     navigate(`/clubs/${id}`);
   };
 
-  const handleLikeClick = (e: React.MouseEvent<HTMLButtonElement>, isLiked: boolean, clubId: number, name: string) => {
+  const handleLikeClick = (e: React.MouseEvent<HTMLButtonElement>, isLiked: boolean, clubId: number) => {
     e.stopPropagation();
     if (!isLoggedIn) {
       portalManager.open((portalOption: Portal) => (
@@ -186,24 +175,14 @@ function ClubListPage({ initialQuery }: Awaited<ReturnType<typeof getPageData>>)
           title="좋아요 기능을 사용하기"
           description="동아리 좋아요 기능은 로그인이 필요한 서비스입니다."
           onClose={portalOption.close}
+          {...getLoginPopupLogProps('club_list')}
         />
       ));
 
       return;
     }
-    if (isLiked) {
-      logger.actionEventClick({
-        team: 'CAMPUS',
-        event_label: 'club_main_like_cancel',
-        value: name,
-      });
-    } else {
-      logger.actionEventClick({
-        team: 'CAMPUS',
-        event_label: 'club_main_like',
-        value: name,
-      });
-    }
+    if (isLiked) logClub('club__club_list__like__remove__click', '좋아요 해제');
+    else logClub('club__club_list__like__add__click', '좋아요');
     clubLikeMutate({
       isLiked,
       clubId,
@@ -330,7 +309,7 @@ function ClubListPage({ initialQuery }: Awaited<ReturnType<typeof getPageData>>)
                     <p className={styles['card__info-category']}>{club.category}</p>
                   </div>
                   <div className={styles['card__info-likes']}>
-                    <button type="button" onClick={(e) => handleLikeClick(e, club.is_liked, club.id, club.name)}>
+                    <button type="button" onClick={(e) => handleLikeClick(e, club.is_liked, club.id)}>
                       {club.is_liked ? <HeartFilled /> : <HeartOutline />}
                     </button>
                     <p>{!club.is_like_hidden && club.likes}</p>
@@ -343,7 +322,12 @@ function ClubListPage({ initialQuery }: Awaited<ReturnType<typeof getPageData>>)
         </main>
       </div>
       {isAuthModalOpen && (
-        <LoginRequiredModal title="동아리를 생성하기" description="로그인 후 이용해주세요." onClose={closeAuthModal} />
+        <LoginRequiredModal
+          title="동아리를 생성하기"
+          description="로그인 후 이용해주세요."
+          onClose={closeAuthModal}
+          {...getLoginPopupLogProps('club_list')}
+        />
       )}
     </div>
   );

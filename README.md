@@ -19,9 +19,10 @@ scripts/
   autofix/             자동 수정 검증과 PR 발행
 ```
 
-- 프론트엔드: React 19, TanStack Start/Router, React Query, Zustand, SCSS Modules
+- 프론트엔드: React 19, TanStack Start/Router, React Query, Zustand, SCSS Modules + 식단 CSS Modules
 - 업무 API: 기존 Java 서버(KOIN_API_V2)를 사용합니다. `apps/api`는 식단·시내버스 등 일부 API만 KOIN_DB 모드로 처리하고, 레거시 D1 API는 보존합니다.
 - 도구: pnpm workspace, oxlint, oxfmt, TypeScript, ESLint·Stylelint(웹)
+- 식단 화면은 끼니별 탭과 메뉴 카드를 사용하며, 사진이 미등록된 코너는 큰 이미지 자리 대신 상태 문구를 표시합니다. 등록된 사진은 확대해서 볼 수 있습니다.
 
 ## 개발 환경
 
@@ -53,6 +54,8 @@ pnpm dev
 
 네이버 지도는 `NEXT_PUBLIC_NAVER_MAPS_CLIENT_ID`를 빌드 시 주입해야 합니다. 로컬은 `apps/web/.env.local`, Cloudflare는 `koin-web`의 Workers Builds 빌드 변수에 설정합니다. 런타임 변수만 바꿔서는 이미 생성된 브라우저 번들이 갱신되지 않습니다. Workers Builds 배포 빌드는 ID가 없거나 가짜 값이면 실패하며, 키가 없는 로컬·격리 빌드는 잘못된 SDK 요청을 만들지 않습니다.
 
+다국어는 웹 빌드 변수 `NEXT_PUBLIC_I18N_ENABLED`가 정확히 `true`일 때만 켜집니다. 미설정·그 외 값은 한국어 전용입니다. Cloudflare의 `koin-web` Workers Builds 빌드 변수는 `false`로 유지하고, 로컬에서 다국어를 개발할 때만 `apps/web/.env.local`에 `true`를 설정합니다. 로컬은 개발 서버 재시작, Cloudflare는 재빌드가 필요하며, 기존 공유 캐시 HTML이 남아 있으면 만료 또는 무효화가 필요합니다. 꺼져 있을 때 일반 설정·약관 화면은 유지하고, 언어 메뉴·번역 버튼과 관련 요청은 차단합니다. 사용자의 기존 언어 쿠키·서버 선호 언어는 보존합니다.
+
 ## 검증
 
 ```sh
@@ -74,6 +77,8 @@ pnpm build
 | `bcsd-error-automation` | `apps/error-automation` | `pnpm deploy` | 검사만 실행                          |
 
 웹은 `KOIN_API_ORIGIN`으로 Java API를 호출합니다. 운영은 `https://api.koreatech.in`, Preview와 로컬은 `https://api.stage.koreatech.in`입니다. stage API가 발급하는 `__Secure-koin-stage-web-*` 쿠키 이름 같은 stage 전용 값은 빌드 상수 `NEXT_PUBLIC_KOIN_ENVIRONMENT`로 고릅니다. Workers Builds의 `KOIN_PREVIEW_BRANCH` 빌드와 로컬 개발 서버는 `preview`, 나머지 빌드는 `main`입니다.
+
+웹 게시글 상세는 Java v2의 인라인 HTML과 `static.koreatech.in`·`stage-static.koreatech.in`의 `/articles/content/board_<번호>/<파일>.txt` 본문 URL을 모두 처리합니다. 정적 본문은 웹 서버 함수가 쿠키 없이 조회하며 redirect·2 MiB 초과·20초 초과·HTML/텍스트 이외 MIME을 거부합니다. 두 형식 모두 같은 HTML 정제 정책으로 렌더링합니다.
 
 운영 `koreatech.in`과 stage `stage.koreatech.in`의 HTTP 요청과 비표준 HTTPS 포트 요청은 SSR·Java API 호출 전에 경로와 쿼리를 보존한 기본 HTTPS Origin(443)의 308로 이동합니다. 로컬 개발 서버의 `http://localhost:3000`은 그대로 사용합니다. Java API의 Origin 허용 목록을 우회하거나 웹 요청의 Origin을 임의로 바꾸지 않습니다.
 
@@ -110,5 +115,9 @@ API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접�
 - Worker/API/SSR 오류: Cloudflare Issues
 - 브라우저 오류·세션 리플레이: Sentry (`koin-united-prod`, `koin-united-preview`)
 - 자동 수정: [apps/error-automation](apps/error-automation/README.md)
+
+## 제품 개발 운영
+
+신기능·통일성 리디자인·에러 대응의 역할, 디자인 시스템 규칙, 플랫폼 실행 하니스는 [docs/product-development](docs/product-development/README.md)를 따릅니다.
 
 기여 방법은 [CONTRIBUTING.md](./CONTRIBUTING.md)를 참고하세요.

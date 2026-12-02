@@ -36,13 +36,24 @@ export default function DirectionSelect({
     logArrivalBoxClick,
     logArrivalLocationConfirm,
     logSwapDestinationClick,
+    logSearchBusClick,
   } = useBusLogger();
 
   const exchangePlace = () => {
     const temp = depart;
     setDepart(arrival);
     setArrival(temp);
+  };
+
+  const clickSwapButton = () => {
     logSwapDestinationClick();
+    exchangePlace();
+  };
+
+  // 조회 클릭 로그는 조회하기 버튼에서만 보낸다. 모바일은 버튼 없이 출발·도착을 고르면 바로 조회한다
+  const clickLookUp = () => {
+    if (depart && arrival) logSearchBusClick();
+    lookUp();
   };
 
   useEffect(() => {
@@ -69,7 +80,7 @@ export default function DirectionSelect({
           />
           <button
             className={styles['exchange-button']}
-            onClick={() => exchangePlace()}
+            onClick={clickSwapButton}
             type="button"
             aria-label="출발지와 도착지를 바꾸기"
           >
@@ -86,7 +97,7 @@ export default function DirectionSelect({
           />
         </div>
         {!isMobile && !isSearching && (
-          <button className={styles['lookup-button']} onClick={lookUp} type="button">
+          <button className={styles['lookup-button']} onClick={clickLookUp} type="button">
             조회하기
           </button>
         )}

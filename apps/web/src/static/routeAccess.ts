@@ -1,3 +1,4 @@
+import { I18N_ENABLED } from 'static/language';
 import ROUTES, { PROTECTED_ROUTES } from 'static/routes';
 
 const PARAM_TOKEN = '__PARAM__';
@@ -17,4 +18,10 @@ export function isDisabledOrderPath(pathname: string): boolean {
   const base = ROUTES.OrderHome();
 
   return process.env.NEXT_PUBLIC_ORDER_ENABLED !== 'true' && (pathname === base || pathname.startsWith(`${base}/`));
+}
+
+export function isDisabledLanguageSettingPath(pathname: string): boolean {
+  const base = ROUTES.SettingLanguage();
+
+  return !I18N_ENABLED && (pathname === base || pathname === `${base}/`);
 }

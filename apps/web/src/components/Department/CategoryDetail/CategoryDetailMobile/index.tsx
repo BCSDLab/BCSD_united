@@ -1,9 +1,9 @@
 import AlertCircleIcon from 'assets/svg/department/alert-circle-icon.svg';
 import type { CategoryDetailViewProps } from 'components/Department/CategoryDetail/types';
 import DepartmentCard from 'components/Department/DepartmentCard';
-import SearchEmptyState from 'components/Department/SearchEmptyState';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
 import SearchBar from 'components/ui/SearchBar';
+import SearchEmptyState from 'components/ui/SearchEmptyState';
 
 import styles from './CategoryDetailMobile.module.scss';
 
@@ -11,6 +11,7 @@ export default function CategoryDetailMobile({
   categoryName,
   searchValue,
   onSearchChange,
+  onSearchSubmit,
   departments,
   isLoaded,
   onFeedbackClick,
@@ -21,7 +22,12 @@ export default function CategoryDetailMobile({
       <MobilePageHeader title={categoryName} background="gray" />
 
       <div className={styles.page__content}>
-        <SearchBar value={searchValue} onChange={onSearchChange} label={`${categoryName} 부서 검색`} />
+        <SearchBar
+          value={searchValue}
+          onChange={onSearchChange}
+          onSearch={onSearchSubmit}
+          label={`${categoryName} 부서 검색`}
+        />
 
         {isLoaded && departments.length === 0 ? (
           <SearchEmptyState />

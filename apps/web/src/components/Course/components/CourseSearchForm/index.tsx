@@ -66,7 +66,7 @@ export default function CourseSearchForm({
     logger.actionEventClick({
       event_name: 'DA2',
       event_label: 'course_practice__course_practice__search__click',
-      value: '',
+      value: '강좌 조회',
     });
     onSearch();
   };
@@ -75,7 +75,7 @@ export default function CourseSearchForm({
     logger.actionEventClick({
       event_name: 'DA2',
       event_label: 'course_practice__course_practice__navigation__main_return__click',
-      value: '',
+      value: '메인으로',
     });
     router.navigate({ href: ROUTES.Main() });
   };

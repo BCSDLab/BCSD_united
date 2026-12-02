@@ -14,6 +14,8 @@ interface LoginRequiredProps {
   onClose: () => void;
   onLoginClick?: () => void;
   onCancelClick?: () => void;
+  /** PC의 X 버튼으로 닫을 때 부른다. 바깥 클릭으로 닫을 때는 부르지 않는다. */
+  onCloseIconClick?: () => void;
   enableRedirect?: boolean;
 }
 
@@ -23,6 +25,7 @@ export default function LoginRequiredModal({
   onClose,
   onLoginClick,
   onCancelClick,
+  onCloseIconClick,
   enableRedirect = true,
 }: LoginRequiredProps) {
   const router = useRouter();
@@ -48,7 +51,15 @@ export default function LoginRequiredModal({
     <div className={styles.background} ref={backgroundRef}>
       <div className={styles.container}>
         {!isMobile && (
-          <button className={styles.container__icon} type="button" aria-label="닫기 버튼" onClick={onClose}>
+          <button
+            className={styles.container__icon}
+            type="button"
+            aria-label="닫기 버튼"
+            onClick={() => {
+              onCloseIconClick?.();
+              onClose();
+            }}
+          >
             <CloseIcon />
           </button>
         )}

@@ -1,22 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
+import { notFound } from '@tanstack/react-router';
 
 import { roomQueries } from 'api/room/queries';
+import { isNotFoundKoinError } from 'utils/ts/httpError';
 
 const useRoomDetail = (id: string) => {
-  const { data: roomDetail } = useQuery(roomQueries.detail(id));
+  const { data: roomDetail, error } = useQuery(roomQueries.detail(id));
 
-  const roomOptions = Object.entries(roomDetail || {}).reduce((acc, [key, val]) => {
-    if (key.startsWith('opt')) {
-      return {
-        ...acc,
-        [key]: val,
-      };
-    }
+  if (error) {
+    if (isNotFoundKoinError(error)) throw notFound();
+    if (!roomDetail) throw error;
+  }
 
-    return acc;
-  }, {});
-
-  return { roomDetail, roomOptions };
+  return { roomDetail };
 };
 
 export default useRoomDetail;

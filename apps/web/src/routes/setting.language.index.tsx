@@ -1,12 +1,20 @@
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 
 import { languageQueries } from 'api/language/queries';
 import Layout from 'components/layout';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
-import { LANGUAGE_CODES, LANGUAGE_NATIVE_NAMES, type LanguageCode } from 'static/language';
+import {
+  I18N_ENABLED,
+  LANGUAGE_CODES,
+  LANGUAGE_LOG_VALUES,
+  LANGUAGE_NATIVE_NAMES,
+  type LanguageCode,
+} from 'static/language';
+import ROUTES from 'static/routes';
+import useLogger from 'utils/hooks/analytics/useLogger';
 import { parseLanguage } from 'utils/language/language';
 import { useLanguage } from 'utils/language/useLanguage';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
@@ -32,6 +40,7 @@ function useLanguageOptions(): Array<{ code: LanguageCode; name: string }> {
 function LanguageSettingPage() {
   const { language, changeLanguage } = useLanguage();
   const options = useLanguageOptions();
+  const logger = useLogger();
   const [pendingLanguage, setPendingLanguage] = useState<LanguageCode | null>(null);
   const { mutate } = useMutation({
     mutationFn: changeLanguage,
@@ -63,6 +72,12 @@ function LanguageSettingPage() {
                   disabled={isChanging}
                   onChange={() => {
                     if (code === language) return;
+                    logger.actionEventClick({
+                      event_name: 'DA1',
+                      event_label: 'account__language_setting__language_setting__select',
+                      value: LANGUAGE_LOG_VALUES[code],
+                      event_category: 'select',
+                    });
                     setPendingLanguage(code);
                     mutate(code);
                   }}
@@ -78,6 +93,8 @@ function LanguageSettingPage() {
 
 // 지원 언어 목록은 방문자와 무관하므로 미리 받아 둔다
 const loadPage = definePageLoad(async ({ queryClient }, cacheControl) => {
+  if (!I18N_ENABLED) throw redirect({ href: ROUTES.Setting() });
+
   try {
     await queryClient.fetchQuery(languageQueries.list());
     cacheControl.enablePublicCache();

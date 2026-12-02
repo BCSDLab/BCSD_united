@@ -7,6 +7,7 @@ import type { ClubSearchResponse } from 'api/club/entity';
 import CloseIcon from 'assets/svg/close-icon-grey.svg';
 import SearchIcon from 'assets/svg/Club/search.svg';
 import RelateSearchItem from 'components/Club/ClubListPage/components/RelateSearchItem/RelateSearchItem';
+import useClubLogger from 'components/Club/hooks/useClubLogger';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import { useDebounce } from 'utils/hooks/debounce/useDebounce';
@@ -17,6 +18,7 @@ import styles from './ClubSearchContainer.module.scss';
 
 export default function ClubSearchContainer() {
   const logger = useLogger();
+  const { logClub } = useClubLogger();
   const router = useRouter();
   const isMobile = useMediaQuery();
 
@@ -58,6 +60,7 @@ export default function ClubSearchContainer() {
   };
 
   const handleDeleteButtonClick = () => {
+    if (searchValue) logClub('club__club_list__search__clear__click', '검색어 삭제');
     setSearchValue('');
     setParams(
       { clubName: '' },
@@ -70,6 +73,7 @@ export default function ClubSearchContainer() {
   };
 
   const handleRelateSearchItemClick = (item: ClubSearchResponse['keywords'][number]) => {
+    logClub('club__club_list__club_detail__search_entry__click', item.club_name);
     setParams(
       { clubName: item.club_name },
       {
@@ -106,6 +110,7 @@ export default function ClubSearchContainer() {
             name="search"
             placeholder="검색어를 입력해주세요"
             autoComplete="off"
+            onClick={() => logClub('club__club_list__search__search_input__click', '검색창')}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 handleSearch();

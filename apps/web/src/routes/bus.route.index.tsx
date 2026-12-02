@@ -10,7 +10,6 @@ import BusSearchOptions from 'components/Bus/BusRoutePage/components/BusSearchOp
 import DirectionSelect from 'components/Bus/BusRoutePage/components/DirectionSelect';
 import RouteList from 'components/Bus/BusRoutePage/components/RouteList';
 import { useTimeSelect } from 'components/Bus/BusRoutePage/hooks/useTimeSelect';
-import { useBusLogger } from 'components/Bus/hooks/useBusLogger';
 import PageLayout from 'components/layout';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useBooleanState from 'utils/hooks/state/useBooleanState';
@@ -38,12 +37,10 @@ function BusRoutePage() {
   const [depart, setDepart] = useState<Depart | ''>('');
   const [arrival, setArrival] = useState<Arrival | ''>('');
   const [isLookingUp, startLookingUp] = useBooleanState(false);
-  const { logSearchBusClick } = useBusLogger();
 
   const lookUp = () => {
     if (!depart || !arrival) return;
     startLookingUp();
-    logSearchBusClick();
   };
 
   useScrollToTop();
