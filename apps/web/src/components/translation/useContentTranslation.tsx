@@ -17,7 +17,7 @@ import type { NamingRuleEventLabel } from 'lib/gtag';
 import { I18N_ENABLED } from 'static/language';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
-import { useIsLanguageSettled, useLanguage } from 'utils/language/useLanguage';
+import { useLanguageSnapshot } from 'utils/language/useLanguage';
 import { TranslationRequestError } from 'utils/translation/translateContent';
 
 /** 원문이 바뀌었다는(409) 응답을 받았을 때 원문을 다시 받아 새 버전을 찾는 방법. `translationSource`로 만든다. */
@@ -78,8 +78,7 @@ export default function useContentTranslation<T>({
   logLabels,
 }: UseContentTranslationOptions) {
   const logger = useLogger();
-  const { language } = useLanguage();
-  const isLanguageSettled = useIsLanguageSettled();
+  const { language, isLanguageSettled } = useLanguageSnapshot();
   const queryClient = useQueryClient();
   const portalManager = useModalPortal();
   // 경로 파라미터만 바뀌면 화면 컴포넌트가 재사용되므로, 보고 있는 번역과 진행 중인 요청을 원문·화면 언어로 구분한다

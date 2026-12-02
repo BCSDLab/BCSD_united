@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { type QueryFilters, useQueryClient } from '@tanstack/react-query';
 
 import { getMyLanguage, updateMyLanguage } from 'api/language';
@@ -7,15 +7,51 @@ import { useSessionState } from 'utils/hooks/auth/useSession';
 import useMount from 'utils/hooks/state/useMount';
 import { getBrowserLanguage, parseLanguage, readStoredLanguage, writeLanguageCookie } from 'utils/language/language';
 
-interface LanguageContextValue {
+interface LanguageSnapshot {
   language: LanguageCode;
+  isLanguageSettled: boolean;
+}
+
+interface LanguageStore {
+  getSnapshot: () => LanguageSnapshot;
+  getServerSnapshot: () => LanguageSnapshot;
+  subscribe: (listener: () => void) => () => void;
+  set: (language: LanguageCode, isLanguageSettled: boolean) => void;
+}
+
+interface LanguageContextValue {
+  store: LanguageStore;
   /** 로그인 상태면 서버 선호 언어도 바꾼 뒤 새로고침한다. 다국어가 꺼져 있거나 서버 저장에 실패하면 예외를 던진다. */
   changeLanguage: (language: LanguageCode) => Promise<void>;
 }
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
-// 마운트 후 반드시 한 번 바뀌는 값이라 `LanguageContext`에 넣으면 하이드레이션 직후 언어를 쓰는 화면 전체가 다시 그려지므로 따로 둔다
-const LanguageSettledContext = createContext(false);
+
+function createLanguageStore(initialLanguage: LanguageCode): LanguageStore {
+  const serverSnapshot: LanguageSnapshot = {
+    language: I18N_ENABLED ? initialLanguage : DEFAULT_LANGUAGE,
+    isLanguageSettled: false,
+  };
+  let snapshot = serverSnapshot;
+  const listeners = new Set<() => void>();
+
+  return {
+    getSnapshot: () => snapshot,
+    getServerSnapshot: () => serverSnapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    set(language, isLanguageSettled) {
+      if (snapshot.language === language && snapshot.isLanguageSettled === isLanguageSettled) return;
+      snapshot = { language, isLanguageSettled };
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
 
 // 화면 언어로 번역해 내려주는 조회(`requestLanguage.ts`의 `LANGUAGE_AWARE_PATHS`)의 query key 첫 칸.
 // 언어가 바뀌면 이 조회만 다시 받는다. A/B 테스트 배정처럼 다시 보내면 안 되는 요청은 건드리지 않는다.
@@ -59,6 +95,8 @@ export function LanguageProvider({
   children: ReactNode;
 }) {
   const mounted = useMount();
+  // 늦게 하이드레이션되는 소비자도 언어와 준비 상태를 같은 스냅샷에서 읽는다.
+  const [languageStore] = useState(() => createLanguageStore(initialLanguage));
   const [serverLanguage, setServerLanguage] = useState<LanguageCode | null>(null);
   const { session, resolved: isSessionResolved } = useSessionState();
   const isLoggedIn = session.status === 'authenticated';
@@ -93,6 +131,10 @@ export function LanguageProvider({
     }
   }, [mounted, language, queryClient]);
 
+  useEffect(() => {
+    languageStore.set(language, isLanguageSettled);
+  }, [language, isLanguageSettled, languageStore]);
+
   // 로그인하면 서버 선호 언어를 따르고, 서버에 값이 없으면 지금 쓰는 언어를 서버에 저장한다.
   useEffect(() => {
     if (!I18N_ENABLED) return;
@@ -122,23 +164,25 @@ export function LanguageProvider({
   };
 
   return (
-    <LanguageContext.Provider value={{ language, changeLanguage }}>
-      <LanguageSettledContext.Provider value={isLanguageSettled}>{children}</LanguageSettledContext.Provider>
-    </LanguageContext.Provider>
+    <LanguageContext.Provider value={{ store: languageStore, changeLanguage }}>{children}</LanguageContext.Provider>
   );
 }
 
-export function useLanguage(): LanguageContextValue {
+export function useLanguage() {
   const value = useContext(LanguageContext);
   if (!value) throw new Error('useLanguage는 LanguageProvider 안에서만 쓸 수 있습니다.');
+  const language = useSyncExternalStore(
+    value.store.subscribe,
+    () => value.store.getSnapshot().language,
+    () => value.store.getServerSnapshot().language,
+  );
 
-  return value;
+  return { language, changeLanguage: value.changeLanguage };
 }
 
-/**
- * 화면 언어가 더 바뀌지 않으면 `true`다. 마운트 후 로그인 여부를 확인했고, 로그인 상태면 서버 선호 언어까지 확인한 뒤다.
- * 언어별로 한 번만 보내야 하는 요청은 이 값이 `true`일 때 보낸다. 그 전에 보내면 바뀌기 전 언어로 한 번 더 나간다.
- */
-export function useIsLanguageSettled(): boolean {
-  return useContext(LanguageSettledContext);
+export function useLanguageSnapshot(): LanguageSnapshot {
+  const value = useContext(LanguageContext);
+  if (!value) throw new Error('useLanguageSnapshot은 LanguageProvider 안에서만 쓸 수 있습니다.');
+
+  return useSyncExternalStore(value.store.subscribe, value.store.getSnapshot, value.store.getServerSnapshot);
 }
