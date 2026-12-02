@@ -20,6 +20,7 @@ const publicEnvironmentKeys = [
   'NEXT_PUBLIC_SENTRY_ENVIRONMENT',
   'NEXT_PUBLIC_SENTRY_RELEASE',
   'NEXT_PUBLIC_ORDER_ENABLED',
+  'NEXT_PUBLIC_I18N_ENABLED',
 ];
 
 function browserRequestContext(): Plugin {

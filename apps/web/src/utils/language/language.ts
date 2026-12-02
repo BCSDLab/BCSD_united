@@ -1,4 +1,4 @@
-import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type LanguageCode } from 'static/language';
+import { DEFAULT_LANGUAGE, I18N_ENABLED, LANGUAGE_CODES, type LanguageCode } from 'static/language';
 import { LANGUAGE_COOKIE_KEY } from 'static/url';
 import { getCookie, getCookieDomain, setCookie } from 'utils/ts/cookie';
 
@@ -26,6 +26,10 @@ export function parseLanguage(value: string | null | undefined): LanguageCode | 
   return LANGUAGE_CODES.find((code) => code.toLowerCase() === lowerValue) ?? null;
 }
 
+export function getEffectiveLanguage(value: string | null | undefined): LanguageCode {
+  return I18N_ENABLED ? (parseLanguage(value) ?? DEFAULT_LANGUAGE) : DEFAULT_LANGUAGE;
+}
+
 /** 브라우저·OS 언어 목록(우선순위 순)에서 처음으로 지원하는 언어를 고른다. 하나도 없으면 `null`이다. */
 export function detectLanguage(browserLanguages: readonly string[]): LanguageCode | null {
   for (const tag of browserLanguages) {
@@ -40,7 +44,7 @@ export function detectLanguage(browserLanguages: readonly string[]): LanguageCod
   return null;
 }
 
-/** 브라우저에 저장한 화면 언어(쿠키). 화면 언어와 API 요청 언어가 같은 값을 쓰도록 이 함수로만 읽는다. */
+/** 브라우저에 저장한 선호 언어(쿠키). 다국어 비활성화 상태에도 저장값을 그대로 돌려준다. */
 export function readStoredLanguage(): LanguageCode | null {
   return parseLanguage(getCookie(LANGUAGE_COOKIE_KEY));
 }

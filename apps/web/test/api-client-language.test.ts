@@ -4,6 +4,12 @@ import { test } from 'node:test';
 import { LANGUAGE_COOKIE_KEY } from '../src/static/url';
 
 test('언어 쿠키가 한국어가 아니면 번역 조회에만 language 쿼리를 붙인다', async (t) => {
+  const previousFlag = process.env.NEXT_PUBLIC_I18N_ENABLED;
+  process.env.NEXT_PUBLIC_I18N_ENABLED = 'true';
+  t.after(() => {
+    if (previousFlag === undefined) delete process.env.NEXT_PUBLIC_I18N_ENABLED;
+    else process.env.NEXT_PUBLIC_I18N_ENABLED = previousFlag;
+  });
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: { location: { origin: 'https://example.test', protocol: 'https:' } },

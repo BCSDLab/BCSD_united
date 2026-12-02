@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { type QueryFilters, useQueryClient } from '@tanstack/react-query';
 
 import { getMyLanguage, updateMyLanguage } from 'api/language';
-import { DEFAULT_LANGUAGE, type LanguageCode } from 'static/language';
+import { DEFAULT_LANGUAGE, I18N_ENABLED, type LanguageCode } from 'static/language';
 import { useSessionState } from 'utils/hooks/auth/useSession';
 import useMount from 'utils/hooks/state/useMount';
 import { getBrowserLanguage, parseLanguage, readStoredLanguage, writeLanguageCookie } from 'utils/language/language';
@@ -21,14 +21,17 @@ interface LanguageStore {
 
 interface LanguageContextValue {
   store: LanguageStore;
-  /** 로그인 상태면 서버 선호 언어도 바꾼 뒤 새로고침한다. 서버 저장에 실패하면 예외를 그대로 던진다. */
+  /** 로그인 상태면 서버 선호 언어도 바꾼 뒤 새로고침한다. 다국어가 꺼져 있거나 서버 저장에 실패하면 예외를 던진다. */
   changeLanguage: (language: LanguageCode) => Promise<void>;
 }
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 function createLanguageStore(initialLanguage: LanguageCode): LanguageStore {
-  const serverSnapshot: LanguageSnapshot = { language: initialLanguage, isLanguageSettled: false };
+  const serverSnapshot: LanguageSnapshot = {
+    language: I18N_ENABLED ? initialLanguage : DEFAULT_LANGUAGE,
+    isLanguageSettled: false,
+  };
   let snapshot = serverSnapshot;
   const listeners = new Set<() => void>();
 
@@ -80,6 +83,7 @@ async function syncLanguageWithServer(): Promise<LanguageCode | null> {
 /**
  * 화면 언어 우선순위: 로그인 사용자의 서버 선호 언어 → 기기에 저장한 언어(쿠키) → 브라우저·OS 언어 → 기본 언어.
  *
+ * 다국어가 꺼져 있으면 한국어를 쓰고, 저장된 선호 언어는 읽거나 덮어쓰지 않는다.
  * 서버 렌더는 쿠키만 보고 그리므로, 쿠키가 없을 때의 브라우저 언어와 로그인 후의 서버 선호 언어는 마운트 후 반영한다.
  * 정한 언어는 다음 서버 렌더도 같은 언어로 그리도록 쿠키에 남긴다.
  */
@@ -104,16 +108,17 @@ export function LanguageProvider({
   // 하이드레이션까지는 서버가 그린 언어를 쓰고, 마운트 후에는 저장한 언어(없으면 브라우저 언어)를 쓴다.
   // 로그인 상태면 서버 선호 언어가 우선이므로, 확인하기 전에는 브라우저 언어로 한 번 더 바꾸지 않는다.
   const waitsForServerLanguage = isLoggedIn && !isServerLanguageChecked;
-  const deviceLanguage = mounted
-    ? (readStoredLanguage() ?? (waitsForServerLanguage ? initialLanguage : getBrowserLanguage()))
-    : initialLanguage;
-  const language = serverLanguage ?? deviceLanguage;
-  const isLanguageSettled = mounted && isSessionResolved && !waitsForServerLanguage;
+  const deviceLanguage =
+    I18N_ENABLED && mounted
+      ? (readStoredLanguage() ?? (waitsForServerLanguage ? initialLanguage : getBrowserLanguage()))
+      : initialLanguage;
+  const language = I18N_ENABLED ? (serverLanguage ?? deviceLanguage) : DEFAULT_LANGUAGE;
+  const isLanguageSettled = !I18N_ENABLED || (mounted && isSessionResolved && !waitsForServerLanguage);
 
   // 정한 언어를 다음 서버 렌더도 쓰도록 쿠키에 남긴다. 기본 언어는 쿠키가 없어도 같게 그려지므로 남기지 않는다.
   // API 요청도 쿠키로 언어를 정하므로, 서버가 그린 언어와 달라지면 번역되는 데이터를 새 언어로 다시 받는다.
   useEffect(() => {
-    if (!mounted) return;
+    if (!I18N_ENABLED || !mounted) return;
     if (!readStoredLanguage() && language !== DEFAULT_LANGUAGE) writeLanguageCookie(language);
     if (language !== fetchedLanguageRef.current) {
       fetchedLanguageRef.current = language;
@@ -132,6 +137,7 @@ export function LanguageProvider({
 
   // 로그인하면 서버 선호 언어를 따르고, 서버에 값이 없으면 지금 쓰는 언어를 서버에 저장한다.
   useEffect(() => {
+    if (!I18N_ENABLED) return;
     if (!isLoggedIn) {
       syncedRef.current = false;
 
@@ -151,6 +157,7 @@ export function LanguageProvider({
   }, [language]);
 
   const changeLanguage = async (next: LanguageCode) => {
+    if (!I18N_ENABLED) throw new Error('다국어 기능이 비활성화되어 있습니다.');
     if (isLoggedIn) await updateMyLanguage({ language: next });
     writeLanguageCookie(next);
     window.location.reload();
