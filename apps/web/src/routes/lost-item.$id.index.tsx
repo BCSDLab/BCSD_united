@@ -9,6 +9,7 @@ import ReportIcon from 'assets/svg/Articles/report.svg';
 import CategoryBadge from 'components/Articles/components/CategoryBadge';
 import HotArticles from 'components/Articles/components/HotArticle';
 import { useArticlesLogger } from 'components/Articles/hooks/useArticlesLogger';
+import useLostItemLabels from 'components/Articles/hooks/useLostItemLabels';
 import DeleteModal from 'components/Articles/LostItemDetailPage/components/DeleteModal';
 import DisplayImage from 'components/Articles/LostItemDetailPage/components/DisplayImage';
 import FoundChip from 'components/Articles/LostItemDetailPage/components/FoundChip';
@@ -21,6 +22,9 @@ import usePostFoundLostItem from 'components/Articles/LostItemDetailPage/hooks/u
 import usePostLostItemChatroom from 'components/Articles/LostItemDetailPage/hooks/usePostLostItemChatroom';
 import { SSRLayout } from 'components/layout';
 import LoginRequiredModal from 'components/modal/LoginRequiredModal';
+import TranslateButton from 'components/translation/TranslateButton';
+import useContentTranslation, { translationSource } from 'components/translation/useContentTranslation';
+import { isKoinError } from 'interfaces/APIError';
 import ROUTES from 'static/routes';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
@@ -29,6 +33,8 @@ import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
 import useScrollToTop from 'utils/hooks/ui/useScrollToTop';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
 import { createPageLoader, definePageLoad } from 'utils/ssr/pageLoader';
+import { isNotFoundKoinError } from 'utils/ts/httpError';
+import { parseQueryId } from 'utils/ts/parseServerSideParams';
 
 import styles from 'pages/lost-item/[id]/LostItemDetailPage.module.scss';
 
@@ -43,6 +49,7 @@ function LostItemDetailPage({ articleId }: LostItemDetailPageProps) {
   const isMobile = useMediaQuery();
   const portalManager = useModalPortal();
   const isLoggedIn = useIsLoggedIn();
+  const labels = useLostItemLabels();
 
   const { data: article } = useSuspenseQuery(articleQueries.lostItemDetail(isLoggedIn, articleId));
   const { mutateAsync: searchChatroom } = usePostLostItemChatroom();
@@ -82,8 +89,26 @@ function LostItemDetailPage({ articleId }: LostItemDetailPageProps) {
     is_mine,
     organization,
   } = article;
-  const typeLabel = type === 'FOUND' ? '[습득물]' : '[분실물]';
-  const mobileTypeLabel = type === 'FOUND' ? '습득물' : '분실물';
+  const mobileTypeLabel = labels.type(type);
+  const typeLabel = `[${mobileTypeLabel}]`;
+
+  const translation = useContentTranslation<{ found_place: string; content: string }>({
+    resourceType: 'LOST_ITEM',
+    resourceId: articleId,
+    translatePath: `/articles/lost-item/${articleId}/translations`,
+    sourceVersion: article.translation_source_version,
+    source: translationSource(
+      articleQueries.lostItemDetail(isLoggedIn, articleId),
+      (data) => data.translation_source_version,
+    ),
+    logLabels: {
+      request: 'board__lost_item_detail__translation__request__click',
+      original: 'board__lost_item_detail__translation__original__click',
+    },
+  });
+  // 번역을 보여주는 동안에만 습득 장소와 내용을 번역문으로 바꾼다
+  const shownPlace = translation.translated?.found_place ?? found_place;
+  const shownContent = translation.translated?.content ?? content;
 
   const requireLogin = (
     modalTitle: string,
@@ -169,8 +194,8 @@ function LostItemDetailPage({ articleId }: LostItemDetailPageProps) {
                 <span className={styles.header__type}>{isMobile ? mobileTypeLabel : typeLabel}</span>
                 <CategoryBadge category={category} isMobile={isMobile} className={styles.header__category} />
                 <span className={styles.header__location}>
-                  <span className={styles.header__place} title={found_place}>
-                    {found_place}
+                  <span className={styles.header__place} title={shownPlace}>
+                    {shownPlace}
                   </span>
                   <span className={styles.header__divider}>|</span>
                   <span className={styles.header__dateText}>{found_date}</span>
@@ -181,16 +206,23 @@ function LostItemDetailPage({ articleId }: LostItemDetailPageProps) {
             <div className={styles.header__info}>
               <div className={styles.header__author}>{author}</div>
               <div className={styles.header__date}>{registered_at}</div>
+              {translation.canTranslate && (
+                <TranslateButton
+                  state={translation.state}
+                  onClick={translation.toggle}
+                  className={styles.header__translate}
+                />
+              )}
             </div>
           </div>
           <div className={styles.article}>
             <DisplayImage key={articleId} images={images} />
-            <div className={styles.article__content}>{content}</div>
+            <div className={styles.article__content}>{shownContent}</div>
             {organization && (
               <div className={styles.article__guide}>
                 <p>분실물 수령을 희망하시는 분은 재실 시간 내에</p>
                 <p>
-                  <strong>{organization.location}</strong>해 주시기 바랍니다.
+                  <strong>{organization.location}</strong>로 방문해 주시기 바랍니다.
                 </p>
                 <p>재실 시간은 공지 사항을 참고해 주시기 바랍니다.</p>
               </div>
@@ -247,20 +279,23 @@ function LostItemDetailPage({ articleId }: LostItemDetailPageProps) {
 }
 
 const loadPage = definePageLoad(async ({ params, queryClient }, cacheControl, serverRequest) => {
-  const id = params.id;
-  if (typeof id !== 'string') {
-    throw notFound();
-  }
-  const articleId = Number(id);
+  const articleId = parseQueryId(params.id);
+  if (articleId === null) throw notFound();
 
   const latestLostItemParams = { limit: 10, sort: 'LATEST' as const };
 
-  await Promise.all([
-    queryClient.prefetchQuery(articleQueries.lostItemDetail(serverRequest.isLoggedIn, articleId)),
-    queryClient.prefetchInfiniteQuery(
-      articleQueries.lostItemInfiniteList(serverRequest.isLoggedIn, latestLostItemParams),
-    ),
-  ]);
+  try {
+    await Promise.all([
+      queryClient.fetchQuery(articleQueries.lostItemDetail(serverRequest.isLoggedIn, articleId)),
+      queryClient.prefetchInfiniteQuery(
+        articleQueries.lostItemInfiniteList(serverRequest.isLoggedIn, latestLostItemParams),
+      ),
+    ]);
+  } catch (error) {
+    // 숫자 ID가 다른 게시판 글을 가리키면 API가 400을 반환하며, 분실물 URL에는 해당 자원이 없다.
+    if (isNotFoundKoinError(error) || (isKoinError(error) && error.status === 400)) throw notFound();
+    throw error;
+  }
 
   if (!serverRequest.isLoggedIn) {
     cacheControl.enablePublicCache();

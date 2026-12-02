@@ -123,11 +123,19 @@ const monitorStyles = `
 .monitor-metric[data-metric="ram"] .monitor-metric-label::before { border-top-style:dashed; }
 .monitor-value { display:block; margin-top:3px; font-size:clamp(44px,5.4vh,72px); font-weight:750; letter-spacing:-.055em; line-height:1.05; font-variant-numeric:tabular-nums; }
 .monitor-plot { display:flex; flex-direction:column; min-height:calc(clamp(100px,15vh,180px) + 3em); }
-.monitor-graph { display:block; width:100%; height:clamp(100px,15vh,180px); min-height:100px; overflow:hidden; }
-.monitor-graph-grid { fill:none; stroke:var(--outline); stroke-width:1; vector-effect:non-scaling-stroke; }
-.monitor-graph-line { fill:none; stroke:var(--monitor-cpu); stroke-width:5; stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
-.monitor-graph-line[data-series="ram"] { stroke:var(--monitor-ram); stroke-dasharray:10 7; }
-.monitor-graph-dot { fill:var(--monitor-cpu); }
+.monitor-chart { display:flex; gap:10px; }
+.monitor-scale { position:relative; flex:0 0 3em; color:var(--muted); font-size:24px; line-height:1.2; }
+.monitor-scale span { position:absolute; right:0; transform:translateY(-50%); }
+.monitor-scale span:first-child { top:16px; }
+.monitor-scale span:nth-child(2) { top:50%; }
+.monitor-scale span:last-child { top:calc(100% - 16px); }
+.monitor-graph { display:block; flex:1; width:0; min-width:0; height:clamp(80px,15vh,180px); overflow:hidden; }
+.monitor-graph-grid { fill:none; stroke:var(--outline); stroke-width:1; stroke-dasharray:3 5; opacity:.65; }
+.monitor-graph-area { fill:var(--monitor-cpu); opacity:.08; }
+.monitor-graph-area[data-series="ram"] { fill:var(--monitor-ram); opacity:.06; }
+.monitor-graph-line { fill:none; stroke:var(--monitor-cpu); stroke-width:2.75; stroke-linecap:round; stroke-linejoin:round; }
+.monitor-graph-line[data-series="ram"] { stroke:var(--monitor-ram); stroke-width:2.5; stroke-dasharray:6 5; }
+.monitor-graph-dot { fill:var(--monitor-cpu); stroke:var(--surface-low); stroke-width:2; }
 .monitor-graph-dot[data-series="ram"] { fill:var(--monitor-ram); }
 .monitor-graph-axis { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--muted); font-size:24px; line-height:1.2; }
 .monitor-waiting { grid-column:1 / -1; margin:0; padding:16px; color:var(--muted); font-size:clamp(24px,2.5vh,30px); border:2px dashed var(--outline); border-radius:20px; }
@@ -135,7 +143,7 @@ const monitorStyles = `
  .monitor-heading { align-items:start; flex-direction:column; }
  .monitor-cards { grid-template-columns:minmax(0,1fr); }
  .monitor-node.panel { grid-template-rows:auto auto auto auto; padding:22px; }
- .monitor-graph { flex:none; height:170px; }
+.monitor-graph { height:170px; }
  .monitor-value { font-size:52px; }
  .monitor-node h4 { font-size:30px; }
 .monitor-health { font-size:24px; }
@@ -161,7 +169,7 @@ const monitorStyles = `
 .monitor-health { font-size:clamp(24px,2.1vh,26px); }
  .monitor-node.panel { padding:clamp(10px,1.4vh,22px); gap:clamp(6px,.9vh,14px); }
  .monitor-node-time { padding-top:4px; }
- .monitor-graph { height:clamp(100px,15vh,180px); min-height:100px; flex:none; }
+.monitor-graph { height:clamp(80px,15vh,180px); }
  .monitor-graph-axis, .monitor-node-time { flex-shrink:0; }
 }
 @media (min-width:1000px) and (min-aspect-ratio:3/2) and (max-height:800px) {
@@ -308,6 +316,9 @@ var LAN_GRAPH_GAP_MS = 22500;
   var lanTimestampFormat = new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  });
+  var lanGraphTimeFormat = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false
   });
 
   function lanIsVisible() {
@@ -529,36 +540,70 @@ if (view === 'monitor' && lanGreetingDialog.open) return;
     return element;
   }
   function lanDrawGraph(plot, history, now) {
+    var svg = plot.graph;
+    var width = svg.clientWidth || 600;
+    var height = svg.clientHeight || 180;
     if (plot.drawAt !== undefined && now >= plot.drawAt && now - plot.drawAt < LAN_VIEW_MS
-      && plot.drawLastAt === history.lastAt && plot.drawCount === history.samples.length) return;
+      && plot.drawLastAt === history.lastAt && plot.drawCount === history.samples.length
+      && plot.drawWidth === width && plot.drawHeight === height) return;
     plot.drawAt = now;
     plot.drawLastAt = history.lastAt;
     plot.drawCount = history.samples.length;
-    var svg = plot.graph;
-    svg.replaceChildren();
-    svg.appendChild(lanSvg('path', { d: 'M8 12H592 M8 88H592 M8 164H592', class: 'monitor-graph-grid' }));
-    var firstAt = history.samples.length ? history.samples[0].at : now;
-    var lastAt = history.samples.length ? history.samples[history.samples.length - 1].at : now;
-    var span = Math.max(0, lastAt - firstAt);
+    plot.drawWidth = width;
+    plot.drawHeight = height;
+    plot.scale.children[1].hidden = height < 90;
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    var top = 16, bottom = height - 16, left = 6, right = width - 6;
+    var areas = lanSvg('g', {}), lines = lanSvg('g', {}), dots = lanSvg('g', {});
+    svg.replaceChildren(lanSvg('path', {
+      d: [top, height / 2, bottom].map(function (y) { return 'M' + left + ' ' + y + 'H' + right; }).join(' '),
+      class: 'monitor-graph-grid'
+    }), areas, lines, dots);
+    var samples = history.samples;
+    var firstAt = samples[0]?.at ?? now;
+    var lastAt = samples[samples.length - 1]?.at ?? now;
+    var span = lastAt - firstAt;
     plot.range.textContent = span >= 60000 ? Math.ceil(span / 60000) + '분 구간'
-      : span > 0 ? Math.ceil(span / 1000) + '초 구간' : '관측 시작';
+      : span > 0 ? Math.ceil(span / 1000) + '초 구간' : samples.length ? '첫 관측' : '관측 대기';
+    plot.start.textContent = samples.length ? lanGraphTimeFormat.format(firstAt) : '—';
+    plot.end.textContent = samples.length ? lanGraphTimeFormat.format(lastAt) : '—';
     var counts = { cpu: 0, ram: 0 };
     ['cpu', 'ram'].forEach(function (key) {
-      var path = '';
-      var connected = false;
-      history.samples.forEach(function (sample) {
-        var value = sample[key];
-        if (value === null) { connected = false; return; }
-        var x = span > 0 ? 8 + Math.max(0, Math.min(1, (sample.at - firstAt) / span)) * 584 : 300;
-        var y = 164 - value / 100 * 152;
-        path += (connected && !sample.gapBefore ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2) + ' ';
-        svg.appendChild(lanSvg('circle', {
-          cx: x.toFixed(2), cy: y.toFixed(2), r: '4', class: 'monitor-graph-dot', 'data-series': key
+      var first = null, last = null, path = '', segmentCount = 0, lastSegmentWasLine = false;
+      function marker(point) {
+        dots.appendChild(lanSvg('circle', {
+          cx: point.x, cy: point.y, r: 4, class: 'monitor-graph-dot', 'data-series': key
         }));
-        connected = true;
+      }
+      function finishSegment() {
+        if (!segmentCount) return;
+        lastSegmentWasLine = segmentCount > 1;
+        if (segmentCount === 1) marker(last);
+        else if (segmentCount > 1) {
+          areas.appendChild(lanSvg('path', {
+            d: path + ' L' + last.x + ' ' + bottom + ' L' + first.x + ' ' + bottom + ' Z',
+            class: 'monitor-graph-area', 'data-series': key
+          }));
+          lines.appendChild(lanSvg('path', { d: path, class: 'monitor-graph-line', 'data-series': key }));
+        }
+        segmentCount = 0;
+        path = '';
+      }
+      samples.forEach(function (sample) {
+        var value = sample[key];
+        if (value === null || sample.gapBefore) finishSegment();
+        if (value === null) return;
+        last = {
+          x: (span > 0 ? left + (sample.at - firstAt) / span * (right - left) : width / 2).toFixed(2),
+          y: (bottom - value / 100 * (bottom - top)).toFixed(2)
+        };
+        if (!segmentCount) first = last;
+        path += (segmentCount ? ' L' : 'M') + last.x + ' ' + last.y;
+        segmentCount += 1;
         counts[key] += 1;
       });
-      if (path) svg.appendChild(lanSvg('path', { d: path, class: 'monitor-graph-line', 'data-series': key }));
+      finishSegment();
+      if (lastSegmentWasLine) marker(last);
     });
     svg.setAttribute('aria-label', '실제 관측 구간, 최대 15분, 0에서 100퍼센트. CPU 실측 ' + counts.cpu + '개, RAM 실측 ' + counts.ram + '개. 빈 구간은 미관측.');
   }
@@ -588,17 +633,23 @@ if (view === 'monitor' && lanGreetingDialog.open) return;
       var ram = lanMetric('ram', 'RAM');
       metrics.append(cpu.block, ram.block);
       var plotBlock = el('div', 'monitor-plot');
-      var graph = lanSvg('svg', { viewBox: '0 0 600 180', preserveAspectRatio: 'none', class: 'monitor-graph', role: 'img' });
+      var graph = lanSvg('svg', { class: 'monitor-graph', role: 'img' });
+      var chart = el('div', 'monitor-chart');
+      var scale = el('div', 'monitor-scale');
+      scale.setAttribute('aria-hidden', 'true');
+      scale.append(el('span', '', '100%'), el('span', '', '50%'), el('span', '', '0%'));
+      chart.append(scale, graph);
       var graphAxis = el('div', 'monitor-graph-axis');
-      var graphRange = el('span', '', '관측 시작');
-      graphAxis.append(graphRange, el('span', '', '최근 수집'));
-      plotBlock.append(graph, graphAxis);
+      var graphStart = el('time', '', '—'), graphEnd = el('time', '', '—');
+      var graphRange = el('span', '', '관측 대기');
+      graphAxis.append(graphStart, graphRange, graphEnd);
+      plotBlock.append(chart, graphAxis);
       var timestamp = el('p', 'monitor-node-time');
       card.append(heading, metrics, plotBlock, timestamp);
       container.appendChild(card);
       lanMonitorCards.push({
         node: node, health: health, note: note, timestamp: timestamp, cpu: cpu, ram: ram,
-        plot: { graph: graph, range: graphRange }
+        plot: { graph: graph, scale: scale, start: graphStart, end: graphEnd, range: graphRange }
       });
     });
   }

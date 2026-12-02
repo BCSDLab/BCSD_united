@@ -1,82 +1,133 @@
 @use "src/utils/scss/media" as media;
 
-.template {
-  width: 1131px;
-  margin: 68px auto 20px;
-
+.layout {
   @include media.media-breakpoint(mobile) {
-    width: 95%;
-    margin: 0 auto;
-
-    .info:nth-child(odd) {
-      border: none;
-    }
-  }
-
-  &__title {
-    letter-spacing: -1.5px;
-    font-size: 30px;
-    font-weight: 600;
-    color: #175c8e;
-    padding-bottom: 21px;
-    border-bottom: 2px solid #175c8e;
-  }
-
-  &__name {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 224px;
-    font-size: 30px;
-    font-weight: bold;
-
-    @include media.media-breakpoint(mobile) {
-      font-size: 20px;
-      font-weight: bold;
-      margin: 50px 0 40px;
-      height: 24px;
-    }
+    min-width: 0;
   }
 }
 
-.info {
-  border: 1px solid rgb(210 218 226);
-  margin-bottom: 20px;
-  padding: 60px 211px;
-  text-align: center;
-  height: 100%;
+.mobile-header {
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 24px;
+}
 
-  @include media.media-breakpoint(mobile) {
-    padding: 0;
-    margin-bottom: 30px;
+.mobile {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  color: #1f1f1f;
+  line-height: 1.6;
+
+  &__heading {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 24px 16px;
   }
 
-  &__title {
-    font-size: 24px;
-    font-weight: 300;
-    line-height: 1;
-    letter-spacing: -0.5px;
-    margin: 20px 0 30px;
+  &__badges {
+    display: flex;
+    gap: 8px;
+  }
 
-    @include media.media-breakpoint(mobile) {
-      font-size: 16px;
-      font-weight: 300;
-      letter-spacing: -0.3px;
-      margin: 25px 0 30px;
+  &__name {
+    font-size: 18px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  &__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    height: 204px;
+    background: #f8f8f8;
+    color: #727272;
+    font-size: 12px;
+
+    svg {
+      width: 98px;
+      height: 75px;
     }
   }
 
-  &__img-slider {
-    &__img {
-      &--empty {
-        margin-top: 35px;
+  &__content {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    padding: 40px 24px 24px;
+  }
 
-        & > img {
-          position: relative;
-          width: 100%;
-          height: 100%;
-        }
-      }
+  &__info {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    h2 {
+      font-size: 16px;
+      font-weight: 500;
+    }
+
+    dl {
+      display: grid;
+      grid-template-columns: 100px minmax(0, 1fr);
+      row-gap: 8px;
+      font-size: 12px;
+    }
+
+    dt {
+      color: #6f6f6f;
+    }
+
+    dd {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__contact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    padding: 16px 24px max(16px, env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+    background: #fff;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+
+    span {
+      font-size: 12px;
+    }
+  }
+
+  &__phone {
+    min-width: 0;
+  }
+
+  &__call {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 150px;
+    min-height: 42px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    background: #b611f5;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+
+    &:focus-visible {
+      outline: 2px solid #7d08a4;
+      outline-offset: 3px;
     }
   }
 }

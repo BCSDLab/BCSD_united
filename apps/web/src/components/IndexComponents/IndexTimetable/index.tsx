@@ -60,9 +60,9 @@ export default function IndexTimeTable({ serverSemester }: IndexTimeTableProps) 
         className={styles.title}
         onClick={() => {
           logger.actionEventClick({
-            team: 'USER',
-            event_label: 'main_timetable',
-            value: 'text',
+            event_name: 'DA1',
+            event_label: 'timetable__main__timetable_entry__title_entry__click',
+            value: '시간표',
           });
         }}
       >
@@ -73,9 +73,9 @@ export default function IndexTimeTable({ serverSemester }: IndexTimeTableProps) 
           to={ROUTES.Timetable()}
           onClick={() => {
             logger.actionEventClick({
-              team: 'USER',
-              event_label: 'main_timetable',
-              value: 'table',
+              event_name: 'DA1',
+              event_label: 'timetable__main__timetable_entry__widget_entry__click',
+              value: '시간표 위젯',
             });
           }}
         >

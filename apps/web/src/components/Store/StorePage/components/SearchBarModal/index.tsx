@@ -5,12 +5,10 @@ import { useRouter } from '@tanstack/react-router';
 import { getRelateSearch } from 'api/store';
 import type { RelatedSearchResponse } from 'api/store/entity';
 import { storeQueries } from 'api/store/queries';
-import MobileSearchIcon from 'assets/svg/mobile-store-search-icon.svg';
 import DesktopSearchIcon from 'assets/svg/Store/search-icon.svg';
 import RelateSearchItem from 'components/Store/StorePage/components/RelateSearchItem';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
-import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useParamsHandler from 'utils/hooks/routing/useParamsHandler';
 import { useEscapeKeyDown } from 'utils/hooks/ui/useEscapeKeyDown';
 import { useOutsideClick } from 'utils/hooks/ui/useOutsideClick';
@@ -27,11 +25,13 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
   const [relateSearchItems, setRelateSearchItems] = useState<RelatedSearchResponse>();
   const { params, searchParams, setParams } = useParamsHandler();
   const logger = useLogger();
-  const isMobile = useMediaQuery();
   const router = useRouter();
   const { backgroundRef } = useOutsideClick({ onOutsideClick: onClose });
   useEscapeKeyDown({ onEscape: onClose });
+  // 진입 때 준 자동 포커스는 기록하지 않고, 그 상태에서 처음 누르거나 입력할 때 기록한다
+  const hasPendingAutoFocusLog = useRef(false);
   useEffect(() => {
+    hasPendingAutoFocusLog.current = true;
     storeRef.current?.focus();
   }, []);
   const debounceTimeout = useRef<null | NodeJS.Timeout>(null);
@@ -61,6 +61,21 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
     onClose();
   };
 
+  const logSearchEntry = () => {
+    const currentCategoryId = Number(params.category);
+    logger.actionEventClick({
+      event_name: 'DA1',
+      event_label: 'shop__shop_list__search__click',
+      value: categories.shop_categories.find((category) => category.id === currentCategoryId)?.name || '전체보기',
+    });
+  };
+
+  const logAutoFocusedEntry = () => {
+    if (!hasPendingAutoFocusLog.current) return;
+    hasPendingAutoFocusLog.current = false;
+    logSearchEntry();
+  };
+
   return (
     <div className={styles['search-bar-modal__background']} ref={backgroundRef}>
       <div className={styles['search-bar-modal__container']}>
@@ -73,36 +88,28 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
             name="search"
             placeholder="검색어를 입력하세요"
             autoComplete="off"
-            onChange={handleInputChange}
+            onChange={(e) => {
+              logAutoFocusedEntry();
+              handleInputChange(e);
+            }}
             onKeyUp={(e) => {
               if (e.key === 'Enter') {
                 handleSearch();
               }
             }}
             onFocus={() => {
-              const currentCategoryId = Number(params.category); // 검색창에 포커스되면 로깅
-              if (categories) {
-                logger.actionEventClick({
-                  event_name: 'DA1',
-                  event_label: 'shop__shop_list__search__click',
-                  value:
-                    categories.shop_categories.find((category) => category.id === currentCategoryId)?.name ||
-                    '전체보기',
-                });
-              }
+              if (!hasPendingAutoFocusLog.current) logSearchEntry();
+            }}
+            onClick={logAutoFocusedEntry}
+            onBlur={() => {
+              hasPendingAutoFocusLog.current = false;
             }}
           />
           <button className={styles['search-bar-modal__icon']} type="button" onClick={handleSearch}>
-            {isMobile ? (
-              <div className={styles['search-icon']}>
-                <MobileSearchIcon />
-              </div>
-            ) : (
-              <DesktopSearchIcon />
-            )}
+            <DesktopSearchIcon />
           </button>
         </div>
-        <div className={styles.result}>
+        <div>
           {relateSearchItems?.keywords?.map((item) => (
             <RelateSearchItem
               key={item.keyword}
@@ -133,7 +140,7 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
                       replacePage: true,
                     },
                   );
-                  if (!isMobile && storeRef.current) {
+                  if (storeRef.current) {
                     storeRef.current.value = '';
                     setRelateSearchItems(undefined);
                   }

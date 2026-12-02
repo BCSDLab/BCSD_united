@@ -24,6 +24,7 @@ import useClubRecruitmentNotification from 'components/Club/ClubDetailPage/hooks
 import useDeleteEvent from 'components/Club/ClubDetailPage/hooks/useDeleteEvent';
 import useDeleteRecruitment from 'components/Club/ClubDetailPage/hooks/useDeleteRecruitment';
 import EditConfirmModal from 'components/Club/ClubEditPage/components/EditConfirmModal';
+import useClubLogger from 'components/Club/hooks/useClubLogger';
 import ConfirmModal from 'components/Club/NewClubRecruitment/components/ConfirmModal';
 import { SSRLayout } from 'components/layout';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
@@ -100,6 +101,7 @@ function ClubDetailPage({ initialClubId, initialTab, initialEventId }: ClubDetai
   const [replyId, setReplyId] = useState(-1);
 
   const isLoggedIn = useIsLoggedIn();
+  const { logClub, getLoginPopupLogProps } = useClubLogger();
 
   const { clubLikeStatus, clubUnlikeStatus, clubLikeMutateAsync, clubUnlikeMutateAsync } =
     useClubLikeMutation(initialClubId);
@@ -123,6 +125,7 @@ function ClubDetailPage({ initialClubId, initialTab, initialEventId }: ClubDetai
 
   const handleToggleLike = async () => {
     if (!initialClubId || isPending) return;
+    logClub('club__club_detail__like__click', '좋아요 버튼');
     if (!isLoggedIn) {
       openAuthModal();
 
@@ -130,18 +133,8 @@ function ClubDetailPage({ initialClubId, initialTab, initialEventId }: ClubDetai
     }
     if (clubDetail.is_liked) {
       await clubUnlikeMutateAsync();
-      logger.actionEventClick({
-        team: 'CAMPUS',
-        event_label: 'club_introduction_like_cancel',
-        value: clubDetail.name,
-      });
     } else {
       await clubLikeMutateAsync();
-      logger.actionEventClick({
-        team: 'CAMPUS',
-        event_label: 'club_introduction_like',
-        value: clubDetail.name,
-      });
     }
   };
   const debouncedToggleLike = useDebounce(handleToggleLike, 300);
@@ -184,11 +177,7 @@ function ClubDetailPage({ initialClubId, initialTab, initialEventId }: ClubDetai
   };
 
   const handleNavClick = (navValue: TabLabel) => {
-    logger.actionEventClick({
-      team: 'CAMPUS',
-      event_label: 'club_tab_select',
-      value: `${navValue}`,
-    });
+    logClub('club__club_detail__filter__tab__click', navValue === 'Q&A' ? '질의응답' : navValue);
     syncUrlQuery(navValue);
   };
 
@@ -720,6 +709,7 @@ function ClubDetailPage({ initialClubId, initialTab, initialEventId }: ClubDetai
             title="좋아요 기능을 사용하기"
             description="동아리 좋아요 기능은 로그인이 필요한 서비스입니다."
             onClose={closeAuthModal}
+            {...getLoginPopupLogProps('club_detail')}
           />
         )}
         {isEditModalOpen && (
@@ -758,7 +748,10 @@ function ClubDetailPage({ initialClubId, initialTab, initialEventId }: ClubDetai
               type="button"
               className={styles['up-floating-button']}
               aria-label="스크롤 위로 버튼"
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              onClick={() => {
+                logClub('club__club_detail__navigation__scroll_top__click', '맨 위로');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             >
               <UpIcon />
             </button>

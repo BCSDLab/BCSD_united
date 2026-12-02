@@ -4,6 +4,7 @@ export interface CategoryDetailViewProps {
   categoryName: string;
   searchValue: string;
   onSearchChange: (value: string) => void;
+  onSearchSubmit: () => void;
   departments: DepartmentContactDepartment[];
   isLoaded: boolean;
   onFeedbackClick: () => void;

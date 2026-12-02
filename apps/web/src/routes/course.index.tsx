@@ -37,7 +37,7 @@ function OpenCoursesTableContent({ searchParams, onAddCourse }: OpenCoursesTable
     logger.actionEventClick({
       event_name: 'DA2',
       event_label: 'course_practice__course_practice__course_application__lecture__click',
-      value: '',
+      value: '개설강좌 신청',
     });
     onAddCourse(course);
   };
@@ -71,7 +71,7 @@ function PreCoursesTableContent({ isLoggedIn, timetableFrameId, onAddCourse }: P
     logger.actionEventClick({
       event_name: 'DA2',
       event_label: 'course_practice__course_practice__course_application__preselected__click',
-      value: '',
+      value: '예비수강과목 신청',
     });
     onAddCourse(course);
   };

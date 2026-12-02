@@ -7,6 +7,7 @@ import type { Portal } from 'components/modal/Modal/PortalProvider';
 import KoinLogo from 'components/ui/KoinLogo';
 import type { SubmenuTitle } from 'static/category';
 import { DESKTOP_NAVIGATION, type DesktopCategory } from 'static/desktopNavigation';
+import { I18N_ENABLED } from 'static/language';
 import ROUTES from 'static/routes';
 import { IS_STAGE } from 'static/url';
 import { getShortcutLog } from 'utils/hooks/analytics/shortcutLoggingMap';
@@ -18,6 +19,7 @@ import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
 import { isomorphicSessionStorage } from 'utils/ts/env';
 import getElapsedSeconds from 'utils/ts/getElapsedSeconds';
 
+import LanguageDropdown from './LanguageDropdown';
 import styles from './PCHeader.module.scss';
 
 interface PCHeaderProps {
@@ -204,6 +206,11 @@ export default function PCHeader({ openModal }: PCHeaderProps) {
         </div>
       </div>
       <ul className={styles['header__auth-menu']}>
+        {I18N_ENABLED && (
+          <li>
+            <LanguageDropdown />
+          </li>
+        )}
         {!isLoggedin ? (
           <>
             <li className={styles['header__auth-link']}>

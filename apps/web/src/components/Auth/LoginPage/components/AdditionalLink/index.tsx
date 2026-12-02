@@ -19,7 +19,7 @@ export default function AdditionalLink() {
     logger.actionEventClick({
       event_name: 'DA2',
       event_label: 'account__login__account_recovery__id_entry__click',
-      value: '아이디찾기',
+      value: '아이디 찾기',
     });
   };
 

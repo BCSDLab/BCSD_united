@@ -42,6 +42,9 @@ function FindIdPhonePage() {
     isTimer,
     timerValue,
     stopTimer,
+    isResendLocked,
+    resendLockMessage,
+    isSendPending,
   } = usePhoneVerificationInFindId({ phoneNumber });
 
   const isFormFilled = phoneNumber && verificationCode;
@@ -66,6 +69,8 @@ function FindIdPhonePage() {
   const onBack = () => {
     router.navigate({ href: ROUTES.Auth() });
   };
+
+  const shownPhoneMessage = resendLockMessage ?? phoneMessage;
 
   return (
     <div className={styles.container}>
@@ -92,12 +97,12 @@ function FindIdPhonePage() {
                       labelName="휴대전화"
                       htmlFor="phone_number"
                       placeholder="- 없이 번호를 입력해 주세요."
-                      message={phoneMessage}
+                      message={shownPhoneMessage}
                       disabled={isVerified}
                       isDelete={!isVerified}
                       maxLength={11}
                     >
-                      {phoneMessage?.type === 'success' && (
+                      {shownPhoneMessage?.type === 'success' && (
                         <div className={styles['label-count-number']}>
                           {' '}
                           남은 횟수 ({smsSendCountData?.remaining_count}/{smsSendCountData?.total_count})
@@ -108,7 +113,7 @@ function FindIdPhonePage() {
                       type="button"
                       onClick={() => checkPhoneExists({ phone_number: phoneNumber })}
                       className={styles['check-button']}
-                      disabled={!field.value || isDisabled || isVerified}
+                      disabled={!field.value || isDisabled || isVerified || isResendLocked || isSendPending}
                     >
                       인증번호 발송
                     </button>
