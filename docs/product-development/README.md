@@ -242,6 +242,8 @@ iOS:
 
 예시 작업은 웹의 세 검사를 담는다. 모바일은 실제로 실행·확인한 범위만 완료로 표시한다.
 
+웹은 끼니 탭을 바꾼 뒤 해당 날짜 API의 식당·메뉴 목록과 실제 표시를 비교한다. 어느 끼니를 골라도 내용이 같으면 전환을 증명할 수 없어 실패한다. 날짜 변경도 선택 일자의 메뉴와 대조한다. 오류 응답이나 아직 로딩 중인 빈 컨테이너를 식단이 없는 날로 인정하지 않는다.
+
 ### 웹 전체 화면
 
 ![서버별 하네스 실행, 증거 수집, 오류 처리와 이슈 발행 경로](harness-server-flow.png)
@@ -311,6 +313,12 @@ pnpm development:visual --baseline "$WORK/baseline" --actual apps/web/.wrangler/
 - Android Crashlytics는 `KOIN_CRASHLYTICS_AUTOFIX`가 `production`·`develop`에 PR을 만든다.
 - 자동화 PR은 각자의 리뷰·병합 정책을 따른다. 하니스의 오류 작업은 사람이 작업 파일로 접수한 건이다.
 - 하니스는 webhook·허용 저장소·배포 권한을 넓히지 않는다. 운영·스토어 서명 자격은 코드 생성 에이전트에 주지 않는다.
+
+### 하니스 변경 보안 리뷰
+
+`node scripts/development/security-review.mjs <base SHA> <head SHA>`는 두 커밋의 공통 조상 이후 변경된 파일을 실행 프로세스·외부 조회·증거·게시 등 권한 경계별로 나눈다. 하니스 PR에서는 읽기 전용 GitHub Actions가 같은 목록과 오프라인 회귀 검사를 실행한다. 새 어댑터가 어느 경계에도 속하지 않으면 실패한다. 파일 내용·환경 값·실행 산출물은 목록에 싣지 않는다.
+
+리뷰어는 목록의 파일별 질문에 답하고 변경 줄과 판정(수정 필요·감수할 위험·안전·수정 확인·개발 전용)을 PR에 남긴다. 검사 통과는 보안 승인이 아니다. 경계 누락을 발견하면 분류와 회귀 검사를 같이 추가한다. Vite와 Chrome의 자식 환경은 실행에 필요한 키만 전달하며 부모의 API 토큰을 상속하지 않는다. 참고: [Shopify의 변경 단위 보안 리뷰](https://shopify.engineering/secure-agentic-apps).
 
 ## 지표
 
