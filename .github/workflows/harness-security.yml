@@ -25,4 +25,4 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: node scripts/development/security-review.mjs "$BASE" "$HEAD"
       - name: Run offline trust-boundary regressions
-        run: node --test scripts/development/security-review.test.mjs scripts/development/web-screen-evidence.test.mjs scripts/development/issue-publisher.test.mjs scripts/development/runner.test.mjs
+        run: node --test scripts/development/security-review.test.mjs scripts/development/web-screen-evidence.test.mjs scripts/development/issue-publisher.test.mjs scripts/development/runner.test.mjs scripts/development/verify-matrix.test.mjs

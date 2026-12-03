@@ -2,7 +2,9 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, open, realpath, stat } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const SHA = /^[a-f\d]{40}$/i;
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -10,6 +12,7 @@ const MAX_TIMEOUT_MS = 60 * 60 * 1000;
 const EXCERPT_LINES = 20;
 const EXCERPT_LINE_LENGTH = 300;
 const EXCERPT_TAIL_BYTES = 64 * 1024;
+const iosAdapter = fileURLToPath(new URL('./ios-scenario.mjs', import.meta.url));
 
 function requireValue(condition, message) {
   if (!condition) throw new Error(message);
@@ -363,6 +366,21 @@ export async function runProfile({ task, platform, profile, sha, outputDir }) {
         phase: 'candidate',
       });
       report.steps.push(result);
+      // A local collector reading GitHub is not the host that ran the UI.
+      const [node, script, mode] = step.command;
+      const checkoutFlag = step.command.indexOf('--checkout');
+      if (
+        platform === 'ios' &&
+        (node === 'node' || node === process.execPath) &&
+        script === iosAdapter &&
+        mode === step.kind &&
+        ['build', 'scenario'].includes(mode) &&
+        checkoutFlag >= 3 &&
+        step.command[checkoutFlag + 1] === candidate &&
+        step.command.filter((arg) => arg === '--checkout' || arg.startsWith('--checkout=')).length === 1
+      ) {
+        result.executionHost = createHash('sha256').update(hostname().toLowerCase()).digest('hex');
+      }
     }
     await verifyCheckout(candidate, target.repository, target.baseSha, sha);
     for (const scenario of report.scenarios) {
