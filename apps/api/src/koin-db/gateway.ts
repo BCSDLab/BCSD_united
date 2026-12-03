@@ -4,9 +4,10 @@ import { ApiError, errorResponse } from '@api/errors';
 import { readCityBusTimetable } from '@api/koin-db/city-bus';
 import { handleCityBusArrivalHistory, readCityBusRemainTime } from '@api/koin-db/city-bus-realtime';
 import { handleCoopRoute } from '@api/koin-db/coop-api';
+import { readDepartments } from '@api/koin-db/depts';
 import { coopOwner } from '@api/koin-db/dining';
 import { handleDiningImport, handleDiningLike, handleDinings } from '@api/koin-db/dining-api';
-import { fetchOrigin } from '@api/koin-db/origin';
+import { fetchPublicOrOrigin } from '@api/koin-db/public-reads';
 import type { Bindings } from '@api/runtime';
 
 function withBackend(response: Response, backend: 'workers' | 'aws'): Response {
@@ -79,11 +80,15 @@ function fromBatch(response: Response, request: Request, env: Bindings): Respons
   return withBackend(response, 'workers');
 }
 
-// 식단(좋아요·품절·사진·품절 제보)과 시내버스(시간표·실시간·도착 이력)만 Workers가 처리한다. 나머지는 Java가 소유한다.
+// 명시된 경로 외에는 Java가 응답한다.
 const gateway = new Hono<{ Bindings: Bindings }>();
 gateway.all('*', async (c) => {
   const request = c.req.raw;
   const url = new URL(request.url);
+  if (request.method === 'GET' && url.pathname === '/depts') {
+    const response = await readDepartments(c.env);
+    if (response) return fromBatch(response, request, c.env);
+  }
   // 시내버스 시간표는 Java도 인증을 보지 않는 공개 API다. KV에 없거나 비정규 파라미터면 Java로 보낸다.
   if (request.method === 'GET' && url.pathname === '/bus/timetable/city') {
     const response = await readCityBusTimetable(c.env, url);
@@ -119,7 +124,8 @@ gateway.all('*', async (c) => {
 
   try {
     // 원본 연결용 DNS-only 호스트로 보내 와일드카드 웹 Worker를 거치지 않는다.
-    return withBackend(await fetchOrigin(request, c.env), 'aws');
+    const { response, backend } = await fetchPublicOrOrigin(request, url, c.env, (p) => c.executionCtx.waitUntil(p));
+    return withBackend(response, backend);
   } catch (error) {
     // 응답 유실 시에도 재실행하지 않는다. 쓰기 요청을 중복 전송할 수 있다.
     captureError(error);
