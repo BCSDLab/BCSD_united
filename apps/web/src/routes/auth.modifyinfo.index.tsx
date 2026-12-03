@@ -21,6 +21,8 @@ import {
   ModifyFormValidationProvider,
   useValidationContext,
 } from 'components/Auth/ModifyInfoPage/hooks/useValidationContext';
+import PasswordChangePage from 'components/Auth/ModifyInfoPage/PasswordChangePage';
+import { PASSWORD_REGEX } from 'components/Auth/ModifyInfoPage/passwordRules';
 import { passwordValidationReducer } from 'components/Auth/ModifyInfoPage/reducers/passwordReducer';
 import CustomSelector from 'components/Auth/SignupPage/components/CustomSelector';
 import useNicknameDuplicateCheck from 'components/Auth/SignupPage/hooks/useNicknameDuplicateCheck';
@@ -44,9 +46,6 @@ import { isStudentUser } from 'utils/ts/userTypeGuards';
 import { useAuthentication } from 'utils/zustand/authentication';
 
 import styles from 'components/Auth/ModifyInfoPage/ModifyInfoPage.module.scss';
-
-const PASSWORD_REGEX =
-  /^(?=.*[A-Za-z])(?=.*\d)(?=.*[!@#$%^&*()\-_=+{}[\]|;:'",.<>/?`~\\])[A-Za-z\d!@#$%^&*()\-_=+{}[\]|;:'",.<>/?`~\\]{8,}$/;
 type IFormType = Record<
   string,
   {
@@ -203,7 +202,10 @@ const PasswordForm = React.forwardRef<ICustomFormInput | null, ICustomFormInputP
     passwordConfirm: false,
   });
 
-  const [validationState, dispatchValidation] = useReducer(passwordValidationReducer, { message: '', isValid: false });
+  const [validationState, dispatchValidation] = useReducer(passwordValidationReducer, {
+    message: '',
+    isValid: false,
+  });
   const { isValid, setIsValid } = useValidationContext();
 
   React.useImperativeHandle<ICustomFormInput | null, ICustomFormInput | null>(ref, () => {
@@ -325,7 +327,7 @@ const PasswordForm = React.forwardRef<ICustomFormInput | null, ICustomFormInputP
   return (
     <div className={styles['form-input__password']}>
       <div className={styles['form-input__label-wrapper']}>
-        <label htmlFor="email" className={styles['form-input__label']}>
+        <label htmlFor="new-password" className={styles['form-input__label']}>
           비밀번호 변경
           <span className={styles['form-input__required']}>*</span>
         </label>
@@ -337,6 +339,7 @@ const PasswordForm = React.forwardRef<ICustomFormInput | null, ICustomFormInputP
             'sentry-mask': true,
           })}
           type={visible.password ? 'text' : 'password'}
+          id="new-password"
           autoComplete="new-password"
           placeholder="특수문자 포함 영어와 숫자 6~18자리로 입력해 주세요."
           onChange={handlePasswordChange}
@@ -352,12 +355,14 @@ const PasswordForm = React.forwardRef<ICustomFormInput | null, ICustomFormInputP
           })}
           onClick={() => setVisible((prev) => ({ ...prev, password: !prev.password }))}
           tabIndex={-1}
+          aria-label={visible.password ? '새 비밀번호 숨기기' : '새 비밀번호 보기'}
+          aria-pressed={visible.password}
         >
           {visible.password ? <ShowIcon /> : <BlindIcon />}
         </button>
       </div>
       <div className={styles['form-input__label-wrapper']}>
-        <label htmlFor="email" className={styles['form-input__label']}>
+        <label htmlFor="new-password-confirm" className={styles['form-input__label']}>
           비밀번호 확인
           <span className={styles['form-input__required']}>*</span>
         </label>
@@ -365,6 +370,7 @@ const PasswordForm = React.forwardRef<ICustomFormInput | null, ICustomFormInputP
         <input
           className={`${styles['form-input']} sentry-mask`}
           type={visible.passwordConfirm ? 'text' : 'password'}
+          id="new-password-confirm"
           onChange={handlePasswordConfirmChange}
           autoComplete="new-password"
           placeholder="비밀번호를 한번 더 입력해 주세요."
@@ -378,6 +384,8 @@ const PasswordForm = React.forwardRef<ICustomFormInput | null, ICustomFormInputP
           })}
           onClick={() => setVisible((prev) => ({ ...prev, passwordConfirm: !prev.passwordConfirm }))}
           tabIndex={-1}
+          aria-label={visible.passwordConfirm ? '새 비밀번호 확인 숨기기' : '새 비밀번호 확인 보기'}
+          aria-pressed={visible.passwordConfirm}
         >
           {visible.passwordConfirm ? <ShowIcon /> : <BlindIcon />}
         </button>
@@ -1434,6 +1442,7 @@ function ModifyInfoDefaultPage() {
 
 function ModifyInfoPage() {
   const session = useSession();
+  const { mode } = Route.useSearch();
 
   // 서버 요청 컨텍스트가 없는 페이지라 첫 렌더는 비로그인이다. 폼 상태가 빈 프로필로 굳지 않게 세션이 확정된 뒤 마운트한다.
   // 비로그인이 확정되면 AuthGuard가 메인으로 보낸다.
@@ -1441,9 +1450,13 @@ function ModifyInfoPage() {
 
   return (
     <Suspense fallback={<LoadingSpinner size="40px" />}>
-      <ModifyFormValidationProvider>
-        <ModifyInfoDefaultPage />
-      </ModifyFormValidationProvider>
+      {mode === 'password' ? (
+        <PasswordChangePage />
+      ) : (
+        <ModifyFormValidationProvider>
+          <ModifyInfoDefaultPage />
+        </ModifyFormValidationProvider>
+      )}
     </Suspense>
   );
 }

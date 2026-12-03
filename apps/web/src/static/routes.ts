@@ -74,6 +74,7 @@ const ROUTES = {
   Email: () => '/auth/findid/email',
   IDResult: () => '/auth/findid/result',
   AuthModifyInfo: () => '/auth/modifyinfo',
+  AuthModifyPassword: () => '/auth/modifyinfo?mode=password',
   Review: ({ id }: ROUTESParams<'id'>) => `/store/review/${id}`,
   ReviewEdit: ({ id, reviewId }: ROUTESParams<'id' | 'reviewId'>) => `/store/review/edit/${id}/${reviewId}`,
   ReviewReport: ({ shopid, reviewid }: ROUTESParams<'shopid' | 'reviewid'>) =>

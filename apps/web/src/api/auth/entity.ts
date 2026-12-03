@@ -271,6 +271,12 @@ export interface IdMatchEmailRequest {
 
 export type IdMatchEmailResponse = APIResponse;
 
+export interface UpdatePasswordRequest {
+  new_password: string;
+}
+
+export type UpdatePasswordResponse = APIResponse;
+
 export interface ResetPasswordSmsRequest {
   login_id: string;
   phone_number: string;
