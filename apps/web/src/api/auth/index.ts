@@ -14,6 +14,7 @@ import {
   UserAcademicInfo,
   UpdateUser,
   UpdateGeneralUser,
+  UpdatePassword,
   FindPassword,
   DeleteUser,
   CheckPassword,
@@ -61,6 +62,8 @@ export const getUserAcademicInfo = APIClient.of(UserAcademicInfo);
 export const updateUser = APIClient.of(UpdateUser);
 
 export const updateGeneralUser = APIClient.of(UpdateGeneralUser);
+
+export const updatePassword = APIClient.of(UpdatePassword);
 
 export const deleteUser = APIClient.of(DeleteUser);
 

@@ -56,6 +56,8 @@ import type {
   ResetPasswordEmailRequest,
   GeneralUserUpdateRequest,
   UpdateAcademicInfoRequest,
+  UpdatePasswordRequest,
+  UpdatePasswordResponse,
 } from './entity';
 
 export class Login<R extends LoginResponse> implements APIRequest<R> {
@@ -218,6 +220,18 @@ export class UpdateGeneralUser<R extends GeneralUserResponse> implements APIRequ
   constructor(data: GeneralUserUpdateRequest) {
     this.data = data;
   }
+}
+
+export class UpdatePassword<R extends UpdatePasswordResponse> implements APIRequest<R> {
+  method = HTTP_METHOD.PUT;
+
+  path = '/users/password';
+
+  response!: R;
+
+  auth = true;
+
+  constructor(public data: UpdatePasswordRequest) {}
 }
 
 export class DeleteUser<R extends DeleteResponse> implements APIRequest<R> {

@@ -7,12 +7,13 @@ import type { CheckPasswordRequest } from 'api/auth/entity';
 import { isKoinError } from 'interfaces/APIError';
 import showToast from 'utils/ts/showToast';
 
-const useCheckPassword = () => {
+const useCheckPassword = (onSuccess?: () => void) => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const { mutate, isSuccess, error } = useMutation({
+  const { mutate, isSuccess, isPending, reset, error } = useMutation({
     mutationFn: (password: CheckPasswordRequest) => checkPassword(password),
     onSuccess: () => {
       showToast('success', '비밀번호 확인이 완료되었습니다.');
+      onSuccess?.();
     },
     onError: (err) => {
       if (isKoinError(err)) {
@@ -31,6 +32,8 @@ const useCheckPassword = () => {
   return {
     mutate,
     isSuccess,
+    isPending,
+    reset,
     error,
     errorMessage,
   };

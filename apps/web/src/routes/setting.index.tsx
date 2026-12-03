@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 
 import ChevronRightIcon from 'assets/svg/Team/chevron-right-icon.svg';
 import AuthenticateUserModal from 'components/AuthenticateUserModal';
@@ -13,7 +13,6 @@ import { useLanguage } from 'utils/language/useLanguage';
 
 import styles from 'pages/setting/SettingPage.module.scss';
 
-// 프로필과 비밀번호 변경은 웹에서 한 화면(정보 수정)이라 둘 다 비밀번호 확인 후 그 화면으로 보낸다
 function AccountRow({ title, onAuthenticate }: { title: string; onAuthenticate: () => void }) {
   const isLoggedIn = useIsLoggedIn();
 
@@ -51,6 +50,7 @@ function LinkRow({ title, href }: { title: string; href: string }) {
 function SettingPage() {
   const { language } = useLanguage();
   const logger = useLogger();
+  const navigate = useNavigate();
   const [isAuthModalOpen, openAuthModal, closeAuthModal] = useBooleanState(false);
 
   return (
@@ -63,7 +63,7 @@ function SettingPage() {
           </h2>
           <ul className={styles.list}>
             <AccountRow title="프로필" onAuthenticate={openAuthModal} />
-            <AccountRow title="비밀번호 변경" onAuthenticate={openAuthModal} />
+            <AccountRow title="비밀번호 변경" onAuthenticate={() => navigate({ href: ROUTES.AuthModifyPassword() })} />
             {I18N_ENABLED && (
               <li>
                 <Link
