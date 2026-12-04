@@ -100,3 +100,19 @@ export function catalogTtl(url: URL, now: Date): number {
   }
   return 0;
 }
+
+const menuDetail = /^\/shops\/([1-9]\d{0,9})\/menus\/([1-9]\d{0,9})$/;
+
+// Java finds a menu by its ID alone, so any shop ID in the path returns it. Store it only under its own shop.
+export function catalogCacheBodyAllowed(path: string, body: unknown): boolean {
+  const menu = menuDetail.exec(path);
+  if (!menu) return true;
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    'id' in body &&
+    body.id === Number(menu[2]) &&
+    'shop_id' in body &&
+    body.shop_id === Number(menu[1])
+  );
+}

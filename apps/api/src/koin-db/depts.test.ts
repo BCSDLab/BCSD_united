@@ -43,6 +43,14 @@ test('publishes the ordered Java response unchanged and falls back without repla
   ] as const) {
     assert.equal((await get(path, method)).headers.get('X-Koin-Backend'), 'aws');
   }
+  for (const [name, value] of [
+    ['Cookie', 'session=a'],
+    ['Authorization', 'Bearer a'],
+    ['Accept', 'image/png'],
+  ]) {
+    const forwarded = await gateway.request('https://unit.test/depts', { headers: { [name]: value } }, env);
+    assert.equal(forwarded.headers.get('X-Koin-Backend'), 'aws', name);
+  }
   offline = true;
   assert.equal((await get()).headers.get('X-Koin-Backend'), 'aws');
   offline = false;

@@ -122,3 +122,21 @@ test('no entry outlives KST midnight, even on a route whose own TTL is longer', 
   t.mock.timers.tick(3000);
   assert.equal((await get('/shops/categories')).headers.get('X-Koin-Backend'), 'aws');
 });
+
+test('encoding and order variants of one query share an entry', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ recruitments: [] }));
+  await get('/team-recruitments?status=RECRUITING&page=2');
+  for (const query of ['page=2&status=RECRUITING', 'status=%52ECRUITING&page=2'])
+    assert.equal((await get(`/team-recruitments?${query}`)).headers.get('X-Koin-Backend'), 'workers', query);
+  assert.equal((await get('/team-recruitments?status=RECRUITING&page=3')).headers.get('X-Koin-Backend'), 'aws');
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('a menu is stored only under the shop that owns it', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ id: 7, shop_id: 9, name: '김밥' }));
+  await get('/shops/5/menus/7');
+  assert.equal(entries.size, 0);
+  await get('/shops/9/menus/7');
+  assert.equal((await get('/shops/9/menus/7')).headers.get('X-Koin-Backend'), 'workers');
+  assert.equal((await get('/shops/5/menus/7')).headers.get('X-Koin-Backend'), 'aws');
+});

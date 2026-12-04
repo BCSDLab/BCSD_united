@@ -7,7 +7,7 @@ import { handleCoopRoute } from '@api/koin-db/coop-api';
 import { readDepartments } from '@api/koin-db/depts';
 import { coopOwner } from '@api/koin-db/dining';
 import { handleDiningImport, handleDiningLike, handleDinings } from '@api/koin-db/dining-api';
-import { fetchPublicOrOrigin } from '@api/koin-db/public-reads';
+import { anonymousJsonRead, fetchPublicOrOrigin } from '@api/koin-db/public-reads';
 import type { Bindings } from '@api/runtime';
 
 function withBackend(response: Response, backend: 'workers' | 'aws'): Response {
@@ -85,7 +85,8 @@ const gateway = new Hono<{ Bindings: Bindings }>();
 gateway.all('*', async (c) => {
   const request = c.req.raw;
   const url = new URL(request.url);
-  if (request.method === 'GET' && url.pathname === '/depts') {
+  // 스냅샷도 캐시와 같은 익명 JSON 조회에만 쓴다. 쿠키·토큰·다른 Accept는 Java가 원래 요청 그대로 처리한다.
+  if (request.method === 'GET' && url.pathname === '/depts' && anonymousJsonRead(request)) {
     const response = await readDepartments(c.env);
     if (response) return fromBatch(response, request, c.env);
   }
