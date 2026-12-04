@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 

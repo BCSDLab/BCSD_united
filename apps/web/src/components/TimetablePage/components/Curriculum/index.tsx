@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { cn } from '@bcsdlab/utils';
 
 import type { DeptListResponse } from 'api/dept/entity';

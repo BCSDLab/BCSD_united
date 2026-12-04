@@ -1,5 +1,3 @@
-import React from 'react';
-
 import CloseIcon from 'assets/svg/close-icon-black.svg';
 import { useOutsideClick } from 'utils/hooks/ui/useOutsideClick';
 

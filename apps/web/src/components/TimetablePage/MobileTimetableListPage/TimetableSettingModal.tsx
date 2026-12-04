@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
 import type { Semester, TimetableFrameInfo } from 'api/timetable/entity';
 import CheckedIcon from 'assets/svg/timetable-checkbox-checked.svg';
