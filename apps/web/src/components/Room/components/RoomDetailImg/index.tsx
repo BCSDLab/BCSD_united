@@ -21,17 +21,8 @@ function RoomDetailImg({ imgUrl }: RoomDetailImgProps) {
   const swiperRef = useRef<SwiperInstance | null>(null);
   const logger = useLogger();
   const openRoomPhotoModal = useRoomPhotoModal();
+  // 이전·다음 버튼 클릭만 기록한다. 사진 swipe 로그는 명세상 앱 전용이라 웹은 보내지 않는다
   const logImageSlide = (value: '이전' | '다음') => {
-    if (isMobile) {
-      logger.actionEventSwipe({
-        event_name: 'DA1',
-        event_label: 'real_estate__room_detail__photo_view__slide__swipe',
-        value,
-      });
-
-      return;
-    }
-
     logger.actionEventClick({
       event_name: 'DA1',
       event_label: 'real_estate__room_detail__photo_view__slide__click',
@@ -46,6 +37,7 @@ function RoomDetailImg({ imgUrl }: RoomDetailImgProps) {
 
       return;
     }
+    logImageSlide('이전');
     swiper.slidePrev();
   };
   const nextImage = () => {
@@ -56,6 +48,7 @@ function RoomDetailImg({ imgUrl }: RoomDetailImgProps) {
 
       return;
     }
+    logImageSlide('다음');
     swiper.slideNext();
   };
   const openImage = () => {
@@ -90,11 +83,7 @@ function RoomDetailImg({ imgUrl }: RoomDetailImgProps) {
           onSwiper={(swiper) => {
             swiperRef.current = swiper;
           }}
-          onSlideChange={({ activeIndex }) => {
-            if (activeIndex === imgIndex) return;
-            logImageSlide(activeIndex > imgIndex ? '다음' : '이전');
-            setImgIndex(activeIndex);
-          }}
+          onSlideChange={({ activeIndex }) => setImgIndex(activeIndex)}
         >
           {imgUrl.map((src, index) => (
             // eslint-disable-next-line react/no-array-index-key -- 같은 URL의 사진도 각 순서의 슬라이드로 구분한다.

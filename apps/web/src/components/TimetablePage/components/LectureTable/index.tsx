@@ -20,7 +20,8 @@ interface LectureTableProps {
   list: Lecture[] | MyLectureInfo[];
   myLectures: Lecture[] | MyLectureInfo[];
   selectedLecture: Lecture | undefined;
-  onClickRow: ((value: Lecture | MyLectureInfo) => void) | undefined;
+  /** 더블클릭으로 추가한 뒤 다시 미리 보기를 고를 때는 `isDoubleClick`이 `true`다. */
+  onClickRow: ((value: Lecture | MyLectureInfo, options?: { isDoubleClick: boolean }) => void) | undefined;
   onDoubleClickRow: ((value: Lecture | MyLectureInfo) => void) | undefined;
   version: 'semesterLectureList' | 'myLectureList';
   semester?: Semester;
@@ -96,7 +97,7 @@ function LectureTable({
     if (e.detail === 2 && onDoubleClickRow !== undefined) {
       onDoubleClickRow(value);
       if (tempLecture !== null && onClickRow !== undefined) {
-        onClickRow(value);
+        onClickRow(value, { isDoubleClick: true });
       }
     }
   };

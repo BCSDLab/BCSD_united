@@ -103,7 +103,7 @@ function Banner({ bannersList }: BannerProps) {
 
   const handleImageLinkClick = () => {
     logger.actionEventClick({
-      event_name: 'DA2',
+      event_name: 'DA1',
       event_label: 'banner__main__fixed_banner__click',
       value: currentBanner.title,
     });
@@ -148,18 +148,6 @@ function Banner({ bannersList }: BannerProps) {
       if (intervalRef.current) clearTimeout(intervalRef.current);
     };
   }, [isVisible, bannerCount, resetAutoSlide, currentPageIndex]);
-
-  useEffect(() => {
-    if (isVisible) {
-      logger.actionEventLoad({
-        team: 'CAMPUS',
-        event_label: 'main_modal_entry',
-        value: `${currentBanner.title}`,
-        event_category: 'entry',
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 배너가 보일 때만 로깅해야 하므로 logger/currentBanner 변경은 무시
-  }, [isVisible]);
 
   if (!currentBanner) return null;
 

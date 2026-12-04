@@ -1,24 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
-import { createFileRoute, notFound } from '@tanstack/react-router';
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 
 import type { LandDetailResponse } from 'api/room/entity';
 import { roomQueries } from 'api/room/queries';
 import SleepIcon from 'assets/svg/common/sleep-bbico.svg';
-import { SSRLayout } from 'components/layout';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
+import { MobileOnlyPage } from 'components/layout/ResponsivePage';
 import { RoomRentBadge } from 'components/Room/components/RoomCard/RoomCardContent';
 import RoomDetailImg from 'components/Room/components/RoomDetailImg';
 import RoomDetailInfo from 'components/Room/components/RoomDetailInfo';
 import RoomDetailMap from 'components/Room/components/RoomDetailMap';
-import RoomDetailOption from 'components/Room/components/RoomDetailOption';
-import RoomDetailTable from 'components/Room/components/RoomDetailTable';
 import useRoomDetail from 'components/Room/RoomDetailPage/hooks/useRoomDetail';
 import useRoomBack from 'components/Room/RoomPage/hooks/useRoomBack';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
-import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
+import { isMobileView } from 'utils/hooks/layout/useMobileView';
 import useScrollToTop from 'utils/hooks/ui/useScrollToTop';
+import { stringifySearch } from 'utils/routing/search';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
 import { createPageLoader, definePageLoad } from 'utils/ssr/pageLoader';
 import { ROOM_EDGE_CACHE_SECONDS, withStaticFetchRetry } from 'utils/ts/edgeCache';
@@ -91,63 +90,21 @@ function MobileRoomDetail({ room }: { room: LandDetailResponse }) {
 }
 
 function RoomDetailPage({ id }: RoomDetailPageProps) {
-  const isMobile = useMediaQuery();
-  const { roomDetail, roomOptions } = useRoomDetail(id);
+  const { roomDetail } = useRoomDetail(id);
   const handleBack = useRoomBack('room_detail', ROUTES.Room());
   useScrollToTop();
 
-  if (isMobile) {
-    return (
-      <>
-        <MobilePageHeader title="복덕방" className={styles['mobile-header']} onBack={handleBack} />
-        {roomDetail && <MobileRoomDetail room={roomDetail} />}
-      </>
-    );
-  }
-
   return (
-    <div className={styles.template}>
-      <div>
-        <h1 className={styles.template__title}>복덕방</h1>
-      </div>
-      {roomDetail && <div className={styles.template__name}>{roomDetail?.name}</div>}
-      <div className={styles.info}>
-        <h2 className={styles.info__title}>원룸 정보</h2>
-        {roomDetail && (
-          <RoomDetailTable
-            monthlyFee={roomDetail?.monthly_fee}
-            roomType={roomDetail?.room_type}
-            charterFee={roomDetail?.charter_fee}
-            deposit={roomDetail?.deposit}
-            floor={roomDetail?.floor}
-            managementFee={roomDetail?.management_fee}
-            size={roomDetail?.size}
-            phone={roomDetail?.phone}
-          />
-        )}
-        {roomDetail?.image_urls?.length ? (
-          <RoomDetailImg imgUrl={roomDetail?.image_urls} />
-        ) : (
-          <div className={styles['info__img-slider__img--empty']}>
-            <img src="https://static.koreatech.in/assets/ic-room/img.png" alt="이미지 없음" width={712} height={402} />
-          </div>
-        )}
-      </div>
-      <div className={styles.info}>
-        <h2 className={styles.info__title}>원룸 옵션</h2>
-        {roomDetail && <RoomDetailOption roomOptions={roomOptions} />}
-      </div>
-      <div className={styles.info}>
-        <h2 className={styles.info__title}>원룸 위치</h2>
-        {roomDetail && (
-          <RoomDetailMap latitude={roomDetail.latitude} longitude={roomDetail.longitude} address={roomDetail.address} />
-        )}
-      </div>
-    </div>
+    <>
+      <MobilePageHeader title="복덕방" className={styles['mobile-header']} onBack={handleBack} />
+      {roomDetail && <MobileRoomDetail room={roomDetail} />}
+    </>
   );
 }
 
-const loadPage = definePageLoad(async ({ params, queryClient }, cacheControl) => {
+const roomPanelHref = (id: string) => ROUTES.Room() + stringifySearch({ roomId: id });
+
+const loadPage = definePageLoad(async ({ params, queryClient }, cacheControl, serverRequest) => {
   const { id } = params;
   if (!id) {
     cacheControl.enablePublicCache(`public, s-maxage=${ROOM_EDGE_CACHE_SECONDS}, stale-while-revalidate=300`);
@@ -162,6 +119,10 @@ const loadPage = definePageLoad(async ({ params, queryClient }, cacheControl) =>
       throw notFound();
     }
     throw error;
+  }
+
+  if (!isMobileView(serverRequest.device)) {
+    throw redirect({ href: roomPanelHref(id), statusCode: 302 });
   }
 
   cacheControl.enablePublicCache(`public, s-maxage=${ROOM_EDGE_CACHE_SECONDS}, stale-while-revalidate=300`);
@@ -182,12 +143,11 @@ export const Route = createFileRoute('/room/$id/')({
 });
 
 function RouteComponent() {
-  const props = Route.useLoaderData();
-  const page = <RoomDetailPage {...props} />;
+  const { id, serverRequest } = Route.useLoaderData();
 
   return (
-    <SSRLayout className={styles.layout} mobileHeader="page">
-      {page}
-    </SSRLayout>
+    <MobileOnlyPage device={serverRequest.device} desktopHref={roomPanelHref(id)} className={styles.layout}>
+      <RoomDetailPage id={id} />
+    </MobileOnlyPage>
   );
 }

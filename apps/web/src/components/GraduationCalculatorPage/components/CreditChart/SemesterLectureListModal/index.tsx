@@ -1,7 +1,6 @@
 import { startTransition, useState } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 
-import { authQueries } from 'api/auth/queries';
 import type { LectureInfo } from 'api/graduationCalculator/entity';
 import { graduationCalculatorQueries } from 'api/graduationCalculator/queries';
 import CloseIcon from 'assets/svg/close-icon-grey.svg';
@@ -51,7 +50,6 @@ export default function SemesterLectureListModal({
   const isLoggedIn = useIsLoggedIn();
   const allMyLectures = useAllMyLectures();
   const { backgroundRef } = useOutsideClick({ onOutsideClick: onClose });
-  const { data: academicInfo } = useSuspenseQuery(authQueries.userAcademicInfo(isLoggedIn));
   const semesterOptionList = (semesters ?? []).map((semesterInfo) => ({
     label: `${semesterInfo.year}년 ${semesterInfo.term}`,
     value: `${semesterInfo.year}년 ${semesterInfo.term}`,
@@ -62,7 +60,7 @@ export default function SemesterLectureListModal({
     term: string;
   }>({ year: semesters[0].year, term: semesters[0].term });
   const { value: lectureStatus, onChangeSelect: onChangeLectureStatus } = useSelect(lectureStatusOptions[0].value);
-  const { value: department, onChangeSelect: onChangeDepartment } = useSelect(academicInfo?.department);
+  const { value: department, onChangeSelect: onChangeDepartment } = useSelect('전체');
   const { value: course, onChangeSelect: onChangeCourse } = useSelect(initialCourse);
   const { data: generalCourses } = useSuspenseQuery(
     graduationCalculatorQueries.courseType(semester, course!, undefined, isLoggedIn),

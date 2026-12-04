@@ -2,6 +2,7 @@ import { waitUntil } from 'cloudflare:workers';
 
 import { getMessages } from 'api/language';
 import type { MessagesResponse } from 'api/language/entity';
+import { I18N_ENABLED } from 'static/language';
 
 // 사전은 배포 사이에 거의 바뀌지 않으므로 Worker 인스턴스 안에서 잠시 재사용한다
 const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -47,11 +48,12 @@ async function fetchWithTimeout(language: string): Promise<MessagesResponse | nu
 }
 
 /**
- * 서버 렌더에 쓸 표시 문구 사전. 유효한 캐시가 있으면 바로 돌려준다.
+ * 서버 렌더에 쓸 표시 문구 사전. 다국어 비활성화 상태면 `null`이다. 유효한 캐시가 있으면 바로 돌려준다.
  * 없으면 `MAX_WAIT_MS`까지만 기다린다. 받지 못하면 만료된 캐시를, 그것도 없으면 `null`을 돌려준다.
- * `null`이면 화면은 한국어 문구로 그려지고 브라우저가 사전을 다시 받는다.
+ * `null`이면 한국어 문구로 그린다. 다국어 활성화 상태의 브라우저는 사전을 다시 받는다.
  */
 export async function getServerMessages(language: string): Promise<MessagesResponse | null> {
+  if (!I18N_ENABLED) return null;
   const now = Date.now();
   const cached = cache.get(language);
   if (cached && cached.expiresAt > now) return cached.messages;

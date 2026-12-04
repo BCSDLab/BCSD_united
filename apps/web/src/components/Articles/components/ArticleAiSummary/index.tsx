@@ -29,6 +29,12 @@ export default function ArticleAiSummary({ articleId, aiSummary: initialAiSummar
       articleQueries.detail(String(articleId)),
       (data) => data.ai_summary.translation_source_version,
     ),
+    logLabels: {
+      request: 'board__notice_detail__translation__request__click',
+      original: 'board__notice_detail__translation__original__click',
+      unavailable: 'board__notice_detail__translation__unavailable__exposure',
+      failed: 'board__notice_detail__translation__error__exposure',
+    },
   });
   // 번역을 보여주는 동안에만 요약 문장을 번역문으로 바꾼다. 아이콘은 같은 순서의 원문 아이콘을 쓴다.
   const translatedItems = translation.translated?.items;

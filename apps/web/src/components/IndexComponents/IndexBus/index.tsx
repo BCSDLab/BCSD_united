@@ -38,12 +38,11 @@ const DESKTOP_TRANSPORT_LINKS = [
 
 function IndexBus() {
   const logger = useLogger();
-  const logMainToBus = () => logger.actionEventClick({ team: 'CAMPUS', event_label: 'main_to_bus', value: '버스' });
 
   return (
     <section className={styles.template}>
       <div className={styles.template__header}>
-        <Link className={styles.template__title} to={ROUTES.BusRoute()} onClick={logMainToBus}>
+        <Link className={styles.template__title} to={ROUTES.BusRoute()}>
           교통
         </Link>
       </div>

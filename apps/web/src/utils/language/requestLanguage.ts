@@ -1,6 +1,6 @@
-import { DEFAULT_LANGUAGE, type LanguageCode } from 'static/language';
+import type { LanguageCode } from 'static/language';
 import { LANGUAGE_COOKIE_KEY } from 'static/url';
-import { parseLanguage, readStoredLanguage } from 'utils/language/language';
+import { getEffectiveLanguage, readStoredLanguage } from 'utils/language/language';
 import { getServerRequestHeaders } from 'utils/ssr/cookieForwarding';
 import { readCookieHeader } from 'utils/ts/cookie';
 
@@ -32,14 +32,13 @@ export function isLanguageAwarePath(path: string): boolean {
 }
 
 /**
- * 지금 요청을 보낼 화면 언어. 브라우저는 언어 쿠키, 서버 렌더는 원본 요청의 Cookie 헤더에서 읽는다.
- * 쿠키가 없으면 기본 언어다. 기본 언어가 아닌 언어는 `LanguageProvider`가 항상 쿠키에 남긴다.
+ * 지금 요청을 보낼 화면 언어. 다국어가 꺼져 있으면 기본 언어다.
+ * 켜져 있으면 브라우저는 언어 쿠키, 서버 렌더는 원본 요청의 Cookie 헤더에서 읽는다.
  */
 export function getRequestLanguage(): LanguageCode {
-  const language =
+  return getEffectiveLanguage(
     typeof window === 'undefined'
-      ? parseLanguage(readCookieHeader(getServerRequestHeaders()?.cookie, LANGUAGE_COOKIE_KEY))
-      : readStoredLanguage();
-
-  return language ?? DEFAULT_LANGUAGE;
+      ? readCookieHeader(getServerRequestHeaders()?.cookie, LANGUAGE_COOKIE_KEY)
+      : readStoredLanguage(),
+  );
 }

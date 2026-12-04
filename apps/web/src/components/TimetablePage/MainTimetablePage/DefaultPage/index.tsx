@@ -86,7 +86,7 @@ export default function DefaultPage({ timetableFrameId, setCurrentFrameId }: Def
             logger.actionEventClick({
               event_name: 'DA2',
               event_label: 'course_practice__timetable__course_application__entry__click',
-              value: '',
+              value: '모의수강신청',
             });
           }}
         >

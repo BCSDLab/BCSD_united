@@ -186,7 +186,7 @@ function StoreDetailPage({ id }: Props) {
   useScrollToTop();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 언마운트 시 1회만 정리 (portalManager 참조 변경은 무시)
   React.useEffect(() => () => portalManager.close(), []);
-  useScrollLogging(detailScrollLogging);
+  useScrollLogging(detailScrollLogging, { resetKey: searchParams.get('state') ?? '메뉴' });
 
   React.useEffect(() => {
     if (searchParams.get('state') !== '리뷰') {
