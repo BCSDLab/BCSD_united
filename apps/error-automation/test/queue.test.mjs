@@ -256,6 +256,7 @@ test('wont-fix persists a private reason across restart without GitHub writes or
     status: 'completed',
     outcome: 'wont-fix',
     reason: 'No safe causal evidence',
+    failureCode: null,
     prUrl: null,
   });
   const restarted = new AutofixQueue(h.queue.ctx, h.queue.env);
@@ -288,6 +289,7 @@ test('executor failure remains failed, redacts its reason, and never publishes a
     status: 'failed',
     outcome: 'failed',
     reason: 'Build failed [REDACTED] [EMAIL]',
+    failureCode: 'unclassified',
     prUrl: null,
   });
   assert.equal(h.writes.length, writesBefore);
