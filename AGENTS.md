@@ -28,6 +28,7 @@
 | 신기능·리디자인·에러 대응의 역할과 흐름, UI를 바꾸는 작업 | [docs/product-development](docs/product-development/README.md)                                         |
 | 수락된 디자인 결정                                        | [docs/product-development/decisions](docs/product-development/decisions)                               |
 | 작업 계약, 고정 커밋 실행, 검증·리뷰 상태                 | [docs/product-development의 하니스 절](docs/product-development/README.md#하니스)                      |
+| 하니스의 자식 프로세스·외부 조회·증거·게시 권한 변경      | [하니스 보안 리뷰 스킬](.agents/skills/harness-security/SKILL.md)                                      |
 | 오류 자동 수정 Worker와 실행기                            | [apps/error-automation](apps/error-automation/README.md), [scripts/autofix](scripts/autofix/README.md) |
 | 삐봇                                                      | [apps/b-bot](apps/b-bot/README.md)                                                                     |
 
