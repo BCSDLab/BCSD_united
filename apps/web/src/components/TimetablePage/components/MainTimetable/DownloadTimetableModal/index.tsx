@@ -1,5 +1,3 @@
-import React from 'react';
-
 import CloseIcon from 'assets/svg/close-icon-black.svg';
 import Timetable from 'components/TimetablePage/components/Timetable';
 import useImageDownload from 'utils/hooks/ui/useImageDownload';

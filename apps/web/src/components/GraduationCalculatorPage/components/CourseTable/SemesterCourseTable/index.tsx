@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 
 import EllipsisTooltip from 'components/GraduationCalculatorPage/components/CourseTable/EllipsisTooltip';
 

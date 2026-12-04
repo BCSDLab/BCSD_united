@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { useRouter } from '@tanstack/react-router';
 
 import type { Semester } from 'api/timetable/entity';
