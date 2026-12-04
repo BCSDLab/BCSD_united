@@ -113,3 +113,12 @@ test('weather cache stops at the hour, including when origin crosses the boundar
   await get('/weather');
   assert.equal(entries.size, 0);
 });
+
+test('no entry outlives KST midnight, even on a route whose own TTL is longer', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 5, 1, 14, 59, 57) });
+  t.mock.method(globalThis, 'fetch', async () => Response.json([]));
+  await get('/shops/categories');
+  assert.equal((await get('/shops/categories')).headers.get('X-Koin-Backend'), 'workers');
+  t.mock.timers.tick(3000);
+  assert.equal((await get('/shops/categories')).headers.get('X-Koin-Backend'), 'aws');
+});

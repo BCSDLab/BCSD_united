@@ -7,6 +7,8 @@ import type { Bindings } from '@api/runtime';
 
 const deadline = 'X-Koin-Internal-Expires';
 const maxBytes = 1024 * 1024;
+const dayMs = 86_400_000;
+const kstOffsetMs = 9 * 3_600_000;
 const ordinaryHeader =
   /^(?:accept(?:-encoding|-language)?|connection|host|origin|referer|user-agent|priority|sec-(?:fetch|ch-ua)(?:-[\w-]+)?|cf-(?:connecting-ip|ipcountry|ray|visitor)|cdn-loop|x-(?:real-ip|forwarded-(?:for|proto|host|port)))$/i;
 const ordinaryVary = /^(?:origin|accept-encoding|access-control-request-(?:method|headers))$/i;
@@ -18,7 +20,9 @@ function ttlFor(request: Request, url: URL, now: Date): number {
   // 인증·조건부·범위·사용자 지정 헤더는 Java가 원래 요청 그대로 처리한다.
   for (const name of request.headers.keys()) if (!ordinaryHeader.test(name)) return 0;
   const accept = request.headers.get('Accept');
-  return !accept || /^(?:application\/json|\*\/\*|application\/json,\s*text\/plain,\s*\*\/\*)$/i.test(accept) ? ttl : 0;
+  if (accept && !/^(?:application\/json|\*\/\*|application\/json,\s*text\/plain,\s*\*\/\*)$/i.test(accept)) return 0;
+  // 경로별 TTL과 무관하게 어떤 항목도 KST 자정을 넘겨 제공하지 않는다.
+  return Math.min(ttl, Math.floor((dayMs - ((now.getTime() + kstOffsetMs) % dayMs)) / 1000));
 }
 
 function storable(response: Response): boolean {
