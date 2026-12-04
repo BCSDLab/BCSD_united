@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstatSync, realpathSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import {
   chmod,
   copyFile,
@@ -393,9 +393,22 @@ function docker(
   }
   return result;
 }
+/**
+ * Hands only the failed check's name to the executor. stderr also carries candidate output, so the name
+ * travels in a file that only this verifier writes. The first failure wins; a later cleanup failure never replaces it.
+ */
+function recordFailedCheck(label) {
+  try {
+    mkdirSync('error-verified', { recursive: true });
+    writeFileSync('error-verified/failure.json', JSON.stringify({ check: label }), { flag: 'wx' });
+  } catch {
+    /* Reporting is best effort; the thrown failure below is the verdict. */
+  }
+}
 function requireSuccess(result, label) {
   if (result.error || result.status !== 0) {
     process.stderr.write((result.stdout ?? '').slice(-12000) + (result.stderr ?? '').slice(-12000));
+    recordFailedCheck(label);
     throw new Error(`${label} failed; see this job's log (no PR published)`);
   }
 }
@@ -767,7 +780,10 @@ async function smoke(label, script, smokeContext, proofs, options) {
   }
   requireSuccess(result, label);
   for (const proof of proofs) {
-    if (!result.stdout?.includes(proof)) throw new Error(`${label} proof is unavailable: ${proof}`);
+    if (!result.stdout?.includes(proof)) {
+      recordFailedCheck(label);
+      throw new Error(`${label} proof is unavailable: ${proof}`);
+    }
     process.stdout.write(`${proof}\n`);
   }
 }
@@ -824,9 +840,15 @@ for (const [label, command] of checks) {
   });
   requireSuccess(result, label);
   if (offlineSmoke && label === 'Runtime route smoke') {
-    if (!result.stdout?.includes(WEB_PROOF)) throw new Error('Runtime SSR/browser/gateway proof is unavailable');
+    if (!result.stdout?.includes(WEB_PROOF)) {
+      recordFailedCheck(label);
+      throw new Error('Runtime SSR/browser/gateway proof is unavailable');
+    }
     process.stdout.write(`${WEB_PROOF}\n`);
-    if (!result.stdout?.includes(MOBILE_PROOF)) throw new Error('Runtime mobile homepage proof is unavailable');
+    if (!result.stdout?.includes(MOBILE_PROOF)) {
+      recordFailedCheck(label);
+      throw new Error('Runtime mobile homepage proof is unavailable');
+    }
     process.stdout.write(`${MOBILE_PROOF}\n`);
   }
   if (!offlineSmoke && !prMode && label === 'Runtime route smoke' && context.app === 'web') {
@@ -834,8 +856,10 @@ for (const [label, command] of checks) {
       `Real local API/D1 smoke passed: SSR ${context.route}, browser ${context.route}, gateway /api/shops/categories`,
       `Mobile local API/D1 smoke passed: ${context.route} at 390px, gateway /api/shops/categories`,
     ])
-      if (!result.stdout?.split('\n').includes(proof))
+      if (!result.stdout?.split('\n').includes(proof)) {
+        recordFailedCheck(label);
         throw new Error(`Observed web route proof is unavailable: ${proof}`);
+      }
   }
 }
 if (offlineSmoke) {

@@ -210,6 +210,8 @@ proof는 head/base/manifest SHA와 고정 독립 검증 check 목록에 결속�
 
 proof의 check 목록은 `['pr-head-pinned','native-fixture-tests','typecheck','autofix-security-tests','lint','build','runtime-route-smoke']`와 정확히 같아야 한다. PR 모드의 종결 422/409/400 결과 거절은 동일 payload를 반복하지 않고 한 번 `failed`로 기록한다. 오류 모드의 durable receipt 재전송 계약은 유지한다.
 
+검증기는 실패한 검사 이름만 `error-verified/failure.json`(`{"check":"Typecheck"}`)에 남긴다. 실행기는 검증 전에 이 파일을 지우고, 검증기가 실패하면 형식이 맞는 이름만 `<검사> failed` 사유로 제출한다. 검증기 출력은 사유에 넣지 않는다. Worker는 이 사유를 `check-*` 분류 코드로 바꾼다.
+
 결정적 로컬 검사: `node --test scripts/autofix/security.test.mjs scripts/autofix/executor.test.mjs scripts/autofix/executor-model.test.mjs scripts/autofix/pr-review.test.mjs` (경로 정책, 프로필 도출, reviewContext 경계, 구조화 리뷰 파서, B-BOT smoke 설정, API 게이트 감지, claim union·`leaseExpiresAt` 검증, mock 타이머 기반 lease heartbeat 복구·여유 중단·거부 즉시 중단·정리, `Retry-After` 파싱과 429 재시도의 서버 지연 준수·abort·generation 창·3회 상한·비재시도 실패).
 
 ## 프롬프트 출처와 적용 범위

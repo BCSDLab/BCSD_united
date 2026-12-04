@@ -12,6 +12,7 @@ import {
   parseClaim,
   parseRetryAfterSeconds,
   requestModel,
+  verifierFailureReason,
 } from './executor.mjs';
 import { errorToolScope, sourceTools } from './executor-model.mjs';
 import { parseModelRequest, providerBody } from '../../apps/error-automation/src/model.ts';
@@ -738,4 +739,21 @@ test('PR review allows twenty calls in fifteen minutes with 400 file calls and r
   assert.match(JSON.stringify(requests[0].messages), /400 file tool calls/);
   assert.equal(requests[19].tools.length, 0);
   assert.equal(requests[19].maxTokens, 8192);
+});
+
+test('a verifier failure is reported only as the check name the verifier recorded', () => {
+  assert.equal(verifierFailureReason('{"check":"Typecheck"}'), 'Typecheck failed');
+  assert.equal(verifierFailureReason('{"check":"Web ESLint/Stylelint"}'), 'Web ESLint/Stylelint failed');
+  assert.equal(verifierFailureReason('{"check":"B-BOT deploy dry run"}'), 'B-BOT deploy dry run failed');
+  for (const raw of [
+    '',
+    'null',
+    '{"check":7}',
+    '{"check":""}',
+    '{"check":"Typecheck\\nsecret=abc"}',
+    '{"check":"Typecheck: token ghp_x"}',
+    `{"check":"${'a'.repeat(65)}"}`,
+    'Error: Typecheck failed',
+  ])
+    assert.equal(verifierFailureReason(raw), null, raw);
 });
