@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildLedger, classifyReply, clusters, clustersMarkdown, gate, sameFinding } from './feedback.mjs';
+import { buildLedger, classifyReply, clusters, clustersMarkdown, gate, runFailures, sameFinding } from './feedback.mjs';
 
 const REVIEWER = 'review-agent';
 const SHA = 'a'.repeat(40);
@@ -92,8 +92,9 @@ function ledger(extra = {}) {
       },
     ],
     pulls: [
-      { number: 40, title: 'fix: CORS 차단 수정 (#30)', body: '' },
-      { number: 41, title: 'fix: 스테이지', body: 'Close #31' },
+      { number: 40, title: 'fix: CORS 차단 수정 (#30)', body: '', merged_at: '2026-11-06T00:00:00Z' },
+      { number: 41, title: 'fix: 스테이지', body: 'Close #31', merged_at: '2026-11-06T00:00:00Z' },
+      { number: 42, title: 'fix: 닫힌 시도', body: 'Fixes #30', merged_at: null },
     ],
     ...extra,
   });
@@ -135,6 +136,34 @@ test('ledger pairs each finding with the first human reply and trusts failure ma
   );
 });
 
+test('a failure marker counts only on the pull request it names; legacy issue failures keep their issue', () => {
+  const bot = user('koin-automation[bot]', 'Bot');
+  const failures = runFailures([
+    {
+      user: bot,
+      body: `<!-- autofix-failure:v1:23:${SHA}:check-lint -->`,
+      html_url: 'https://github.com/o/r/pull/24#issuecomment-4',
+      created_at: '2026-11-06T00:00:00Z',
+    },
+    {
+      user: bot,
+      body: `<!-- autofix-failure:v1:50:${SHA}:check-lint -->`,
+      html_url: 'https://github.com/o/r/issues/50#issuecomment-5',
+      created_at: '2026-11-06T00:00:00Z',
+    },
+    {
+      user: bot,
+      body: '독립 검증 또는 실행에 실패하여 PR을 만들지 않았습니다.',
+      html_url: 'https://github.com/o/r/issues/51#issuecomment-6',
+      created_at: '2026-11-06T00:00:00Z',
+    },
+  ]);
+  assert.deepEqual(
+    failures.map(({ kind, subject, code }) => [kind, subject, code]),
+    [['issue', 51, 'unclassified']],
+  );
+});
+
 test('human labels override the rule and reject unknown classes', () => {
   const labeled = ledger({ labels: { 1: 'accepted', 5: 'deferred' } });
   assert.equal(labeled.reviewFindings[0].reply.class, 'accepted');
@@ -166,11 +195,12 @@ test('findings match by file, nearby line and wording, not by severity marker', 
 test('gate fails when a rejected finding returns, an accepted one is lost, or a run repeats itself', () => {
   const data = ledger();
   const path = 'apps/web/src/pages/Room/index.tsx';
-  const pass = gate(data, { findings: [{ pull: 10, path, line: 82, body: CENTER }] });
+  const pass = gate(data, { pulls: [10], findings: [{ pull: 10, path, line: 82, body: CENTER }] });
   assert.equal(pass.pass, true);
   assert.deepEqual(pass.accepted, { kept: 1, lost: [], retention: 1, minRetention: 1 });
 
   const repeated = gate(data, {
+    pulls: [10],
     findings: [
       { pull: 10, path, line: 80, body: CENTER },
       { pull: 10, path, line: 41, body: EMPTY_STATE },
@@ -179,12 +209,19 @@ test('gate fails when a rejected finding returns, an accepted one is lost, or a 
   assert.equal(repeated.pass, false);
   assert.equal(repeated.rejectedRepeated[0].class, 'product-decision');
 
-  const lost = gate(data, { findings: [{ pull: 10, path, line: 5, body: '**[P3]** 다른 문제' }] });
+  const lost = gate(data, { pulls: [10], findings: [{ pull: 10, path, line: 5, body: '**[P3]** 다른 문제' }] });
   assert.equal(lost.pass, false);
   assert.equal(lost.accepted.retention, 0);
-  assert.equal(gate(data, { findings: [{ pull: 10, path, line: 5, body: '다른 문제' }] }, 0).pass, true);
+  assert.equal(gate(data, { pulls: [10], findings: [{ pull: 10, path, line: 5, body: '다른 문제' }] }, 0).pass, true);
+
+  // 다시 리뷰한 PR에서 지적이 하나도 나오지 않아도 수용된 지적을 잃은 것이다.
+  const silent = gate(data, { pulls: [10], findings: [] });
+  assert.equal(silent.pass, false);
+  assert.deepEqual(silent.pulls, [10]);
+  assert.equal(silent.accepted.retention, 0);
 
   const duplicated = gate(data, {
+    pulls: [13],
     findings: [
       { pull: 13, path, line: 10, body: CENTER },
       { pull: 13, path, line: 12, body: CENTER },
@@ -193,5 +230,10 @@ test('gate fails when a rejected finding returns, an accepted one is lost, or a 
   assert.equal(duplicated.pass, false);
   assert.equal(duplicated.duplicatesWithinRun.length, 1);
   assert.deepEqual(duplicated.pulls, [13]);
-  assert.throws(() => gate(data, { findings: [{ pull: 10, path, line: 1 }] }), /body/);
+  assert.throws(() => gate(data, { pulls: [10], findings: [{ pull: 10, path, line: 1 }] }), /body/);
+  assert.throws(() => gate(data, { findings: [] }), /pulls/);
+  assert.throws(
+    () => gate(data, { pulls: [10], findings: [{ pull: 11, path, line: 1, body: 'x' }] }),
+    /listed in pulls/,
+  );
 });

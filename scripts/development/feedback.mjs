@@ -100,9 +100,14 @@ export function runFailures(comments, automation = []) {
     if (comment.user?.type !== 'Bot' && !trusted.has(comment.user?.login)) continue;
     const marker = FAILURE_MARKER.exec(comment.body);
     if (!marker && !LEGACY_FAILURE.test(comment.body)) continue;
+    const thread = /\/(pull|issues)\/(\d+)/.exec(comment.html_url ?? '');
+    if (!thread) continue;
+    const subject = Number(thread[2]);
+    // 표식의 PR 번호가 댓글이 달린 PR과 다르면 다른 스레드에서 옮겨 온 표식이므로 세지 않는다.
+    if (marker && (thread[1] !== 'pull' || Number(marker[1]) !== subject)) continue;
     failures.push({
-      subject: marker ? Number(marker[1]) : pullOf(comment.html_url),
-      kind: /\/pull\//.test(comment.html_url) ? 'pull' : 'issue',
+      subject,
+      kind: thread[1] === 'pull' ? 'pull' : 'issue',
       headSha: marker?.[2] ?? null,
       code: marker?.[3] ?? 'unclassified',
       at: comment.created_at,
@@ -114,10 +119,11 @@ export function runFailures(comments, automation = []) {
 
 const ISSUE_TAG = /^\[([^\]]+)\]/;
 
-/** bug 라벨이거나 화면 순회 발행 표식이 있는 이슈와, 본문·제목으로 그 이슈를 닫은 PR. */
+/** bug 라벨이거나 화면 순회 발행 표식이 있는 이슈와, 본문·제목에서 그 이슈를 가리키며 병합된 PR. */
 export function bugIssues(issues, pulls) {
   const fixes = new Map();
   for (const pull of pulls) {
+    if (!pull.merged_at) continue;
     const text = `${pull.title}\n${pull.body ?? ''}`;
     const numbers = new Set(
       [...text.matchAll(/(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)|\(#(\d+)\)/gi)].map((m) =>
@@ -265,10 +271,17 @@ export function sameFinding(a, b) {
 }
 
 function validateCandidate(candidate) {
-  const findings = candidate?.findings;
+  const { pulls, findings } = candidate ?? {};
+  requireValue(
+    Array.isArray(pulls) &&
+      pulls.length > 0 &&
+      pulls.every((pull) => Number.isSafeInteger(pull) && pull > 0) &&
+      new Set(pulls).size === pulls.length,
+    'Candidate must list the re-reviewed pull numbers in pulls',
+  );
   requireValue(Array.isArray(findings), 'Candidate must have a findings array');
   for (const finding of findings) {
-    requireValue(Number.isSafeInteger(finding?.pull) && finding.pull > 0, 'Candidate finding needs a pull number');
+    requireValue(pulls.includes(finding?.pull), 'Candidate finding must belong to a pull listed in pulls');
     requireValue(typeof finding.path === 'string' && finding.path, 'Candidate finding needs a path');
     requireValue(
       finding.line === null || Number.isSafeInteger(finding.line),
@@ -276,18 +289,18 @@ function validateCandidate(candidate) {
     );
     requireValue(typeof finding.body === 'string' && finding.body, 'Candidate finding needs a body');
   }
-  return findings;
+  return { pulls: new Set(pulls), findings };
 }
 
 /**
- * 후보 리뷰어가 다시 리뷰한 PR만 비교한다. 다시 리뷰하지 않은 PR의 판정은 결과에 넣지 않는다.
+ * 후보의 `pulls`에 적힌(다시 리뷰한) PR만 비교한다. 다시 리뷰하지 않은 PR의 판정은 결과에 넣지 않는다.
+ * 다시 리뷰했는데 지적이 하나도 없는 PR도 비교하므로, 수용된 지적을 모두 잃은 후보는 통과하지 못한다.
  * 실패 조건: 기각된 지적의 재발, 후보 안의 중복 지적, 수용된 지적의 유지율 < minRetention.
  */
 export function gate(ledger, candidate, minRetention = 1) {
   validateLedger(ledger);
   requireValue(minRetention >= 0 && minRetention <= 1, '--min-retention must be between 0 and 1');
-  const findings = validateCandidate(candidate);
-  const pulls = new Set(findings.map((finding) => finding.pull));
+  const { pulls, findings } = validateCandidate(candidate);
   const labeled = ledger.reviewFindings.filter((finding) => finding.reply && pulls.has(finding.pull));
   const repeated = [];
   const kept = [];

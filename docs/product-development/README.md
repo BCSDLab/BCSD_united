@@ -310,7 +310,7 @@ pnpm development:feedback gate "$WORK/ledger.json" "$WORK/candidate.json" [--min
 
 - `clusters`는 같은 서명이 서로 다른 PR·이슈 `--min`건 이상에서 나온 것만 고른다. 서명은 `review:<답글 분류>`, `run-failure:<분류 코드>`, `missed-defect:<제목의 [영역]>`이다. 수용된 리뷰 지적은 군집이 아니라 수용률로 보고한다.
 - 군집 하나는 변경 PR 하나로 다룬다. 리뷰 기각 군집은 리뷰 입력(결정 기록·이전 지적)으로, 실행 실패 군집은 실행기·검증 환경 수정으로, 놓친 결함 군집은 화면 순회의 검사 확장으로 옮긴다. 한 PR이나 답글 하나로 규칙을 만들지 않는다.
-- 리뷰어를 바꾸면 원장에 있는 PR들의 같은 head에서 다시 리뷰하고 결과를 `candidate.json`(`{"findings": [{"pull", "path", "line", "body"}]}`)으로 만든다. `gate`는 다시 리뷰한 PR만 비교한다. 기각된 지적의 재발, 한 실행 안의 중복 지적, 수용된 지적의 유지율 `--min-retention` 미만이면 종료 코드 1이다.
+- 리뷰어를 바꾸면 원장에 있는 PR들의 같은 head에서 다시 리뷰하고 결과를 `candidate.json`(`{"pulls": [다시 리뷰한 PR 번호], "findings": [{"pull", "path", "line", "body"}]}`)으로 만든다. `gate`는 `pulls`에 적힌 PR만 비교하며, 지적이 하나도 나오지 않은 PR도 `pulls`에 적는다. 기각된 지적의 재발, 한 실행 안의 중복 지적, 수용된 지적의 유지율 `--min-retention` 미만이면 종료 코드 1이다.
 - 같은 지적은 같은 PR·파일에서 5줄 이내이고 문장 유사도(문자 2-gram)가 0.3 이상이거나, 줄과 무관하게 0.6 이상인 것이다.
 - `verify.mjs`·`patch.mjs`·허용 목록·권한 경계는 이 루프로 바꾸지 않는다. CI의 포맷·린트·타입 실패는 학습 대상이 아니다.
 
