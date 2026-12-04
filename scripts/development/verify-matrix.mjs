@@ -136,7 +136,16 @@ export function evaluateMatrix(matrix, reports) {
       if (source.invalidated?.includes(id)) missing ??= `Earlier evidence invalidated by a later observation: ${id}`;
     }
     if (missing) return result('unverified', missing);
-    if (report.status !== 'passed') return result('failed', 'Producer reported a failed execution');
+    // 같은 보고서의 다른 시나리오만 실패했다면 이 검사의 판정은 대상 시나리오의 실행 근거를 따른다.
+    const failedSteps = report.steps.filter((step) => step.passed !== true);
+    if (
+      report.status !== 'passed' &&
+      !(
+        failedSteps.length &&
+        failedSteps.every((step) => step.kind === 'scenario' && !check.scenarios.includes(step.scenarioId))
+      )
+    )
+      return result('failed', 'Producer reported a failed execution');
     return result('passed', 'Every declared scenario has successful matching command evidence');
   });
   const counts = Object.fromEntries(

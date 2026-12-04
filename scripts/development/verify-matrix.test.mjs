@@ -148,6 +148,26 @@ test('old SHA, hosted CI, bundles and unfinished runs cannot pass a pinned local
   }
 });
 
+test('another scenario failing in the same report does not fail a check whose own scenarios passed', () => {
+  const { matrix, report } = fixture();
+  report.status = 'failed';
+  report.scenarios.push({ id: 'login', passed: false });
+  report.steps.push({ kind: 'scenario', phase: 'candidate', scenarioId: 'login', passed: false });
+  matrix.checks.push({ ...matrix.checks[0], id: 'login-render', feature: 'login', scenarios: ['login'] });
+  const mixed = evaluateMatrix(matrix, new Map([['web', report]]));
+  assert.deepEqual(
+    mixed.checks.map(({ id, status }) => [id, status]),
+    [
+      ['home-render', 'passed'],
+      ['login-render', 'failed'],
+    ],
+  );
+  assert.equal(mixed.passed, false);
+  // 시나리오에 속하지 않은 단계가 실패했다면 보고서 전체의 실패다.
+  report.steps.push({ kind: 'cleanup', phase: 'candidate', passed: false });
+  assert.equal(evaluateMatrix(matrix, new Map([['web', report]])).checks[0].status, 'failed');
+});
+
 test('policy may prioritize an unmet check but cannot hide failures, pass a check or run a command', () => {
   const checks = [
     { id: 'apk', status: 'passed' },
