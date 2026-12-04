@@ -333,6 +333,8 @@ const DATE_STATE = `(() => {
   const caution = document.querySelector('[class*="pc-menu-blocks__caution"]');
   const box = caution?.parentElement?.firstElementChild;
   const heading = document.querySelector('[class*="type-selector"] h1');
+  // DOM에 남아 있어도 display·visibility·opacity로 가려진 식당·메뉴는 그려진 것으로 세지 않는다.
+  const shown = (element) => element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   return {
     url: location.href,
     date: new URLSearchParams(location.search).get('date'),
@@ -347,9 +349,10 @@ const DATE_STATE = `(() => {
       ? {
           caution: caution.textContent.trim(),
           boxChildren: box.children.length,
-          blocks: [...box.querySelectorAll('[class*="header__place"]')].map((place) => ({
+          blocks: [...box.querySelectorAll('[class*="header__place"]')].filter(shown).map((place) => ({
             place: place.textContent.trim(),
             menu: [...(place.parentElement?.parentElement?.querySelector('[class*="content__menu"]')?.children ?? [])]
+              .filter(shown)
               .map((item) => item.textContent.trim()),
           })),
         }
@@ -921,6 +924,9 @@ async function startChrome(profileDir, debugPort) {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-gpu',
+      // 하니스는 언어 없는 Stage 응답과 화면을 비교한다. 호스트 로캘과 무관하게 한국어로 고정한다.
+      '--lang=ko-KR',
+      '--accept-lang=ko-KR',
       `--window-size=${VIEWPORT.width},${VIEWPORT.height}`,
       'about:blank',
     ],
