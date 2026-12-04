@@ -10,12 +10,12 @@ const surfaces = [
   ],
   [
     'remote-read',
-    /^(board|connect-api|github-run|android-suite|design-qa)\.mjs$/,
+    /^(board|connect-api|github-run|android-suite|design-qa|feedback)\.mjs$/,
     'Are repository, origin and revision bound before sending credentials or accepting results?',
   ],
   [
     'evidence',
-    /^(runner|web-screen-evidence|web-screen-auth|web-scenario|web-suite|verify-matrix|visual-diff|github-run|android-suite)\.mjs$|^screens\//,
+    /^(runner|web-screen-evidence|web-screen-auth|web-scenario|web-suite|verify-matrix|visual-diff|github-run|android-suite|feedback)\.mjs$|^screens\//,
     'Can stale, private or unverified data become a passing report?',
   ],
   [
