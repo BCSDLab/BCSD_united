@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { cn } from '@bcsdlab/utils';
 import { useRouter, useSearch } from '@tanstack/react-router';
 

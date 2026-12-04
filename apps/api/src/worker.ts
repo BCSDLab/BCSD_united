@@ -13,6 +13,7 @@ import { handleTeamJob, runTeamCron } from '@api/domains/team';
 import { runTransportCron } from '@api/domains/transport';
 import type { Job } from '@api/jobs';
 import { tickCityBus } from '@api/koin-db/city-bus-realtime';
+import { syncDepartments } from '@api/koin-db/depts';
 import gateway from '@api/koin-db/gateway';
 import { syncDiningCache } from '@api/koin-db/dining';
 import type { Bindings } from '@api/runtime';
@@ -68,11 +69,12 @@ const worker: ExportedHandler<Bindings, Job> = {
     }
   },
   async scheduled(event, env) {
-    // 공유 DB 모드는 식단 KV 동기화와 시내버스 수집만 실행한다. 레거시 cron은 API_ENABLED 게이트로 막힌다.
+    // 공유 DB 모드에서는 레거시 업무 cron을 실행하지 않는다.
     if (env.KOIN_DB_ENABLED === 'true') {
       const results = await Promise.allSettled([
         syncDiningCache(env, new Date(event.scheduledTime)),
         tickCityBus(env, event.scheduledTime),
+        syncDepartments(env, event.scheduledTime),
       ]);
       const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
       if (failures.length) throw new AggregateError(failures, 'Scheduled KOIN DB work failed');

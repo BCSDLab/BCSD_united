@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 
 import Check from 'assets/svg/Review/report-item-checked.svg';
 import NotCheck from 'assets/svg/Review/report-item-circle.svg';

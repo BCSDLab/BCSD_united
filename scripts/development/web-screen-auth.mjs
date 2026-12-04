@@ -44,9 +44,14 @@ export async function stageConfig(directory, webDir) {
 // Only the harness owns these inputs. Never send them to Vite/Chrome as environment variables.
 const loginId = process.env.KOIN_STAGE_LOGIN_ID;
 const password = process.env.MAESTRO_USER_PASSWORD;
-export function screenChildEnv() {
-  const { KOIN_STAGE_LOGIN_ID, MAESTRO_USER_PASSWORD, ...env } = process.env;
-  return env;
+// Build a fresh environment so a new provider token is private without a code change.
+const childKeys = new Set(
+  'PATH PATHEXT SYSTEMROOT WINDIR COMSPEC TEMP TMP TMPDIR HOME USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMFILES PROGRAMFILES(X86) PROGRAMDATA SYSTEMDRIVE NUMBER_OF_PROCESSORS PROCESSOR_ARCHITECTURE LANG LC_ALL TZ DISPLAY XDG_RUNTIME_DIR AUTOFIX_OFFLINE_SMOKE WORKERS_CI'.split(
+    ' ',
+  ),
+);
+export function screenChildEnv(source = process.env) {
+  return Object.fromEntries(Object.entries(source).filter(([key]) => childKeys.has(key.toUpperCase())));
 }
 
 const bySelector = (selector) => `() => document.querySelector(${JSON.stringify(selector)})`;

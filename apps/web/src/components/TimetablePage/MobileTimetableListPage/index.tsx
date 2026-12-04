@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 
