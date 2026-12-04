@@ -620,6 +620,33 @@ test('empty review manifest still needs the verifier and publishes only an evide
   assert.match(status.autoMerge.reason, /PR 제목/);
 });
 
+test('PR execution failure comments only a fixed failure code and keeps the redacted reason private', async (t) => {
+  const h = queueHarness(t);
+  await h.queue.enqueuePullRequest(identity3);
+  const claim = await h.queue.claim('f'.repeat(64));
+  const reason = `Error: Typecheck failed; see this job's log ${h.env.AUTOFIX_EXECUTOR_TOKEN} person@example.com`;
+  assert.deepEqual(
+    await h.queue.result(claim.runId, {
+      version: 1,
+      executorId: 'koin-rocky-umpc',
+      leaseToken: claim.leaseToken,
+      outcome: 'failed',
+      reason,
+    }),
+    { status: 'recorded' },
+  );
+  const body = h.state.comments.at(-1).body;
+  assert.equal(body.split('\n', 1)[0], `<!-- autofix-failure:v1:3:${head}:check-typecheck -->`);
+  assert.match(body, /실패 분류: `check-typecheck`/);
+  assert.doesNotMatch(body, /Typecheck failed|person@example\.com/);
+  assert.equal(body.includes(h.env.AUTOFIX_EXECUTOR_TOKEN), false);
+  const status = await h.queue.status(claim.runId);
+  assert.equal(status.outcome, 'failed');
+  assert.equal(status.failureCode, 'check-typecheck');
+  const row = h.db.prepare('SELECT reason FROM jobs WHERE run_id = ?').get(claim.runId);
+  assert.equal(row.reason, "Error: Typecheck failed; see this job's log [REDACTED] [EMAIL]");
+});
+
 test('model-controlled finding text cannot forge sections, code spans or HTML in the evidence comment', async (t) => {
   const h = queueHarness(t);
   await h.queue.enqueuePullRequest(identity3);
