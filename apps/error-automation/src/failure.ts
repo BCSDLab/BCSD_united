@@ -30,9 +30,9 @@ export type FailureCode = (typeof FAILURE_CODES)[number];
 const CHECKS: [RegExp, FailureCode][] = [
   [/\bTypecheck\b/, 'check-typecheck'],
   [/\b(?:Lint|Web ESLint\/Stylelint)\b/, 'check-lint'],
-  [/\bProduction build\b/, 'check-build'],
+  [/\b(?:Production build|B-BOT production build|B-BOT deploy dry run)\b/, 'check-build'],
   [
-    /\b(?:Runtime route smoke|Runtime [\w/ ]*proof|Observed web route proof|Runtime mobile homepage proof)\b/,
+    /\b(?:Runtime (?:route|API|web|B-BOT|B-BOT crawler) smoke|Runtime [\w/ ]*proof|Observed web route proof|Runtime mobile homepage proof)\b/,
     'check-smoke',
   ],
   [/\b(?:Regression tests|Native fixture tests|Autofix security tests)\b/, 'check-tests'],

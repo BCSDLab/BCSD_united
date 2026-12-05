@@ -742,6 +742,21 @@ function verifierContext(job) {
   return { ...job.context, baseSha: job.baseSha };
 }
 
+const FAILED_CHECK = /^[A-Za-z][A-Za-z0-9 /-]{0,63}$/;
+
+/**
+ * Turns the verifier's `error-verified/failure.json` into a fixed-form reason (`<check> failed`).
+ * Only a short check name is accepted; subprocess output is never forwarded.
+ */
+export function verifierFailureReason(raw) {
+  try {
+    const check = JSON.parse(raw)?.check;
+    return typeof check === 'string' && FAILED_CHECK.test(check) ? `${check} failed` : null;
+  } catch {
+    return null;
+  }
+}
+
 async function verify(claim, manifest, verifierRoot, signal) {
   const job = claim.job;
   const pullRequest = isPullRequest(job);
@@ -751,10 +766,19 @@ async function verify(claim, manifest, verifierRoot, signal) {
   await mkdir(join(verifierRoot, 'error-patch'), { recursive: true });
   await writeFile(join(verifierRoot, 'error-input/context.json'), JSON.stringify(verifierContext(job)));
   await writeFile(join(verifierRoot, 'error-patch/patch.json'), bytes);
-  await command('node', ['/opt/autofix/verify.mjs'], verifierRoot, signal, 3_600_000, {
-    ...safeEnv(),
-    AUTOFIX_EXECUTOR_RUN_ID: claim.runId,
-  });
+  // The checkout may carry a file of the same name; only this run's verifier may name the failed check.
+  const failureFile = join(verifierRoot, 'error-verified/failure.json');
+  await rm(failureFile, { force: true });
+  try {
+    await command('node', ['/opt/autofix/verify.mjs'], verifierRoot, signal, 3_600_000, {
+      ...safeEnv(),
+      AUTOFIX_EXECUTOR_RUN_ID: claim.runId,
+    });
+  } catch (error) {
+    const reason = signal.aborted ? null : verifierFailureReason(await readFile(failureFile, 'utf8').catch(() => ''));
+    if (!reason) throw error;
+    throw Object.assign(new Error(reason, { cause: error }), { diagnostics: error.diagnostics });
+  }
   const proof = JSON.parse(await readFile(join(verifierRoot, 'error-verified/verification.json'), 'utf8'));
   const verifiedBytes = await readFile(join(verifierRoot, 'error-verified/patch.json'));
   const manifestSha256 = createHash('sha256').update(bytes).digest('hex');
