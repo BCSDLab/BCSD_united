@@ -1,0 +1,11 @@
+{
+  "name": "@koin/error-history",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "deploy": "wrangler deploy"
+  }
+}

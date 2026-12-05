@@ -28,6 +28,8 @@ import {
 import type {
   Env,
   ErrorReceipt,
+  HistoryKind,
+  HistorySnapshot,
   Identity,
   PatchManifest,
   PreparedPullRequestJob,
@@ -177,6 +179,60 @@ interface PullRequestResultRow extends Record<string, SqlStorageValue> {
   passed_checks: string;
   comment_url: string | null;
   auto_merge: string | null;
+}
+
+interface HistoryRow extends Record<string, SqlStorageValue> {
+  run_id: string;
+  kind: HistoryKind;
+  identity: string;
+  status: string;
+  attempt: number;
+  outcome: string | null;
+  reason: string | null;
+  pr_url: string | null;
+  model_calls: number;
+  model_input_tokens: number;
+  model_output_tokens: number;
+  model_started_at: number | null;
+  enqueued_at: number;
+  deadline_at: number | null;
+  lease_expires: number | null;
+  review_run_id: string | null;
+  reviewed_head_sha: string | null;
+  published_head_sha: string | null;
+  decision: string | null;
+  findings_count: number | null;
+  passed_checks: string | null;
+  comment_url: string | null;
+  auto_merge: string | null;
+}
+
+function parseJson(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+function parseRecord(value: unknown): Record<string, unknown> {
+  const parsed = parseJson(value);
+  return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
+}
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+function parsePassedChecks(value: string | null): string[] {
+  const parsed = parseJson(value);
+  return Array.isArray(parsed) ? parsed.filter((check): check is string => typeof check === 'string') : [];
+}
+function parseAutoMerge(value: string | null): { status: string; reason: string } | null {
+  const parsed = parseRecord(value);
+  return typeof parsed.status === 'string' && typeof parsed.reason === 'string'
+    ? { status: parsed.status, reason: parsed.reason }
+    : null;
 }
 
 async function hexDigest(value: string): Promise<string> {
@@ -346,6 +402,99 @@ export class AutofixQueue extends DurableObject<Env> {
       });
     }
     if (!parseErrorMonitorSnapshot(snapshot, now)) throw new Error('Invalid monitor snapshot');
+    return snapshot;
+  }
+
+  /** 전체 처리 이력을 최신순으로 읽는다. 조회는 만료 처리·알람·작업 상태를 건드리지 않고 비밀 열을 읽지 않는다. */
+  historySnapshot(now: number, limit: number): HistorySnapshot {
+    if (!Number.isSafeInteger(now) || now <= 0) throw new Error('Invalid history time');
+    if (!Number.isFinite(limit)) throw new Error('Invalid history limit');
+    const bounded = Math.min(500, Math.max(1, Math.trunc(limit)));
+    const kindSql = `CASE WHEN identity_key LIKE 'sentry/%' THEN 'sentry'
+      WHEN identity_key LIKE 'cloudflare/%' THEN 'cloudflare'
+      WHEN identity_key LIKE 'slack-request/%' THEN 'slack-request'
+      WHEN identity_key LIKE 'github-pr/%' THEN 'pull-request'
+      ELSE 'other' END`;
+    const snapshot: HistorySnapshot = {
+      version: 1,
+      checkedAt: now,
+      limit: bounded,
+      total: 0,
+      byStatus: {},
+      byKind: { sentry: 0, cloudflare: 0, 'slack-request': 0, 'pull-request': 0, other: 0 },
+      jobs: [],
+    };
+    for (const row of this.ctx.storage.sql
+      .exec<{ status: string; kind: HistoryKind; count: number }>(
+        `SELECT status, ${kindSql} AS kind, count(*) AS count FROM jobs GROUP BY 1, 2`,
+      )
+      .toArray()) {
+      snapshot.total += row.count;
+      snapshot.byStatus[row.status] = (snapshot.byStatus[row.status] ?? 0) + row.count;
+      snapshot.byKind[row.kind] += row.count;
+    }
+    const rows = this.ctx.storage.sql
+      .exec<HistoryRow>(
+        `SELECT j.run_id, ${kindSql} AS kind, j.identity, j.status, j.attempt, j.outcome, j.reason, j.pr_url,
+          j.model_calls, j.model_input_tokens, j.model_output_tokens, j.model_started_at,
+          j.enqueued_at, j.deadline_at, j.lease_expires,
+          r.run_id AS review_run_id, r.reviewed_head_sha, r.published_head_sha, r.decision, r.findings_count,
+          r.passed_checks, r.comment_url, r.auto_merge
+        FROM jobs j LEFT JOIN pull_request_results r ON r.run_id = j.run_id
+        ORDER BY j.enqueued_at DESC, j.run_id DESC
+        LIMIT ?`,
+        bounded,
+      )
+      .toArray();
+    for (const row of rows) {
+      const identity = parseRecord(row.identity);
+      const scope = parseRecord(identity.scope);
+      const text = stringOrNull(identity.text);
+      snapshot.jobs.push({
+        runId: row.run_id,
+        kind: row.kind,
+        identity: {
+          source: stringOrNull(identity.source),
+          project: stringOrNull(identity.project),
+          app: stringOrNull(identity.app),
+          workerName: stringOrNull(scope.workerName),
+          sourceId: stringOrNull(identity.sourceId),
+          pullNumber: Number.isSafeInteger(identity.pullNumber) ? (identity.pullNumber as number) : null,
+          headSha: stringOrNull(identity.headSha),
+          baseSha: stringOrNull(identity.baseSha),
+          channelId: stringOrNull(identity.channelId),
+          userId: stringOrNull(identity.userId),
+          messageTs: stringOrNull(identity.messageTs),
+          text: text === null ? null : text.slice(0, 200),
+        },
+        status: row.status,
+        attempt: row.attempt,
+        outcome: row.outcome,
+        reason: row.reason,
+        prUrl: row.pr_url,
+        model: {
+          calls: row.model_calls,
+          inputTokens: row.model_input_tokens,
+          outputTokens: row.model_output_tokens,
+          startedAt: row.model_started_at,
+        },
+        enqueuedAt: row.enqueued_at,
+        deadlineAt: row.deadline_at,
+        leaseExpiresAt: row.lease_expires,
+        review:
+          row.review_run_id === null
+            ? null
+            : {
+                reviewedHeadSha: row.reviewed_head_sha ?? '',
+                publishedHeadSha: row.published_head_sha,
+                decision: row.decision,
+                findingsCount: row.findings_count ?? 0,
+                passedChecks: parsePassedChecks(row.passed_checks),
+                commentUrl: row.comment_url,
+                autoMerge: parseAutoMerge(row.auto_merge),
+              },
+      });
+    }
     return snapshot;
   }
 

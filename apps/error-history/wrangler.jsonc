@@ -1,0 +1,14 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "bcsd-error-history",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-29",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // 운영 플랫폼에서 관리하는 Access audience(CF_ACCESS_AUD)를 보존합니다.
+  "keep_vars": true,
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
+  "vars": { "ALLOWED_EMAIL": "pedogunu@gmail.com" },
+  "services": [{ "binding": "ERROR_AUTOMATION", "service": "bcsd-error-automation" }],
+}

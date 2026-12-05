@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>오류 자동화 처리 이력</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f7f9;
+        --panel: #ffffff;
+        --line: #d9dde3;
+        --text: #1b1f24;
+        --muted: #5b6470;
+        --ok: #1a7f37;
+        --warn: #9a6700;
+        --bad: #cf222e;
+        --info: #0969da;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1117;
+          --panel: #161b22;
+          --line: #30363d;
+          --text: #e6edf3;
+          --muted: #9198a1;
+          --ok: #3fb950;
+          --warn: #d29922;
+          --bad: #f85149;
+          --info: #58a6ff;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.5 system-ui,
+          -apple-system,
+          'Segoe UI',
+          'Apple SD Gothic Neo',
+          'Malgun Gothic',
+          sans-serif;
+      }
+      main {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+        margin-bottom: 16px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 6px 10px;
+        min-height: 36px;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: progress;
+      }
+      .summary {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+      .card b {
+        display: block;
+        font-size: 22px;
+      }
+      .filters {
+        display: grid;
+        grid-template-columns: 1fr 1fr 2fr;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .filters label {
+        display: grid;
+        gap: 2px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .state {
+        background: var(--panel);
+        border: 1px dashed var(--line);
+        border-radius: 8px;
+        padding: 24px;
+        text-align: center;
+        color: var(--muted);
+      }
+      .state.error {
+        border-color: var(--bad);
+        color: var(--bad);
+      }
+      ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 8px;
+      }
+      details {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+      }
+      summary {
+        cursor: pointer;
+        list-style: none;
+        padding: 10px 12px;
+        display: grid;
+        grid-template-columns: 150px 110px 1fr auto;
+        gap: 4px 12px;
+        align-items: start;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      .source {
+        overflow-wrap: anywhere;
+      }
+      .line2 {
+        grid-column: 2 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .badge {
+        display: inline-block;
+        border: 1px solid currentColor;
+        border-radius: 999px;
+        padding: 0 8px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .warn {
+        color: var(--warn);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      .info {
+        color: var(--info);
+      }
+      a {
+        color: var(--info);
+      }
+      dl {
+        margin: 0;
+        padding: 0 12px 12px;
+        display: grid;
+        grid-template-columns: 160px 1fr;
+        gap: 4px 12px;
+        font-size: 13px;
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+      @media (max-width: 720px) {
+        .filters {
+          grid-template-columns: 1fr 1fr;
+        }
+        .filters label:last-child {
+          grid-column: 1 / -1;
+        }
+        summary {
+          grid-template-columns: 1fr auto;
+        }
+        .line2 {
+          grid-column: 1 / -1;
+        }
+        dl {
+          grid-template-columns: 1fr;
+        }
+        dt {
+          margin-top: 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>오류 자동화 처리 이력</h1>
+          <div class="muted" id="checked">불러오는 중…</div>
+        </div>
+        <button type="button" id="refresh">새로고침</button>
+      </header>
+      <section class="summary" id="summary" aria-label="요약"></section>
+      <section class="filters" aria-label="필터">
+        <label>종류<select id="kind"></select></label>
+        <label>상태<select id="status"></select></label>
+        <label>검색<input id="search" type="search" placeholder="사유, 프로젝트, PR 번호, 요청 내용…" /></label>
+      </section>
+      <div class="muted" id="count"></div>
+      <div id="state" class="state">불러오는 중…</div>
+      <ol id="jobs"></ol>
+    </main>
+    <script>
+      'use strict';
+      const KINDS = {
+        sentry: 'Sentry 오류',
+        cloudflare: 'Cloudflare 오류',
+        'slack-request': 'Slack 요청',
+        'pull-request': 'PR 검토',
+        other: '기타',
+      };
+      const STATUSES = {
+        queued: ['대기', 'info'],
+        preparing: ['준비 중', 'info'],
+        leased: ['실행 중', 'warn'],
+        verifying: ['검증 중', 'warn'],
+        reporting: ['보고 중', 'warn'],
+        publishing: ['발행 중', 'warn'],
+        completed: ['완료', 'ok'],
+        failed: ['실패', 'bad'],
+      };
+      const DECISIONS = { approved: ['승인', 'ok'], 'changes-requested': ['수정 요청', 'bad'] };
+      const time = new Intl.DateTimeFormat('ko-KR', {
+        timeZone: 'Asia/Seoul',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+      const number = new Intl.NumberFormat('ko-KR');
+      const $ = (id) => document.getElementById(id);
+      let data = null;
+
+      function el(tag, text, className) {
+        const node = document.createElement(tag);
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        if (className) node.className = className;
+        return node;
+      }
+      function kst(ms) {
+        return typeof ms === 'number' ? time.format(new Date(ms)) + ' KST' : '-';
+      }
+      function link(url, label) {
+        if (typeof url !== 'string' || !url.startsWith('https://github.com/')) return el('span', url ?? '-');
+        const a = el('a', label ?? url);
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        return a;
+      }
+      function badge(map, value) {
+        const [label, tone] = map[value] ?? [value ?? '-', ''];
+        return el('span', label, 'badge ' + tone);
+      }
+      function sourceSummary(job) {
+        const id = job.identity ?? {};
+        if (job.kind === 'sentry') return `${id.project ?? '-'} #${id.sourceId ?? '-'}`;
+        if (job.kind === 'cloudflare')
+          return `${id.workerName ?? id.project ?? '-'} (${id.app ?? '-'}) #${id.sourceId ?? '-'}`;
+        if (job.kind === 'slack-request') return id.text || `채널 ${id.channelId ?? '-'}`;
+        if (job.kind === 'pull-request')
+          return `PR #${id.pullNumber ?? '-'}${id.headSha ? ' @ ' + id.headSha.slice(0, 7) : ''}`;
+        return id.source ?? '-';
+      }
+      function searchable(job) {
+        return JSON.stringify(job).toLowerCase();
+      }
+
+      function renderSummary() {
+        const root = $('summary');
+        root.replaceChildren();
+        const card = (label, value, tone) => {
+          const node = el('div', null, 'card');
+          node.append(el('span', label, 'muted ' + (tone ?? '')), el('b', number.format(value ?? 0)));
+          root.append(node);
+        };
+        card('전체', data.total);
+        for (const [kind, label] of Object.entries(KINDS)) if (data.byKind?.[kind]) card(label, data.byKind[kind]);
+        for (const [status, count] of Object.entries(data.byStatus ?? {}))
+          card((STATUSES[status] ?? [status])[0], count, (STATUSES[status] ?? [])[1]);
+      }
+
+      function fillSelect(select, entries, current) {
+        select.replaceChildren(el('option', '전체'));
+        select.firstChild.value = '';
+        for (const [value, label] of entries) {
+          const option = el('option', label);
+          option.value = value;
+          select.append(option);
+        }
+        select.value = entries.some(([value]) => value === current) ? current : '';
+      }
+
+      function field(dl, label, value) {
+        dl.append(el('dt', label));
+        const dd = el('dd');
+        if (value instanceof Node) dd.append(value);
+        else dd.textContent = value === null || value === undefined || value === '' ? '-' : String(value);
+        dl.append(dd);
+      }
+
+      function renderJob(job) {
+        const item = el('li');
+        const details = el('details');
+        const summary = el('summary');
+        summary.append(
+          el('span', kst(job.enqueuedAt), 'muted'),
+          el('span', KINDS[job.kind] ?? job.kind),
+          el('span', sourceSummary(job), 'source'),
+        );
+        const badges = el('span');
+        badges.append(badge(STATUSES, job.status));
+        summary.append(badges);
+        const line = el('div', null, 'line2');
+        if (job.outcome) line.append(el('span', '결과: ' + job.outcome));
+        if (job.reason) line.append(el('span', '사유: ' + job.reason));
+        if (job.prUrl) {
+          const pr = el('span', 'PR: ');
+          pr.append(link(job.prUrl));
+          line.append(pr);
+        }
+        if (job.review) {
+          const review = el('span', '검토: ');
+          review.append(
+            badge(DECISIONS, job.review.decision),
+            document.createTextNode(` 지적 ${job.review.findingsCount}건`),
+          );
+          line.append(review);
+        }
+        const model = job.model ?? {};
+        if (model.calls)
+          line.append(
+            el(
+              'span',
+              `모델 ${number.format(model.calls)}회 · 입력 ${number.format(model.inputTokens)} · 출력 ${number.format(model.outputTokens)} 토큰`,
+            ),
+          );
+        summary.append(line);
+        details.append(summary);
+        details.addEventListener('toggle', () => {
+          if (!details.open || details.querySelector('dl')) return;
+          const dl = el('dl');
+          const id = job.identity ?? {};
+          field(dl, '실행 ID', job.runId);
+          field(dl, '종류', KINDS[job.kind] ?? job.kind);
+          field(dl, '상태', (STATUSES[job.status] ?? [job.status])[0] + ` (${job.status})`);
+          field(dl, '시도 횟수', job.attempt);
+          field(dl, '결과', job.outcome);
+          field(dl, '사유', job.reason);
+          field(dl, 'PR', job.prUrl ? link(job.prUrl) : null);
+          field(dl, '등록', kst(job.enqueuedAt));
+          field(dl, '모델 시작', kst(model.startedAt));
+          field(dl, '기한', kst(job.deadlineAt));
+          field(dl, '리스 만료', kst(job.leaseExpiresAt));
+          field(dl, '모델 호출', model.calls);
+          field(dl, '입력 토큰', model.inputTokens);
+          field(dl, '출력 토큰', model.outputTokens);
+          const labels = {
+            source: '출처',
+            project: '프로젝트',
+            app: '앱',
+            workerName: 'Worker',
+            sourceId: '출처 ID',
+            pullNumber: 'PR 번호',
+            headSha: 'head SHA',
+            baseSha: 'base SHA',
+            channelId: 'Slack 채널',
+            userId: 'Slack 사용자',
+            messageTs: 'Slack 메시지 ts',
+            text: '요청 내용(앞부분)',
+          };
+          for (const [key, label] of Object.entries(labels))
+            if (id[key] !== null && id[key] !== undefined) field(dl, label, id[key]);
+          if (job.review) {
+            const r = job.review;
+            field(dl, '검토한 head', r.reviewedHeadSha);
+            field(dl, '발행한 head', r.publishedHeadSha);
+            field(dl, '검토 결정', r.decision ? (DECISIONS[r.decision] ?? [r.decision])[0] : null);
+            field(dl, '지적 수', r.findingsCount);
+            field(dl, '통과한 검사', (r.passedChecks ?? []).join(', '));
+            field(dl, '검토 댓글', r.commentUrl ? link(r.commentUrl) : null);
+            field(dl, '자동 merge', r.autoMerge ? `${r.autoMerge.status}: ${r.autoMerge.reason}` : null);
+          }
+          details.append(dl);
+        });
+        item.append(details);
+        return item;
+      }
+
+      function renderJobs() {
+        const list = $('jobs');
+        const state = $('state');
+        list.replaceChildren();
+        if (!data) return;
+        const kind = $('kind').value;
+        const status = $('status').value;
+        const query = $('search').value.trim().toLowerCase();
+        const jobs = data.jobs.filter(
+          (job) =>
+            (!kind || job.kind === kind) &&
+            (!status || job.status === status) &&
+            (!query || searchable(job).includes(query)),
+        );
+        $('count').textContent =
+          `${number.format(jobs.length)}건 표시 · 최근 ${number.format(data.jobs.length)}건 조회 · 전체 ${number.format(data.total)}건`;
+        if (!data.jobs.length) {
+          state.className = 'state';
+          state.textContent = '아직 받은 작업이 없습니다.';
+          state.hidden = false;
+          return;
+        }
+        if (!jobs.length) {
+          state.className = 'state';
+          state.textContent = '조건에 맞는 작업이 없습니다.';
+          state.hidden = false;
+          return;
+        }
+        state.hidden = true;
+        const fragment = document.createDocumentFragment();
+        for (const job of jobs) fragment.append(renderJob(job));
+        list.append(fragment);
+      }
+
+      async function load() {
+        const button = $('refresh');
+        const state = $('state');
+        button.disabled = true;
+        button.textContent = '불러오는 중…';
+        try {
+          const response = await fetch('/api/history', { cache: 'no-store', credentials: 'same-origin' });
+          if (!response.ok) {
+            let code = '';
+            try {
+              code = (await response.json()).error ?? '';
+            } catch {}
+            throw new Error(`HTTP ${response.status}${code ? ' · ' + code : ''}`);
+          }
+          const body = await response.json();
+          if (!body || body.version !== 1 || !Array.isArray(body.jobs))
+            throw new Error('응답 형식이 올바르지 않습니다.');
+          data = body;
+          $('checked').textContent = '조회 시각: ' + kst(body.checkedAt);
+          fillSelect($('kind'), Object.entries(KINDS), $('kind').value);
+          fillSelect(
+            $('status'),
+            Object.keys(body.byStatus ?? {}).map((s) => [s, (STATUSES[s] ?? [s])[0]]),
+            $('status').value,
+          );
+          renderSummary();
+          renderJobs();
+        } catch (error) {
+          state.className = 'state error';
+          state.textContent = '이력을 불러오지 못했습니다: ' + (error instanceof Error ? error.message : String(error));
+          state.hidden = false;
+          if (!data) $('checked').textContent = '조회 실패';
+        } finally {
+          button.disabled = false;
+          button.textContent = '새로고침';
+        }
+      }
+
+      $('refresh').addEventListener('click', load);
+      $('kind').addEventListener('change', renderJobs);
+      $('status').addEventListener('change', renderJobs);
+      $('search').addEventListener('input', renderJobs);
+      fillSelect($('kind'), Object.entries(KINDS), '');
+      fillSelect($('status'), [], '');
+      load();
+    </script>
+  </body>
+</html>

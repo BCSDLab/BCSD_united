@@ -647,6 +647,47 @@ async function monitoringHealth(request: Request, env: Env, url: URL): Promise<R
   }
 }
 
+/** 처리 이력은 전용 Bearer로만 읽으며 `limit` 외의 질의는 받지 않습니다. */
+async function history(request: Request, env: Env, url: URL): Promise<Response> {
+  const secret = env.ERROR_HISTORY_TOKEN;
+  if (!secret || secret.length < 32) throw new RequestError(503, 'Read-only history is not configured.');
+  for (const privileged of [
+    env.ERROR_MONITOR_TOKEN,
+    env.AUTOFIX_EXECUTOR_TOKEN,
+    env.OMP_GATEWAY_TOKEN,
+    env.OMP_GATEWAY_MONITOR_TOKEN,
+    env.DIAGNOSTICS_READ_TOKEN,
+  ]) {
+    if (privileged && (await sameSecret(secret, privileged)))
+      throw new RequestError(503, 'Read-only history requires a separate credential.');
+  }
+  const authorization = request.headers.get('Authorization');
+  await verifySecret(authorization?.startsWith('Bearer ') ? authorization.slice(7) : null, secret);
+  if (request.method !== 'GET')
+    return new Response('Use GET.', { status: 405, headers: { Allow: 'GET', 'Cache-Control': 'no-store' } });
+  const keys = [...url.searchParams.keys()];
+  const limit = url.searchParams.get('limit');
+  if (keys.some((key) => key !== 'limit') || keys.length > 1 || (limit !== null && !/^[0-9]{1,4}$/.test(limit)))
+    throw new RequestError(400, 'Only a numeric limit query parameter is supported.');
+  const { promise: deadline, reject } = Promise.withResolvers<never>();
+  const timer = setTimeout(() => reject(new RequestError(503, 'History storage timed out.')), 3000);
+  try {
+    const snapshot = await Promise.race([
+      env.AUTOFIX_QUEUE.getByName('bcsdlab/bcsd_united').historySnapshot(
+        Date.now(),
+        limit === null ? 100 : Number(limit),
+      ),
+      deadline,
+    ]);
+    return reply(200, { ...snapshot }, null);
+  } catch (error) {
+    if (error instanceof RequestError) throw error;
+    throw new RequestError(503, 'History snapshot is unavailable.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** 기존 VPC의 고정 healthz만 읽으며 모델용 Bearer나 공개 URL을 사용하지 않습니다. */
 async function rockyMonitoringHealth(request: Request, env: Env, url: URL): Promise<Response> {
   const denied = await authorizeMonitoring(request, env, url);
@@ -1018,6 +1059,7 @@ export default {
         throw new RequestError(503, 'Only the fixed production installation is enabled.');
       if (url.pathname === '/healthz') return await monitoringHealth(request, env, url);
       if (url.pathname === '/healthz/rocky') return await rockyMonitoringHealth(request, env, url);
+      if (url.pathname === '/history') return await history(request, env, url);
       if (url.pathname.startsWith('/executor/')) return await executorRequest(request, env, url);
       if (url.pathname === '/slack/requests') {
         try {
