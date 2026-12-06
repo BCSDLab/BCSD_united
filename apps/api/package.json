@@ -19,15 +19,15 @@
     "drizzle-orm": "0.45.4",
     "fast-xml-parser": "5.12.1",
     "fflate": "0.8.3",
-    "hono": "4.13.22",
+    "hono": "4.13.23",
     "parse5": "8.1.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@aws-sdk/client-s3": "3.1178.0",
+    "@aws-sdk/client-s3": "3.1184.0",
     "@types/node": "^24.19.4",
     "drizzle-kit": "0.31.11",
-    "mysql2": "3.24.6"
+    "mysql2": "3.26.1"
   }
 }
