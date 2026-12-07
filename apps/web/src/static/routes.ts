@@ -117,6 +117,7 @@ type RouteFn = (params: any) => string;
 
 // 로그인 없이 URL 직접 접근이 불가능해야 하는 라우트
 export const PROTECTED_ROUTES: RouteFn[] = [
+  ROUTES.ClubEdit,
   ROUTES.TeamRecruitmentNew,
   ROUTES.TeamRecruitmentEdit,
   ROUTES.TeamRecruitmentApply,
