@@ -1,16 +1,16 @@
 # 오류 출처와 독립 검증 프로필 확장
 
-현재 자동 수정은 **BCSDLab/BCSD_united의 Sentry → web, Cloudflare → web/api**만 허용한다. 이 문서는 새 제공자 또는 저장소를 추가할 때 바꿔야 할 보안 경계를 기록한다. [Worker 운영 계약](../../apps/error-automation/README.md)과 [실행기 계약](README.md)이 현재 동작의 기준이다. 제안은 [오류 출처·프로필 이슈 양식](../../.github/ISSUE_TEMPLATE/NEW_ERROR_SOURCE.md)으로 받고, 활성화 전에는 기존 차단 정책을 유지한다.
+기존 Node 실행기는 **BCSDLab/BCSD_united의 Sentry → web, Cloudflare → web/api**만 허용한다. Crashlytics Android는 이 저장소의 `crashlytics-autofix.yml`로 연결하며 Node 경로의 정규식·모델·게시기를 넓히지 않는다. [Worker 운영 계약](../../apps/error-automation/README.md)과 [실행기 계약](README.md)을 따른다.
 
 ## 구현 접수 창구와 대상
 
 [등록 이슈 열기](https://github.com/BCSDLab/BCSD_united/issues/new?template=NEW_ERROR_SOURCE.md) → 담당자·검증 계약 합의 → 구현 PR → 보안 검토·운영 활성화 순서다. 등록 이슈나 문서 추가만으로 Worker가 새 저장소를 읽거나 수정하지 않는다.
 
-| 대상                               | 현재 상태                                                       | 구현자가 연결할 경계                                                           |
-| ---------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `BCSDLab/BCSD_united`의 `apps/api` | Cloudflare API 오류 수정 경로는 존재하며 Sentry 수집은 web 전용 | API용 canonical 증거·안전한 GET 재현·기존 API 검증 프로필                      |
-| `BCSDLab/KOIN_API_V2`              | 별도 저장소라 고정 저장소 검사에서 거부                         | 저장소별 App 설치/큐/브랜치 정책, Java 소스 근거와 Gradle 독립 검증            |
-| `BCSDLab/KOIN_ANDROID`             | 추후 연동 구현 대상, 실행 비활성                                | Kotlin/Android 소스 근거, 모듈별 소스·새 테스트 범위, 격리 SDK/JDK·Gradle 검증 |
+| 대상                               | 현재 상태                                                       | 구현자가 연결할 경계                                                |
+| ---------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `BCSDLab/BCSD_united`의 `apps/api` | Cloudflare API 오류 수정 경로는 존재하며 Sentry 수집은 web 전용 | API용 canonical 증거·안전한 GET 재현·기존 API 검증 프로필           |
+| `BCSDLab/KOIN_API_V2`              | 별도 저장소라 고정 저장소 검사에서 거부                         | 저장소별 App 설치/큐/브랜치 정책, Java 소스 근거와 Gradle 독립 검증 |
+| `BCSDLab/KOIN_ANDROID`             | Crashlytics 전용 GHA 연결, 명시적 설정 전에는 비활성            | 기존 Cloud Logging·Android 분석/게시기, 게시 후 독립 검증           |
 
 운영 API를 호출할 수 있는 권한과 해당 저장소를 읽고 수정 PR을 작성하는 권한은 별개다. 구현 요청에는 둘을 구분하며 운영 SSH·DB·사용자 데이터 쓰기나 자동 merge 권한을 암묵적으로 요구하지 않는다.
 
@@ -56,3 +56,13 @@ Java/KOIN_API_V2는 별도 Gradle 프로필이 필요하다: Java 17·Spring Boo
 - `CODEOWNERS`의 `@SimYunSup`는 `.github/`, Worker 및 실행기 변경을 보안 검토한다. `develop` ruleset에 code owner review 필수가 켜져 있어 이 경로를 바꾸는 PR은 code owner 승인 없이 merge되지 않는다(그 외 경로는 승인 0회 정책 유지, 저위험 자동 merge 대상에서도 이 경로는 제외). 관리자는 Datadog API/App key와 전용 웹훅 헤더 secret을 Worker secrets로 대화형 등록하고 최소 조회 권한/Monitor webhook 설정을 확인한다. 대상 repo에 GitHub App을 설치하고 설치 권한·`wrangler.jsonc`의 비밀 아닌 허용 vars·독립 큐 범위를 검토한 뒤, 승인된 전환 시 Worker와 executor/verifier 이미지를 같은 커밋으로 빌드·배포한다. 키 값을 PR·로그·명령 인자에 남기지 않는다.
 
 **권장 순서:** ① Datadog 인증 ingress와 canonical 진단만 격리 테스트(모델/큐 자동수정 비활성) → ② Java/Gradle 고정 이미지·오프라인 검증 프로필과 Testcontainers 격리 증명 → ③ KOIN_API_V2 저장소·App·브랜치 정책을 운영자가 승인한 뒤 자동 수정 단계적 활성화. 이는 설계 지침이며 현재 세 단계 중 어느 것도 구현·배포되었다는 뜻이 아니다.
+
+## Crashlytics 게시 후 독립 검증
+
+워크플로를 실행한 고정 커밋의 `external-verify.mjs`는 원인 이슈·일반 PR 게시 후 실행한다. 이미지·캐시·지원하는 테스트가 없으면 `unverified`로 기록하며 게시를 막지 않는다. 기존 원본 APK AVD 흐름은 바꾸지 않는다.
+
+입력은 `source: "crashlytics"`, `repository: "BCSDLab/KOIN_ANDROID"`, 전체 `baseSha`·`headSha`, `manifest: [{path, sha256}]`, `regressionTests: [{path, className, behavior}]`다. `regression_tests`도 같은 필드로 받는다. 명령·이미지·설정 경로는 입력에서 받지 않는다. manifest 증명은 경로순 `{path,sha256}` 배열의 공백 없는 JSON UTF-8 SHA256이다.
+
+워크플로에는 digest로 고정한 `KOIN_VERIFY_IMAGE`를 설정한다. `ExternalAndroid.Dockerfile`은 사람이 라이선스를 승인한 JDK17·SDK36 이미지 `APPROVED_ANDROID_SDK_IMAGE`를 요구한다. 워크플로는 원본과 전용 캐시 경로를 `KOIN_VERIFY_REPOSITORY_DIR`, `KOIN_VERIFY_CACHE_DIR`로 넘긴다. `--prepare --input FILE --output FILE`은 기준 소스의 의존성만 준비하고, `--input FILE --output FILE`은 네트워크 없이 후보를 검증한다. 후보에 비밀·Git 메타데이터·Docker socket을 전달하지 않는다.
+
+독립 검증은 기존 소스와 새 unit 회귀 테스트만 다루며 기준 테스트·빌드 설정·서명·생성물 변경은 지원하지 않는다. 같은 회귀 테스트의 기준 assertion 실패/수정본 통과와 기존 동작을 검사한다. `domain`은 JVM 테스트와 classes/testClasses/jar, Android 모듈은 unit/assemble/lint를 실행한다. 전체 Android 빌드·원본 APK AVD는 별도 `unverifiedChecks`로 남긴다. 이 범위 밖의 기존 게시 가능 테스트를 새 게시 게이트로 막지 않는다.
