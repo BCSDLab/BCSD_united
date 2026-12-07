@@ -15,6 +15,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@sentry/core": "11.19.0"
+    "@sentry/core": "11.23.0"
   }
 }
