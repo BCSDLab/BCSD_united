@@ -52,7 +52,7 @@ const TERMINATIONS = new Set([
 export const findingKey = (signature, view) => hash(`${signature}\n${view}`).slice(0, 16);
 
 /**
- * One report can hold up to five candidates; pick the replayed one at `index` (default: first replayed).
+ * One report holds a bounded list of candidates; pick the replayed one at `index` (default: first replayed).
  * Signed-in reports carry the same normalized fields and no account data, so they are eligible too;
  * a missing login guard can only be observed anonymously.
  */
@@ -69,7 +69,7 @@ export function stageCandidate(report, index) {
     report.status !== 'reproduced' ||
     !TERMINATIONS.has(report.termination) ||
     candidates.length < 1 ||
-    candidates.length > 5 ||
+    candidates.length > 40 ||
     candidate?.status !== 'reproduced' ||
     candidate.replay !== 'matched' ||
     !Object.hasOwn(SUMMARIES, candidate.signature) ||

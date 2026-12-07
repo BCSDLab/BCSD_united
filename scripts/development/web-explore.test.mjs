@@ -374,6 +374,37 @@ test('an anonymous visit that renders a login-only screen is replayed as anonymo
   );
 });
 
+test('missing login guards never use up the candidate budget of a sweep', async () => {
+  const guarded = ['/bus/city', '/bus/express', '/bus/route', '/bus/shuttle', '/store/search', '/team/chat'];
+  const pages = Object.fromEntries(
+    [...guarded, '/wide'].map((entry) => [entry, observation(entry, { overflow: entry === '/wide' })]),
+  );
+  const openSession = async (entry) => {
+    let current = pages[entry];
+    return {
+      initialCounters: ZERO,
+      observe: async () => current,
+      counters: () => ({ ...ZERO }),
+      async goto(next) {
+        current = pages[next];
+      },
+      perform: async () => assert.fail('no controls to act on'),
+      close: async () => {},
+    };
+  };
+  const result = await explore({
+    openSession,
+    planner: async () => assert.fail('no controls means no planner call'),
+    entries: [...guarded, '/wide'],
+    stepsPerEntry: 1,
+    steps: 20,
+    protectedViews: new Set(guarded),
+  });
+  assert.equal(result.termination, 'entries-complete');
+  assert.equal(result.candidates.length, 7);
+  assert.equal(result.candidates.at(-1).signature, 'horizontal-page-overflow');
+});
+
 test('earlier runs steer the planner toward untried controls and the least-used entry', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'web-explore-memory-'));
   try {

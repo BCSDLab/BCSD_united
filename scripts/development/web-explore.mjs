@@ -14,6 +14,9 @@ const ORIGIN = 'http://localhost:3000';
 const MAX_STEPS = 800;
 const TOTAL_MS = 120 * 60_000;
 const MAX_CANDIDATES = 5;
+// Each model-driven finding costs a replay and ends the run at the budget. A missing login guard is
+// found on load and bounded by the catalog's login screens, so it never cuts a sweep short.
+const budgeted = (found) => found.filter((item) => item.signature !== 'anonymous-protected-screen').length;
 const MAX_CONSECUTIVE_REJECTIONS = 4;
 const MEMORY_RUNS = 60;
 const REPORT_LIMIT = 2 * 1024 * 1024;
@@ -366,7 +369,7 @@ export async function explore({
         termination = 'timeout';
         break;
       }
-      if (found.length >= MAX_CANDIDATES) {
+      if (budgeted(found) >= MAX_CANDIDATES) {
         termination = 'candidate-budget';
         break;
       }
@@ -426,7 +429,7 @@ export async function explore({
       let consecutiveRejections = 0;
       let promptIntent;
       while (index < segment.budget && used < steps) {
-        if (found.length >= MAX_CANDIDATES) {
+        if (budgeted(found) >= MAX_CANDIDATES) {
           end = 'candidate-budget';
           break;
         }

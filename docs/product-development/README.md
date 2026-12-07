@@ -273,7 +273,7 @@ pnpm development:explore --checkout "$APP" \
 
 기본 실행은 로컬 앱과 Stage API를 사용하므로 웹 의존성을 설치해야 한다. 이미 배포된 Stage를 탐색하려면 하니스 체크아웃을 `--checkout`으로 지정하고 `--deployed-stage`를 붙인다. 확인할 수 없는 앱 커밋은 `appSha: null`로 남긴다. `--all-screens`는 `screens/web.json`의 화면을 차례로 열고, `--screen <카탈로그 경로>`를 붙이면 그 화면만 연다.
 
-비로그인 탐색에서 카탈로그가 `access: "login"`으로 표시한 화면은 로그인 흐름으로 이동해야 한다. 그 화면이 로그인 폼이나 재인증 창 없이 열리면 `anonymous-protected-screen` 후보로 남긴다. 같은 모양의 공개 화면이 있는 경로는 이 판정에서 빠진다.
+비로그인 탐색에서 카탈로그가 `access: "login"`으로 표시한 화면은 로그인 흐름으로 이동해야 한다. 그 화면이 로그인 폼이나 재인증 창 없이 열리면 `anonymous-protected-screen` 후보로 남긴다. 같은 모양의 공개 화면이 있는 경로는 이 판정에서 빠진다. 이 후보는 실행을 끝내는 후보 한도(5개)에 세지 않는다.
 
 인증 탐색은 `--access authenticated`와 승인된 Stage 테스트 계정의 `KOIN_STAGE_LOGIN_ID`, `MAESTRO_USER_PASSWORD`를 실행 환경에 지정한다. 보호된 동작에 필요한 인증 외에 게시·신고·비밀번호 변경 저장 등은 실행하지 않는다. 새 출력 경로마다 `result.json`을 확인한다. `reproduced`는 재현된 후보, `suspected`는 미재현 후보, `no-candidates`는 탐색 범위에서 찾지 못한 상태, `harness-error`는 실행 실패다. 인증 탐색 화면은 캡처하지 않는다.
 
