@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { useRouter } from '@tanstack/react-router';
 
 import AddIcon from 'assets/svg/Articles/add.svg';

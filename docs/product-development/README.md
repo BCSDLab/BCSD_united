@@ -175,13 +175,14 @@ pnpm development:matrix "$WORK/matrix.json" "$WORK/coverage.json" "$WORK/coverag
 ```
 
 - 검사는 화면 진입(`render`), 흐름(`flow`), API 기동(`api-smoke`), 계약(`contract`), 사용자 동작(`journey`), 인증(`auth`), 빈 상태·오류(`empty-error`), 접힘(`posture`), 상태 보존(`continuity`)으로 구분한다.
-- 입력은 `schemaVersion: 1`, `sources`, `checks`다.
+- 입력은 `schemaVersion: 2`, `sources`, `checks`다. 기존 목표마다 **현재 검증하려는 커밋**의 전체 `targetSha`를 지정한다. 이전 보고서 SHA를 그대로 복사하면 새 커밋 검사가 아니다.
   - 출처: `id`, `path`(입력 파일 기준), `platform`, 전체 `sha`, `kind`.
   - `kind`: `web-screen`, `maestro-flow`, `ios-flow`, `api-smoke`, `contract-test`, `journey`.
-  - 목표: 고유 `id`, `feature`, `platform`, `level`, `source`(출처 ID 또는 `null`), `scenarios`(필요한 시나리오 ID).
+  - 목표: 고유 `id`, `targetSha`, `feature`, `platform`, `level`, `source`(출처 ID 또는 `null`), `scenarios`. 특정 Mac에서의 `ios`/`flow`라면 `requiredHost`도 지정한다. 지정 호스트에서 `node -p "require('crypto').createHash('sha256').update(require('os').hostname().toLowerCase()).digest('hex')"`로 값을 확인한다. 프로필이 대상 체크아웃 절대 경로를 `--checkout`으로 지정해 로컬 `ios-scenario.mjs`를 직접 실행한 빌드와 시나리오에만 실행 호스트가 기록된다. 이는 운영자 관리 보고서의 위치 식별이지 하드웨어 서명이 아니다.
 - 출처가 없으면 미검증이다. 보고서의 플랫폼·커밋·빌드·시나리오 실행을 확인한다. 잘못된 이전 통과는 출처의 `invalidated`로 철회한다.
 - `journey`·`contract-test` 보고서는 시나리오별 `levels` 배열에 실제 검사 수준을 명시해야 한다. 화면 검사나 출처 이름 변경만으로 사용자 동작·인증·접힘 통과를 만들 수 없다.
 - 전체 통과는 exit 0, 실패·차단·미검증은 exit 1, 입력 오류는 exit 2다. 이 도구는 보고서를 평가하며 앱을 실행하지는 않는다.
+- 선택적 `--policy POLICY.json`은 `{"prioritize":["검사 ID"]}`만 받는다. 결과의 `next`는 재검사 요청·대기·사람에게 인계·할 일 없음 중 하나다. 누락한 실패는 그대로 남고, 잘못된 정책은 사람에게 넘긴다. 정책은 명령 실행·재시도·판정 변경을 할 수 없다. `queued`·`in_progress`는 대기, 취소는 미검증이다. 실패 원인은 검사별 `reason`에 남는다. [ext의 정책과 실행 분리](https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/)를 적용하며 SMT 검증을 사용하지 않는다.
 
 ### 작업 보드
 
@@ -242,6 +243,8 @@ iOS:
 
 예시 작업은 웹의 세 검사를 담는다. 모바일은 실제로 실행·확인한 범위만 완료로 표시한다.
 
+웹은 끼니 탭을 바꾼 뒤 해당 날짜 API의 식당·메뉴 목록과 실제 표시를 비교한다. 어느 끼니를 골라도 내용이 같으면 전환을 증명할 수 없어 실패한다. 날짜 변경도 선택 일자의 메뉴와 대조한다. 오류 응답이나 아직 로딩 중인 빈 컨테이너를 식단이 없는 날로 인정하지 않는다.
+
 ### 웹 전체 화면
 
 ![서버별 하네스 실행, 증거 수집, 오류 처리와 이슈 발행 경로](harness-server-flow.png)
@@ -290,6 +293,30 @@ pnpm development run "$WORK/android.task.json" android "$WORK/android.profile.js
 
 기존 실행을 조회하며 앱을 다시 실행하지 않는다. 작업 성공은 YAML의 검사 범위만 증명한다.
 
+### 리뷰·실행 피드백
+
+![자동 수정·리뷰 결과를 원장에 모아 군집을 고르고, 회귀 판정과 사람 승인을 거쳐 하니스에 반영하는 구조](feedback-loop.png)
+
+`feedback.mjs`는 GitHub를 읽기만 한다. 원장과 보고서는 `$WORK`에 둔다.
+
+```sh
+pnpm development:feedback collect --repo BCSDLab/BCSD_united --reviewer <리뷰 계정> --automation <자동화 계정> [--labels "$WORK/labels.json"] --out "$WORK/ledger.json"
+pnpm development:feedback clusters "$WORK/ledger.json" --min 3 --markdown
+pnpm development:feedback gate "$WORK/ledger.json" "$WORK/candidate.json" [--min-retention 1]
+```
+
+| 신호      | 원장에 넣는 것                                                           | 판정                                                                                                                               |
+| --------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 리뷰 답글 | `--reviewer` 계정의 지적과 사람의 첫 답글                                | 중복 → 수정함 → 기획·디자인 결정 → 미룸 → 불명확 순서의 고정 규칙. `labels.json`(`{"<댓글 ID>": "<분류>"}`)의 사람 판정이 우선한다 |
+| 실행 실패 | 봇 또는 `--automation` 계정이 남긴 PR 실패 댓글의 `autofix-failure` 표식 | 표식의 분류 코드. 표식이 없는 이전 댓글은 `unclassified`                                                                           |
+| 버그 이슈 | `bug` 라벨 이슈와 화면 순회 발행 이슈, 이를 닫은 PR                      | 사람이 올린 이슈는 하니스가 놓친 결함으로 센다                                                                                     |
+
+- `clusters`는 같은 서명이 서로 다른 PR·이슈 `--min`건 이상에서 나온 것만 고른다. 서명은 `review:<답글 분류>`, `run-failure:<분류 코드>`, `missed-defect:<제목의 [영역]>`이다. 수용된 리뷰 지적은 군집이 아니라 수용률로 보고한다.
+- 군집 하나는 변경 PR 하나로 다룬다. 리뷰 기각 군집은 리뷰 입력(결정 기록·이전 지적)으로, 실행 실패 군집은 실행기·검증 환경 수정으로, 놓친 결함 군집은 화면 순회의 검사 확장으로 옮긴다. 한 PR이나 답글 하나로 규칙을 만들지 않는다.
+- 리뷰어를 바꾸면 원장에 있는 PR들의 같은 head에서 다시 리뷰하고 결과를 `candidate.json`(`{"pulls": [다시 리뷰한 PR 번호], "findings": [{"pull", "path", "line", "body"}]}`)으로 만든다. `gate`는 `pulls`에 적힌 PR만 비교하며, 지적이 하나도 나오지 않은 PR도 `pulls`에 적는다. 기각된 지적의 재발, 한 실행 안의 중복 지적, 수용된 지적의 유지율 `--min-retention` 미만이면 종료 코드 1이다.
+- 같은 지적은 같은 PR·파일에서 5줄 이내이고 문장 유사도(문자 2-gram)가 0.3 이상이거나, 줄과 무관하게 0.6 이상인 것이다.
+- `verify.mjs`·`patch.mjs`·허용 목록·권한 경계는 이 루프로 바꾸지 않는다. CI의 포맷·린트·타입 실패는 학습 대상이 아니다.
+
 ### 회귀 실행 준비
 
 `visual-diff.mjs`로 기준 캡처와 현재 캡처를 비교한다. 커밋·기기·화면 크기·언어·데이터·시각을 고정하고 기준 파일은 체크아웃 밖에 둔다. 기준 갱신은 사람이 승인한다.
@@ -311,6 +338,12 @@ pnpm development:visual --baseline "$WORK/baseline" --actual apps/web/.wrangler/
 - Android Crashlytics는 `KOIN_CRASHLYTICS_AUTOFIX`가 `production`·`develop`에 PR을 만든다.
 - 자동화 PR은 각자의 리뷰·병합 정책을 따른다. 하니스의 오류 작업은 사람이 작업 파일로 접수한 건이다.
 - 하니스는 webhook·허용 저장소·배포 권한을 넓히지 않는다. 운영·스토어 서명 자격은 코드 생성 에이전트에 주지 않는다.
+
+### 하니스 변경 보안 리뷰
+
+`node scripts/development/security-review.mjs <base SHA> <head SHA>`는 두 커밋의 공통 조상 이후 변경된 파일을 실행 프로세스·외부 조회·증거·게시 등 권한 경계별로 나눈다. 하니스 PR에서는 읽기 전용 GitHub Actions가 같은 목록과 오프라인 회귀 검사를 실행한다. 새 어댑터가 어느 경계에도 속하지 않으면 실패한다. 파일 내용·환경 값·실행 산출물은 목록에 싣지 않는다.
+
+리뷰어는 목록의 파일별 질문에 답하고 변경 줄과 판정(수정 필요·감수할 위험·안전·수정 확인·개발 전용)을 PR에 남긴다. 검사 통과는 보안 승인이 아니다. 경계 누락을 발견하면 분류와 회귀 검사를 같이 추가한다. Vite와 Chrome의 자식 환경은 실행에 필요한 키만 전달하며 부모의 API 토큰을 상속하지 않는다. 참고: [Shopify의 변경 단위 보안 리뷰](https://shopify.engineering/secure-agentic-apps).
 
 ## 지표
 
@@ -344,6 +377,7 @@ DA가 시작·종료 시점과 집계 방법을 정한다.
 - iOS 식단 외 사용 순서 검사와 Android 공통 홈 진입 실패 해결
 - 모바일 기준 커밋의 실패 재현 프로필
 - 웹의 `KOIN_STRINGS` 연결
+- 리뷰어를 원장의 PR head에서 다시 실행해 `gate` 후보를 만드는 도구
 
 ## 참고한 운영 방식
 

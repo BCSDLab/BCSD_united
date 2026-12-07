@@ -227,19 +227,19 @@ function createPage(cdp) {
   return { evaluate, click, screenshotFullPage, screenshotViewport };
 }
 
-// PC 식단 화면의 끼니 선택 컨트롤: `#dropdown-button`과, 열렸을 때 같은 wrapper 안에 생기는 `{끼니}식단` 버튼들.
-const BUTTON = `() => document.getElementById('dropdown-button')`;
-const OPTIONS = `() => [...(document.getElementById('dropdown-button')?.parentElement?.querySelectorAll('button') ?? [])]
-  .filter((button) => button.id !== 'dropdown-button')`;
-const option = (label) => `() => (${OPTIONS})().find((button) => button.textContent.trim() === '${label}식단')`;
-const STATE = `(() => ({
-  url: location.href,
-  type: new URLSearchParams(location.search).get('type'),
-  selected: (${BUTTON})()?.textContent.trim() ?? null,
-  options: (${OPTIONS})().map((button) => button.textContent.trim()),
-  hydrated: Object.keys((${BUTTON})() ?? {}).some((key) => key.startsWith('__reactProps$')),
-  places: [...document.querySelectorAll('[class*="header__place"]')].map((node) => node.textContent.trim()),
-}))()`;
+const MEAL_BUTTONS = `() => [...document.querySelectorAll('[role="group"][aria-label="끼니 선택"] button')]`;
+const option = (label) => `() => (${MEAL_BUTTONS})().find((button) => button.textContent.trim() === '${label}')`;
+const STATE = `(() => {
+  const buttons = (${MEAL_BUTTONS})();
+  const pressed = buttons.filter((button) => button.getAttribute('aria-pressed') === 'true');
+  return {
+    url: location.href,
+    type: new URLSearchParams(location.search).get('type'),
+    selected: pressed.length === 1 ? pressed[0].textContent.trim() : null,
+    options: buttons.map((button) => button.textContent.trim()),
+    hydrated: Object.keys(buttons[0] ?? {}).some((key) => key.startsWith('__reactProps$')),
+  };
+})()`;
 
 async function openCafeteria(cdp, page, origin) {
   const url = `${origin}/cafeteria`;
@@ -254,7 +254,7 @@ async function openCafeteria(cdp, page, origin) {
   await sleep(2000);
   await cdp.send('Page.navigate', { url });
   const state = await hydrated();
-  const meal = MEALS.find(({ label }) => state.selected === `${label}식단`);
+  const meal = MEALS.find(({ label }) => state.selected === label);
   if (!meal) fail(`Meal selector shows an unexpected label: ${JSON.stringify(state.selected)}`);
   return { state, meal };
 }
@@ -262,8 +262,7 @@ async function openCafeteria(cdp, page, origin) {
 async function diningView({ cdp, page, origin, outDir }) {
   const { meal } = await openCafeteria(cdp, page, origin);
   await page.screenshotFullPage(path.join(outDir, 'dining-view.png'));
-  await page.click('the meal selector', BUTTON);
-  const expected = MEALS.map(({ label }) => `${label}식단`);
+  const expected = MEALS.map(({ label }) => label);
   const rendered = async () => {
     const current = await page.evaluate(STATE);
     return expected.every((label) => current.options.includes(label)) ? current : null;
@@ -275,34 +274,51 @@ async function diningView({ cdp, page, origin, outDir }) {
   return {
     assertions: [
       'GET /cafeteria hydrated at a 1440x900 desktop viewport',
-      `meal selector shows the current meal: ${meal.label}식단`,
-      `opening the selector with a real mouse click renders ${expected.join(', ')}`,
+      `selected meal tab: ${meal.label}`,
+      `visible meal tabs: ${expected.join(', ')}`,
     ],
     state,
   };
 }
 
 async function diningMealChange({ cdp, page, origin, outDir }) {
-  const { state: before, meal: from } = await openCafeteria(cdp, page, origin);
-  const to = MEALS.find(({ type }) => type !== from.type);
+  const { meal: from } = await openCafeteria(cdp, page, origin);
+  const initial = await waitFor('the mounted meal grid', async () => {
+    const current = await page.evaluate(DATE_STATE);
+    return current.area && current.selectedMeal === from.label ? current : null;
+  });
+  const { key } = selectedDateKey(initial);
+  // Initial data may have been prefetched during SSR; changing only the meal reuses that query.
+  const url = new URL('/api/dinings', origin);
+  url.searchParams.set('date', key.slice(2).replaceAll('-', ''));
+  const result = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(STEP_TIMEOUT_MS) });
+  const response = { url: url.href, status: result.status, body: await result.json() };
+  const initialBlocks = expectedBlocks(response, from.type, key);
+  if (!matchesBlocks(initial.area, initialBlocks)) fail('Initial menu differs from the dining response');
+  const to = MEALS.find(
+    ({ type }) => type !== from.type && !matchesBlocks(initial.area, expectedBlocks(response, type, key)),
+  );
+  if (!to) fail('No distinguishable meal result for this date; cannot verify content switching');
+  const expected = expectedBlocks(response, to.type, key);
   await page.screenshotFullPage(path.join(outDir, 'dining-meal-change-before.png'));
-  await page.click('the meal selector', BUTTON);
-  await page.click(`the ${to.label}식단 option`, option(to.label));
-  const after = await waitFor(`the page to switch from ${from.label} to ${to.label}`, async () => {
-    const current = await page.evaluate(STATE);
-    return current.type === to.type && current.selected === `${to.label}식단` && current.options.length === 0
+  await page.click(`the ${to.label} meal tab`, option(to.label));
+  const after = await waitFor(`the ${to.label} menu to match the response for ${key}`, async () => {
+    const current = await page.evaluate(DATE_STATE);
+    return new URL(current.url).searchParams.get('type') === to.type &&
+      current.selectedMeal === to.label &&
+      selectedDateKey(current).key === key &&
+      matchesBlocks(current.area, expected)
       ? current
       : null;
   });
   await page.screenshotFullPage(path.join(outDir, 'dining-meal-change-after.png'));
   return {
+    diningCase: expected.length ? 'menu' : 'empty',
     assertions: [
-      `meal selector initially showed ${from.label}식단`,
-      `real mouse clicks on the selector and on the ${to.label}식단 option`,
-      `URL query became type=${to.type}`,
-      `meal selector now shows ${to.label}식단 and the option list is closed`,
+      `selected tab changed from ${from.label} to ${to.label} on ${key}`,
+      `rendered ${expected.length} matching menu blocks after the click; previous meal content no longer shown`,
     ],
-    state: { before, after },
+    state: { before: initial, after, diningResponse: { url: response.url, status: response.status } },
   };
 }
 
@@ -316,24 +332,27 @@ const DATE_STATE = `(() => {
   const days = (${DAYS})();
   const caution = document.querySelector('[class*="pc-menu-blocks__caution"]');
   const box = caution?.parentElement?.firstElementChild;
-  const heading = document.querySelector('[class*="type-selector"]');
+  const heading = document.querySelector('[class*="type-selector"] h1');
+  // DOM에 남아 있어도 display·visibility·opacity로 가려진 식당·메뉴는 그려진 것으로 세지 않는다.
+  const shown = (element) => element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   return {
     url: location.href,
     date: new URLSearchParams(location.search).get('date'),
-    selectedMeal: (${BUTTON})()?.textContent.trim() ?? null,
-    heading: heading?.firstChild?.nodeType === Node.TEXT_NODE ? heading.firstChild.textContent.trim() : null,
+    selectedMeal: (${STATE}).selected,
+    heading: heading?.textContent.trim() ?? null,
     days: days.map((button) => ({
       weekDay: button.children[0]?.textContent.trim() ?? null,
       dayOfMonth: Number(button.children[1]?.textContent.trim()),
       selected: /week__one-day--selected/.test(button.className),
     })),
-    area: caution && box && box !== caution
+    area: caution?.checkVisibility() && box?.matches('[class*="grid"]') && box.checkVisibility()
       ? {
           caution: caution.textContent.trim(),
           boxChildren: box.children.length,
-          blocks: [...box.querySelectorAll('[class*="header__place"]')].map((place) => ({
+          blocks: [...box.querySelectorAll('[class*="header__place"]')].filter(shown).map((place) => ({
             place: place.textContent.trim(),
             menu: [...(place.parentElement?.parentElement?.querySelector('[class*="content__menu"]')?.children ?? [])]
+              .filter(shown)
               .map((item) => item.textContent.trim()),
           })),
         }
@@ -363,22 +382,41 @@ function selectedDateKey(state) {
 }
 
 /** 페이지의 `filterDinings`와 같은 규칙으로, API 응답에서 해당 끼니에 화면이 그려야 할 식단 블록을 구한다. */
-function expectedBlocks(body, mealType) {
-  const dinings = Array.isArray(body) ? body : [];
-  return dinings
+export function expectedBlocks(response, mealType, date) {
+  if (response.status !== 200 || !Array.isArray(response.body)) fail('Expected a successful dining array response');
+  if (
+    !response.body.every(
+      (row) =>
+        row?.date === date &&
+        MEALS.some(({ type }) => type === row.type) &&
+        typeof (row.display_place ?? row.place) === 'string' &&
+        Array.isArray(row.menu) &&
+        row.menu.every((name) => typeof name === 'string'),
+    )
+  )
+    fail('Dining response contains an invalid row or a different date');
+  return response.body
     .filter((dining) => dining.type === mealType && !dining.menu.some((name) => name.includes('미운영')))
     .map((dining) => ({ place: dining.display_place ?? dining.place, menu: dining.menu.map((name) => name.trim()) }));
 }
 
 const blockKeys = (blocks) => blocks.map((block) => JSON.stringify([block.place, block.menu])).sort();
 
+export function matchesBlocks(area, expected) {
+  return Boolean(
+    area &&
+    area.boxChildren === expected.length &&
+    JSON.stringify(blockKeys(area.blocks)) === JSON.stringify(blockKeys(expected)),
+  );
+}
+
 /** 브라우저가 보낸 `GET …/dinings?date=YYMMDD` 요청과 그 완료 여부를 기록한다. */
-async function watchDiningRequests(cdp) {
+async function watchDiningRequests(cdp, origin) {
   const requests = new Map();
   cdp.on('Network.requestWillBeSent', ({ requestId, request }) => {
     if (request.method !== 'GET') return;
     const url = new URL(request.url);
-    if (url.pathname.endsWith('/dinings'))
+    if (url.origin === origin && url.pathname === '/api/dinings')
       requests.set(requestId, { date: url.searchParams.get('date'), url: url.href });
   });
   cdp.on('Network.responseReceived', ({ requestId, response }) => {
@@ -399,7 +437,7 @@ async function watchDiningRequests(cdp) {
 }
 
 async function diningDateChange({ cdp, page, origin, outDir }) {
-  const finishedDiningRequest = await watchDiningRequests(cdp);
+  const finishedDiningRequest = await watchDiningRequests(cdp, origin);
   await openCafeteria(cdp, page, origin);
   const before = await waitFor('the date control and the dining area to be rendered', async () => {
     const current = await page.evaluate(DATE_STATE);
@@ -411,8 +449,8 @@ async function diningDateChange({ cdp, page, origin, outDir }) {
   // 같은 주 안에서 바로 다음 날로 옮긴다. 토요일이면 다음 날 버튼이 없으므로 전날로 옮긴다.
   const toIndex = from.index < 6 ? from.index + 1 : from.index - 1;
   const toKey = kstDateKey(new Date(`${from.key}T00:00:00Z`).getTime() + (toIndex - from.index) * DAY_MS);
-  const toHeading = toIndex > from.index ? '내일' : WEEK_DAYS[toIndex];
-  if (before.heading !== '오늘') fail(`Dining area heading is not 오늘 before the change: ${before.heading}`);
+  const toHeading = `${toIndex > from.index ? '내일' : WEEK_DAYS[toIndex]}의 식단`;
+  if (before.heading !== '오늘의 식단') fail(`Unexpected initial dining heading: ${before.heading}`);
   await page.screenshotFullPage(path.join(outDir, 'dining-date-change-before.png'));
 
   await page.click(`the ${WEEK_DAYS[toIndex]} day button`, day(toIndex));
@@ -420,21 +458,16 @@ async function diningDateChange({ cdp, page, origin, outDir }) {
   const changed = await waitFor(`the page to switch from ${from.key} to ${toKey}`, async () => {
     const current = await page.evaluate(DATE_STATE);
     const selected = current.days.flatMap((entry, index) => (entry.selected ? [index] : []));
-    const meal = MEALS.find(({ label }) => current.selectedMeal === `${label}식단`);
+    const meal = MEALS.find(({ label }) => current.selectedMeal === label);
     const response = await finishedDiningRequest(toKey.slice(2).replaceAll('-', ''));
-    const expected = response && meal ? expectedBlocks(response.body, meal.type) : null;
+    const expected = response && meal ? expectedBlocks(response, meal.type, toKey) : null;
     const problems = [
       current.date !== toKey && `URL query date is ${current.date}`,
       (selected.length !== 1 || selected[0] !== toIndex) && `selected day index is ${JSON.stringify(selected)}`,
       current.heading !== toHeading && `dining area heading is ${current.heading}`,
-      !meal && `meal selector shows ${current.selectedMeal}`,
+      (!meal || before.selectedMeal !== current.selectedMeal) && `meal selector shows ${current.selectedMeal}`,
       !response && `no finished GET /dinings request for ${toKey}`,
-      !current.area && 'the dining area is not rendered',
-      expected &&
-        current.area &&
-        JSON.stringify(blockKeys(current.area.blocks)) !== JSON.stringify(blockKeys(expected)) &&
-        `rendered blocks ${JSON.stringify(current.area.blocks)} differ from the response ${JSON.stringify(expected)}`,
-      expected?.length === 0 && current.area && current.area.boxChildren !== 0 && 'the empty dining box has children',
+      (!expected || !matchesBlocks(current.area, expected)) && 'rendered menu does not match the response',
     ].filter(Boolean);
     mismatch = problems.join('; ');
     return problems.length === 0 ? { state: current, response, expected, meal } : null;
@@ -891,6 +924,9 @@ async function startChrome(profileDir, debugPort) {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-gpu',
+      // 하니스는 언어 없는 Stage 응답과 화면을 비교한다. 호스트 로캘과 무관하게 한국어로 고정한다.
+      '--lang=ko-KR',
+      '--accept-lang=ko-KR',
       `--window-size=${VIEWPORT.width},${VIEWPORT.height}`,
       'about:blank',
     ],

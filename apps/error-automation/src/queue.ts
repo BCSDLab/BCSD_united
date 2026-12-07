@@ -3,6 +3,7 @@ import { parseErrorMonitorSnapshot, type ErrorMonitorSnapshot } from '@koin/tele
 import { autoMergePullRequest, type AutoMergeOutcome } from './auto-merge';
 import { prepare } from './prepare';
 import { prepareRequest, requestKey, validateRequest, validateRequestVerification } from './request';
+import { classifyFailure, failureMarker, storedFailureCode } from './failure';
 import { redact } from './index';
 import { github, installationToken, publish, validateVerification } from './github';
 import {
@@ -478,6 +479,7 @@ export class AutofixQueue extends DurableObject<Env> {
       baseSha: identity.baseSha,
       status: row.status,
       outcome: row.outcome,
+      failureCode: storedFailureCode(row.outcome, row.reason),
       attempt: row.attempt,
       enqueuedAt: row.enqueued_at as number,
       result: result
@@ -506,6 +508,7 @@ export class AutofixQueue extends DurableObject<Env> {
       status: row.status,
       outcome: row.outcome,
       reason: row.reason,
+      failureCode: storedFailureCode(row.outcome, row.reason),
       prUrl: row.pr_url,
     };
   }
@@ -986,13 +989,17 @@ export class AutofixQueue extends DurableObject<Env> {
     if (payload.outcome === 'failed') {
       if (typeof payload.reason !== 'string' || payload.reason.length < 1 || payload.reason.length > 500)
         throw new PolicyRejection('Invalid failure reason');
-      const safe = `자동 리뷰 실행 또는 독립 검증에 실패하여 PR head \`${job.headSha}\`를 변경하지 않았습니다. 수동으로 리뷰해 주세요.`;
+      // 공개 댓글에는 고정 분류 코드만 싣는다. 마스킹한 사유 원문은 DO 행에만 남는다.
+      const reason = redact(payload.reason, this.env).trim().slice(0, 500) || 'Executor failure';
+      const code = classifyFailure(reason);
+      const safe = `${failureMarker(job.pullNumber, job.headSha, code)}\n자동 리뷰 실행 또는 독립 검증에 실패하여 PR head \`${job.headSha}\`를 변경하지 않았습니다. 수동으로 리뷰해 주세요.\n\n실패 분류: \`${code}\``;
       const token = await installationToken(this.env, 'publish');
       await this.leased(runId, payload.leaseToken, true);
       const reportingUntil = Date.now() + REPORT_MS;
       this.ctx.storage.sql.exec(
-        "UPDATE jobs SET status = 'reporting', deadline_at = ? WHERE run_id = ? AND status IN ('leased','verifying')",
+        "UPDATE jobs SET status = 'reporting', deadline_at = ?, reason = ? WHERE run_id = ? AND status IN ('leased','verifying')",
         reportingUntil,
+        reason,
         runId,
       );
       await this.scheduleAlarm();

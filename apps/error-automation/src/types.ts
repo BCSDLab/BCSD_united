@@ -1,3 +1,4 @@
+import type { FailureCode } from './failure';
 import type { AutofixQueue } from './queue';
 
 export type App = 'web' | 'api';
@@ -40,6 +41,8 @@ export interface ErrorReceipt {
   status: string;
   outcome: string | null;
   reason: string | null;
+  /** `outcome === 'failed'`일 때 사유에서 계산한 고정 분류. */
+  failureCode: FailureCode | null;
   prUrl: string | null;
 }
 
@@ -146,6 +149,8 @@ export interface PullRequestReceipt {
   baseSha: string;
   status: string;
   outcome: string | null;
+  /** `outcome === 'failed'`일 때 사유에서 계산한 고정 분류. 사유 원문은 노출하지 않는다. */
+  failureCode: FailureCode | null;
   attempt: number;
   enqueuedAt: number;
   result: {
