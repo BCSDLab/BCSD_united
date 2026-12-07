@@ -15,10 +15,11 @@ import {
   targetClip,
 } from './web-screen-auth.mjs';
 
-const CHROME =
-  process.platform === 'darwin'
-    ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-    : 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = {
+  darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  linux: '/usr/bin/google-chrome',
+  win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+}[process.platform];
 const VIEWPORT = { width: 1440, height: 900 };
 const MEALS = [
   { type: 'BREAKFAST', label: '아침' },
@@ -57,11 +58,12 @@ function fail(message) {
 }
 
 /** 조건이 참이 될 때까지 재시도한다. 페이지 재로드로 실행 컨텍스트가 사라진 경우도 재시도 대상이다. */
-async function waitFor(description, probe, timeoutMs = STEP_TIMEOUT_MS) {
+export async function waitFor(description, probe, timeoutMs = STEP_TIMEOUT_MS, signal) {
   console.error(`[web-scenario] waiting for ${description}`);
   const deadline = Date.now() + timeoutMs;
   let last;
   while (Date.now() < deadline) {
+    signal?.throwIfAborted();
     try {
       const value = await probe();
       if (value) return value;
@@ -71,11 +73,12 @@ async function waitFor(description, probe, timeoutMs = STEP_TIMEOUT_MS) {
     }
     await sleep(250);
   }
+  signal?.throwIfAborted();
   fail(`Timed out after ${timeoutMs}ms waiting for ${description}${last ? `: ${last.message}` : ''}`);
 }
 
 /** 프로세스 트리 전체를 종료한다. Windows에서는 손자 프로세스(workerd, Chrome renderer)가 남지 않도록 taskkill을 쓴다. */
-function killTree(child) {
+export function killTree(child) {
   if (!child?.pid) return;
   if (process.platform === 'win32') {
     spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { shell: false, windowsHide: true });
@@ -92,7 +95,8 @@ function killTree(child) {
  * Windows의 Chrome은 실행 직후 다른 PID로 다시 떠서 spawn한 PID로는 종료할 수 없다.
  * 이 실행 전용 임시 프로필 경로를 명령줄에 가진 chrome.exe만 찾아 종료한다.
  */
-function killChrome(chrome, profileDir) {
+export function killChrome(chrome, profileDir) {
+  if (!chrome?.pid) return;
   if (process.platform !== 'win32') return killTree(chrome);
   const query = `(Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*${path.basename(profileDir)}*' }).ProcessId`;
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -108,7 +112,7 @@ function killChrome(chrome, profileDir) {
   return fail(`Chrome processes for ${profileDir} are still running`);
 }
 
-async function freePort() {
+export async function freePort() {
   const probe = createServer();
   await new Promise((resolve, reject) => {
     probe.once('error', reject);
@@ -123,21 +127,26 @@ function exited(child) {
   return child.exitCode !== null || child.signalCode !== null;
 }
 
-async function connect(webSocketUrl) {
+export async function connect(webSocketUrl, signal) {
+  signal?.throwIfAborted();
   const socket = new WebSocket(webSocketUrl);
   const pending = new Map();
   const listeners = new Map();
   let nextId = 0;
+  const abort = () => socket.close();
+  signal?.addEventListener('abort', abort, { once: true });
   await new Promise((resolve, reject) => {
     socket.addEventListener('open', resolve, { once: true });
     socket.addEventListener('error', () => reject(new Error('Could not connect to the Chrome DevTools socket')), {
       once: true,
     });
+    socket.addEventListener('close', () => reject(new Error('Chrome DevTools socket closed')), { once: true });
   });
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
     if (message.method) {
-      for (const listener of listeners.get(message.method) ?? []) listener(message.params);
+      const key = `${message.sessionId ?? ''}:${message.method}`;
+      for (const listener of listeners.get(key) ?? []) listener(message.params);
       return;
     }
     const handler = pending.get(message.id);
@@ -147,26 +156,31 @@ async function connect(webSocketUrl) {
     else handler.resolve(message.result);
   });
   socket.addEventListener('close', () => {
+    signal?.removeEventListener('abort', abort);
     for (const handler of pending.values()) handler.reject(new Error(`${handler.method}: DevTools socket closed`));
     pending.clear();
   });
-  return {
-    send(method, params = {}) {
-      return new Promise((resolve, reject) => {
-        const id = ++nextId;
-        pending.set(id, { method, resolve, reject });
-        socket.send(JSON.stringify({ id, method, params }));
-      });
-    },
-    /** `Network.*` 같은 DevTools 이벤트를 구독한다. */
-    on(method, listener) {
-      listeners.set(method, [...(listeners.get(method) ?? []), listener]);
-    },
-    close: () => socket.close(),
-  };
+  function client(sessionId) {
+    return {
+      send(method, params = {}) {
+        return new Promise((resolve, reject) => {
+          if (socket.readyState !== WebSocket.OPEN) return reject(new Error('Chrome DevTools socket is closed'));
+          const id = ++nextId;
+          pending.set(id, { method, resolve, reject });
+          socket.send(JSON.stringify({ id, method, params, sessionId }));
+        });
+      },
+      /** `Network.*` 같은 DevTools 이벤트를 구독한다. */
+      on(method, listener) {
+        const key = `${sessionId ?? ''}:${method}`;
+        listeners.set(key, [...(listeners.get(key) ?? []), listener]);
+      },
+    };
+  }
+  return { ...client(), session: client, close: () => socket.close() };
 }
 
-function createPage(cdp) {
+export function createPage(cdp, { signal, clickTimeoutMs = STEP_TIMEOUT_MS } = {}) {
   async function evaluate(expression) {
     const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', {
       expression,
@@ -179,8 +193,10 @@ function createPage(cdp) {
 
   /** DOM을 직접 바꾸지 않고, 요소 중심 좌표에 실제 마우스 입력 이벤트를 보낸다. */
   async function click(description, locator) {
-    const point = await waitFor(`${description} to be clickable`, () =>
-      evaluate(`(() => {
+    const point = await waitFor(
+      `${description} to be clickable`,
+      () =>
+        evaluate(`(() => {
         const element = (${locator})();
         if (!element) return null;
         element.scrollIntoView({ block: 'center', inline: 'center' });
@@ -191,12 +207,18 @@ function createPage(cdp) {
         const hit = document.elementFromPoint(x, y);
         return hit && (hit === element || element.contains(hit)) ? { x, y } : null;
       })()`),
+      clickTimeoutMs,
+      signal,
     );
+    await clickPoint(point);
+    return point;
+  }
+
+  async function clickPoint(point) {
     const mouse = { x: point.x, y: point.y, button: 'left', clickCount: 1 };
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
     await cdp.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed', buttons: 1 });
     await cdp.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased', buttons: 0 });
-    return point;
   }
 
   /**
@@ -224,7 +246,7 @@ function createPage(cdp) {
     await writeFile(filename, Buffer.from(data, 'base64'));
   }
 
-  return { evaluate, click, screenshotFullPage, screenshotViewport };
+  return { evaluate, click, clickPoint, screenshotFullPage, screenshotViewport };
 }
 
 const MEAL_BUTTONS = `() => [...document.querySelectorAll('[role="group"][aria-label="끼니 선택"] button')]`;
@@ -880,14 +902,14 @@ async function screenResult(outDir, id) {
   }
 }
 
-async function startServer(webDir, port, config) {
+export async function startServer(webDir, port, config, { loginToken } = {}) {
   const vite = path.join(webDir, 'node_modules', 'vite', 'bin', 'vite.js');
   const server = spawn(
     process.execPath,
     [vite, '--port', String(port), '--strictPort', ...(config ? ['--config', config] : [])],
     {
       cwd: webDir,
-      env: screenChildEnv(),
+      env: { ...screenChildEnv(), ...(loginToken ? { HARNESS_STAGE_LOGIN_TOKEN: loginToken } : {}) },
       shell: false,
       windowsHide: true,
       detached: process.platform !== 'win32',
@@ -899,26 +921,33 @@ async function startServer(webDir, port, config) {
   return server;
 }
 
-async function waitForServer(server, origin) {
+export async function waitForServer(server, origin, { probePath = '/cafeteria', signal } = {}) {
   await waitFor(
     `the web dev server at ${origin}`,
     async () => {
       if (exited(server)) return true;
-      const response = await fetch(`${origin}/cafeteria`, { signal: AbortSignal.timeout(60_000) });
+      signal?.throwIfAborted();
+      const timeout = AbortSignal.timeout(60_000);
+      const response = await fetch(`${origin}${probePath}`, {
+        signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+        redirect: 'error',
+      });
       await response.arrayBuffer();
-      if (!response.ok) fail(`GET /cafeteria answered ${response.status}`);
+      if (!response.ok) fail(`Server readiness probe returned ${response.status}`);
       return true;
     },
     SERVER_TIMEOUT_MS,
+    signal,
   );
   if (exited(server)) fail(`The web dev server exited early with code ${server.exitCode}`);
 }
 
-async function startChrome(profileDir, debugPort) {
+export async function startChrome(profileDir, debugPort, { isolated = false, binary = CHROME } = {}) {
   const chrome = spawn(
-    CHROME,
+    binary,
     [
       '--headless=new',
+      '--remote-debugging-address=127.0.0.1',
       `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${profileDir}`,
       '--no-first-run',
@@ -927,6 +956,9 @@ async function startChrome(profileDir, debugPort) {
       // 하니스는 언어 없는 Stage 응답과 화면을 비교한다. 호스트 로캘과 무관하게 한국어로 고정한다.
       '--lang=ko-KR',
       '--accept-lang=ko-KR',
+      ...(isolated
+        ? ['--disable-background-networking', '--disable-component-update', '--disable-extensions', '--disable-sync']
+        : []),
       `--window-size=${VIEWPORT.width},${VIEWPORT.height}`,
       'about:blank',
     ],

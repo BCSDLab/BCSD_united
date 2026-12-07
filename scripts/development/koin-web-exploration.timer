@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily KOIN Stage web exploration
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

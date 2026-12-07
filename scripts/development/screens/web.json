@@ -183,7 +183,7 @@
       "id": "clubs-id-event-edit-eventid",
       "route": "clubs.$id.event.edit.$eventId.index.tsx",
       "path": "/clubs/39/event/edit/112",
-      "access": "public",
+      "access": "login",
       "source": "스테이지 API(https://api.stage.koreatech.in) GET /clubs/39/events?eventType=RECENT 의 첫 행사 id"
     },
     {
@@ -197,7 +197,7 @@
       "id": "clubs-edit-id",
       "route": "clubs.edit.$id.index.tsx",
       "path": "/clubs/edit/39",
-      "access": "public",
+      "access": "login",
       "source": "스테이지 API(https://api.stage.koreatech.in) GET /clubs 목록의 동아리 id"
     },
     {
@@ -217,20 +217,20 @@
       "id": "clubs-new",
       "route": "clubs.new.index.tsx",
       "path": "/clubs/new",
-      "access": "public"
+      "access": "login"
     },
     {
       "id": "clubs-recruitment-id",
       "route": "clubs.recruitment.$id.index.tsx",
       "path": "/clubs/recruitment/39",
-      "access": "public",
+      "access": "login",
       "source": "스테이지 API(https://api.stage.koreatech.in) GET /clubs 목록의 동아리 id"
     },
     {
       "id": "clubs-recruitment-edit-id",
       "route": "clubs.recruitment.edit.$id.index.tsx",
       "path": "/clubs/recruitment/edit/39",
-      "access": "public",
+      "access": "login",
       "source": "스테이지 API(https://api.stage.koreatech.in) GET /clubs/39/recruitment 가 공고를 돌려주는 동아리 id"
     },
     {

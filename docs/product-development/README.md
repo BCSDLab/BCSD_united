@@ -260,6 +260,31 @@ pnpm development run "$WORK/web.task.json" web "$WORK/web.profile.json" <전체 
 
 개발 서버 하나로 화면을 순회하며 문서 오류·오류 경계·예외·`console.error`·동일 출처 API의 5xx를 검사하고 캡처한다. 예상한 404는 목록에 명시한다. 상세 ID·데이터가 바뀌면 근거와 값을 갱신한다. 화면 진입만으로 검색·작성·결제 완료를 판정하지 않는다.
 
+### Stage 웹 탐색
+
+화면 목록을 순회하는 검사와 별도로, `development:explore`는 현재 화면의 조작 가능한 요소를 보고 다음 동작을 고른다. 메뉴 문구와 실제 결과가 어긋나면 같은 경로를 다시 실행해 재현 여부를 남긴다. 모델이 제안한 후보는 검토 자료이며 기존 검증의 통과·실패나 이슈 발행으로 이어지지 않는다.
+
+깨끗한 하니스 체크아웃과 Chrome을 준비한다. 실행 계정에서 `omp login`으로 로그인하고 `WEB_EXPLORE_MODEL`에 `openai-codex/gpt-6.2-sol`처럼 제공자와 모델을 함께 지정한다. 기본 경로에 `omp`가 없으면 `OMP_BIN`으로 실행 파일 위치를 지정한다. 하니스는 `omp auth-gateway stdio`에 허용된 화면 구조·조작 정보만 보내며 API 키는 받지 않는다.
+
+```sh
+pnpm development:explore --checkout "$APP" \
+  --out apps/web/.wrangler/qa-explore-manual --access anonymous --viewport mobile
+```
+
+기본 실행은 로컬 앱과 Stage API를 사용하므로 웹 의존성을 설치해야 한다. 이미 배포된 Stage를 탐색하려면 하니스 체크아웃을 `--checkout`으로 지정하고 `--deployed-stage`를 붙인다. 확인할 수 없는 앱 커밋은 `appSha: null`로 남긴다. `--all-screens`는 `screens/web.json`의 화면을 차례로 열고, `--screen <카탈로그 경로>`를 붙이면 그 화면만 연다.
+
+비로그인 탐색에서 카탈로그가 `access: "login"`으로 표시한 화면은 로그인 흐름으로 이동해야 한다. 그 화면이 로그인 폼이나 재인증 창 없이 열리면 `anonymous-protected-screen` 후보로 남긴다. 같은 모양의 공개 화면이 있는 경로는 이 판정에서 빠진다.
+
+인증 탐색은 `--access authenticated`와 승인된 Stage 테스트 계정의 `KOIN_STAGE_LOGIN_ID`, `MAESTRO_USER_PASSWORD`를 실행 환경에 지정한다. 보호된 동작에 필요한 인증 외에 게시·신고·비밀번호 변경 저장 등은 실행하지 않는다. 새 출력 경로마다 `result.json`을 확인한다. `reproduced`는 재현된 후보, `suspected`는 미재현 후보, `no-candidates`는 탐색 범위에서 찾지 못한 상태, `harness-error`는 실행 실패다. 인증 탐색 화면은 캡처하지 않는다.
+
+Linux에서 정기 탐색이 필요하면 `scripts/development/koin-web-exploration.{service,timer}`를 전용 QA 계정의 `~/.config/systemd/user/`에 설치한다. 기본 체크아웃은 `~/.local/share/koin-stage-qa/checkout`이며, 다른 경로는 유닛의 `WorkingDirectory`를 설정한다. 권한 `0600`인 `~/.config/koin-exploration/stage.env`에 모델 설정과 필요 시 `KOIN_QA_ACCESS=authenticated` 및 테스트 계정 환경 변수를 둔다. 기본 모바일 화면 대신 데스크톱을 탐색하려면 `KOIN_QA_VIEWPORT=desktop`을 지정한다. `systemctl --user enable --now koin-web-exploration.timer`를 실행하면 매일 UTC 03:30에 현재 체크아웃을 탐색한다. 포트 `3000`을 비워 두고 결과는 체크아웃의 `apps/web/.wrangler/qa-explore-*`에서 검토한다. 보고서는 외부에 올리지 않으며 보존·폐기는 운영자가 관리한다.
+
+### 검증된 Stage 웹 수정 PR
+
+`scripts/autofix/stage-gh-pr.mjs`는 새 브라우저에서 재현된 Stage 보고서의 후보 하나(`--candidate`)와 웹 수정 패치, 그 결함의 봇 이슈 번호(`--issue`)를 함께 받는다. 이슈는 봇이 연 열린 이슈이고 본문 표식이 같은 판정·화면이어야 한다. 현재 `develop`의 별도 체크아웃에서 새 회귀 검사의 수정 전 실패·수정 후 통과와 기존 검증을 실행한다. 검사 실패, 바뀐 기준 커밋, 같은 결함의 기존 PR은 새 PR을 만들지 않는다. `--collect`는 `develop` 체크아웃에 쓴 수정에서 `apps/web/src`의 변경과 `apps/web/test`의 새 검사만 패치로 모은다.
+
+게시 계정은 `whatever-thinking-ai`로 고정한다. `STAGE_QA_GH_CONFIG`는 그 계정의 별도 `gh` 설정 디렉터리이며, `--check-auth`는 계정과 fork 권한만 조회한다. `--publish`는 `whatever-thinking-ai/BCSD_united`의 판정·화면별 브랜치에서 `BCSDLab/BCSD_united:develop`로 일반 PR을 만든다. PR 본문은 `Fixes #<이슈>`로 이슈를 닫는다. 자동 병합하지 않으며 원본 보고서·스크린샷은 게시하지 않는다.
+
 ### 재현된 웹 실패를 GitHub Issue로 전달
 
 Mac은 `result.json`과 캡처를 실행 디렉터리에 보관하고, 이슈 판정에는 정규화한 `screen-run.json`만 전달한다. 중앙 발행기는 운영 오류 자동 수정 Worker와 별개다. 이슈 쓰기 자격을 Mac에 설치하지 않는다.

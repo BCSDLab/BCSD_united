@@ -1,12 +1,14 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { DEPLOYED_STAGE, LOGIN_HEADER, LOGIN_PATH, REAUTH_PATH } from './web-explore-policy.mjs';
 
 // Verify the actual Worker binding before any credential-bearing request. Keep the
 // app's real gateway, transport, credential checks and session cookies unchanged.
-export async function stageConfig(directory, webDir) {
+export async function stageConfig(directory, webDir, { readOnly = false, readinessPath, allowLogin = false } = {}) {
   const file = path.join(directory, 'vite.config.mjs');
   const app = path.relative(directory, path.join(webDir, 'vite.config.ts')).replaceAll('\\', '/');
   const target = path.join(webDir, 'src/utils/ssr/apiTarget.ts').replaceAll('\\', '/');
+  const credentialPaths = allowLogin ? [LOGIN_PATH, REAUTH_PATH] : [];
   const module = `import * as actual from ${JSON.stringify(target)};
     import {env} from 'cloudflare:workers';
     export function getApiBaseUrl() {
@@ -17,7 +19,16 @@ export async function stageConfig(directory, webDir) {
     export async function fetchApiRequest(request) {
       const url = new URL(request.url);
       if (url.origin !== getApiBaseUrl()) throw new Error('Stage API required');
-      const result = await actual.fetchApiRequest(request);
+      ${
+        readOnly
+          ? `if (url.pathname.replace(/\\/+$/, '').toLowerCase() === '/user/authenticate' ||
+        (request.method !== 'GET' && request.method !== 'HEAD' &&
+        !(request.method === 'POST' && ${JSON.stringify(credentialPaths.map((item) => item.slice(4)))}.includes(url.pathname) && !url.search))) {
+        return new Response(null, {status: 405});
+      }`
+          : ''
+      }
+      const result = await actual.fetchApiRequest(${readOnly ? "new Request(request, {redirect: 'manual'})" : 'request'});
       if (url.pathname !== '/v2/web/auth/session') return result;
       const proof = new Response(result.body, result);
       proof.headers.set('X-Harness-Stage-Origin', url.origin);
@@ -29,8 +40,28 @@ export async function stageConfig(directory, webDir) {
     export default async env => {
       if (env.command !== 'serve' || env.isPreview) throw new Error('Stage verifier is dev-only');
       const config = await original(env);
-      return {...config, plugins: [{
+      return {...config, ${readOnly ? 'server: {...config.server, hmr: false},' : ''} plugins: [{
         name: 'stage-only-api-transport', enforce: 'pre',
+        ${
+          readOnly
+            ? `configureServer(server) {
+          const loginToken = process.env.HARNESS_STAGE_LOGIN_TOKEN;
+          server.middlewares.use((req, res, next) => {
+            const credentialRequest = loginToken && req.method === 'POST' &&
+              ${JSON.stringify(credentialPaths)}.includes(req.url) &&
+              req.headers[${JSON.stringify(LOGIN_HEADER)}] === loginToken;
+            delete req.headers[${JSON.stringify(LOGIN_HEADER)}];
+            if (req.method !== 'GET' && req.method !== 'HEAD' && !credentialRequest) {
+              res.statusCode = 405;
+              return res.end();
+            }
+            if (req.url !== ${JSON.stringify(readinessPath)}) return next();
+            res.statusCode = 204;
+            res.end();
+          });
+        },`
+            : ''
+        }
         resolveId(id, importer, options) {
           if (options.ssr && id === 'utils/ssr/apiTarget') return '\\0stage-only-transport';
         },
@@ -58,11 +89,13 @@ const bySelector = (selector) => `() => document.querySelector(${JSON.stringify(
 const button = (label) =>
   `() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(label)} && b.getClientRects().length)`;
 
-async function enterField({ cdp, page, origin }, selector, value) {
-  await page.click('stage account field', bySelector(selector));
+async function enterField({ cdp, page, origin }, selector, value, allowedPath, locator = bySelector(selector)) {
+  await page.click('stage account field', locator);
   if (
     !(await page.evaluate(
-      `location.origin === ${JSON.stringify(origin)} && document.activeElement.matches(${JSON.stringify(selector)})`,
+      `location.origin === ${JSON.stringify(origin)} &&
+        (${!allowedPath} || location.pathname.replace(/\\/$/, '') === ${JSON.stringify(allowedPath ?? '')}) &&
+        ${selector ? `document.activeElement.matches(${JSON.stringify(selector)})` : `document.activeElement === (${locator})()`}`,
     ))
   )
     throw new Error('Unexpected origin or focused stage account field');
@@ -81,28 +114,104 @@ async function proveAnonymousStage(context, waitFor) {
 }
 
 async function signIn(context, waitFor) {
-  const { page, origin } = context;
+  const { page, origin, submitStageLogin = (submit) => submit() } = context;
   await waitFor('hydrated stage login form', () =>
     page.evaluate(
-      `location.origin === ${JSON.stringify(origin)} && Boolean(document.querySelector('input[name=userId]') && Object.keys(document.querySelector('input[name=userId]')).some(k => k.startsWith('__reactProps$')))`,
+      `location.origin === ${JSON.stringify(origin)} && ['/auth','/auth/'].includes(location.pathname) && Boolean(document.querySelector('input[name=userId]') && Object.keys(document.querySelector('input[name=userId]')).some(k => k.startsWith('__reactProps$')))`,
     ),
   );
-  await enterField(context, 'input[name=userId]', loginId);
-  await enterField(context, 'input[type=password][name=password]', password);
-  await page.click('submit stage login', bySelector('form button[type=submit]'));
-  await waitFor('stage login to complete', () =>
-    page.evaluate(
-      `location.origin === ${JSON.stringify(origin)} && ['/setting','/setting/'].includes(location.pathname)`,
-    ),
-  );
-  if (!(await authenticated(page))) throw new Error('Stage session was not authenticated after login');
+  await enterField(context, 'input[name=userId]', loginId, '/auth');
+  await enterField(context, 'input[type=password][name=password]', password, '/auth');
+  await submitStageLogin(() => page.click('submit stage login', bySelector('form button[type=submit]')));
+  try {
+    await waitFor('stage login to complete', () =>
+      page.evaluate(
+        `location.origin === ${JSON.stringify(origin)} && ['/setting','/setting/'].includes(location.pathname)`,
+      ),
+    );
+  } catch (error) {
+    // Where the app stopped, the login responses' HTTP status and any visible toast; never the typed values.
+    const where = await page
+      .evaluate(
+        `JSON.stringify({path: location.pathname, login: performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname.startsWith('/api/v2/web/auth/')).map(e => new URL(e.name).pathname.slice(17) + ':' + e.responseStatus), toast: [...document.querySelectorAll('[role=status],[role=alert],.Toastify__toast,[class*=toast]')].map(n => n.textContent.trim()).filter(Boolean).join(' | ').slice(0, 80)})`,
+      )
+      .catch(() => null);
+    throw new Error(`${error.message}${where ? ` ${where}` : ''}`);
+  }
+  if (!(await authenticated(page, origin))) throw new Error('Stage session was not authenticated after login');
 }
 
-export function authenticated(page) {
+/** Deployed Stage login through the app's own form; the harness permits only that one credential POST. */
+export async function signInDeployedStage(context, waitFor) {
+  const { cdp, origin } = context;
+  if (origin !== DEPLOYED_STAGE || !loginId || !password)
+    throw new Error('Deployed Stage credentials are not configured');
+  const { errorText } = await cdp.send('Page.navigate', { url: `${origin}/auth?redirect=/setting` });
+  if (errorText) throw new Error('Stage login page could not be opened');
+  await signIn(context, waitFor);
+}
+
+export function authenticated(page, origin = 'http://localhost:3000') {
+  if (origin !== 'http://localhost:3000' && origin !== DEPLOYED_STAGE) return Promise.resolve(false);
+  // The local preview additionally proves its transport reached the Stage API.
+  const proof =
+    origin === DEPLOYED_STAGE ? '' : `r.headers.get('X-Harness-Stage-Origin') === 'https://api.stage.koreatech.in' && `;
   return page.evaluate(
-    `location.origin === 'http://localhost:3000' && fetch('/api/v2/web/auth/session', {cache:'no-store', redirect:'error', signal:AbortSignal.timeout(10000)}).then(async r =>
-      r.status === 200 && r.headers.get('X-Harness-Stage-Origin') === 'https://api.stage.koreatech.in' && (await r.json()).authenticated === true)`,
+    `location.origin === ${JSON.stringify(origin)} && fetch('/api/v2/web/auth/session', {cache:'no-store', redirect:'error', signal:AbortSignal.timeout(10000)}).then(async r =>
+      r.status === 200 && ${proof}(await r.json()).authenticated === true)`,
   );
+}
+
+const CURRENT_PASSWORD = 'input[type=password][placeholder="비밀번호를 입력해주세요"]';
+
+// The app's existing prompt uses an aria-hidden backdrop. Verify the visual
+// hit points, field and confirm button in the same prompt, not an ARIA role.
+export function currentPasswordPrompt(origin, selector) {
+  if (location.origin !== origin) return null;
+  const visible = (node) => {
+    const rect = node.getBoundingClientRect();
+    if (rect.width < 3 || rect.height < 3) return false;
+    return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  };
+  const matches = [...document.querySelectorAll(selector)].filter(
+    (field) => visible(field) && !field.form && !field.disabled && field.autocomplete !== 'new-password',
+  );
+  if (matches.length !== 1) return null;
+  const [field] = matches;
+  const controls = field.parentElement;
+  const prompt = controls?.parentElement?.parentElement;
+  if (
+    !prompt ||
+    ![...prompt.querySelectorAll('div')].some(
+      (node) =>
+        node.childElementCount === 0 &&
+        node.textContent.trim() === '보안을 위해 비밀번호 입력이 필요합니다.' &&
+        visible(node),
+    )
+  )
+    return null;
+  const buttons = [...controls.querySelectorAll('button[type=button]')].filter(
+    (node) => !node.disabled && node.textContent.trim() === '확인하기' && visible(node),
+  );
+  return buttons.length === 1 ? { field, submit: buttons[0] } : null;
+}
+
+export const passwordPromptExpression = (origin) =>
+  `(${currentPasswordPrompt})(...${JSON.stringify([origin, CURRENT_PASSWORD])})`;
+
+export async function confirmStagePassword(context, waitFor) {
+  const { origin, page, submitStageReauth } = context;
+  const prompt = passwordPromptExpression(origin);
+  if (
+    !password ||
+    !submitStageReauth ||
+    !(await authenticated(page, origin)) ||
+    !(await page.evaluate(`Boolean(${prompt})`))
+  )
+    throw new Error('Stage password prompt was not verified');
+  await enterField(context, null, password, undefined, `() => (${prompt})?.field`);
+  await submitStageReauth(() => page.click('confirm stage account password', `() => (${prompt})?.submit`));
+  await waitFor('stage password confirmation to finish', () => page.evaluate(`!(${prompt})`));
 }
 
 // Reauthentication is an application navigation: the password confirmation is deliberately
@@ -111,7 +220,7 @@ export async function openProfile(context, waitFor) {
   const { cdp, page, origin } = context;
   await cdp.send('Page.navigate', { url: `${origin}/setting` });
   await page.click('authenticated profile settings', button('프로필'));
-  await enterField(context, 'input[type=password][placeholder="비밀번호를 입력해주세요"]', password);
+  await enterField(context, CURRENT_PASSWORD, password);
   await page.click('confirm stage account password', button('확인하기'));
   await waitFor('password-confirmed profile', () =>
     page.evaluate(`location.pathname === '/auth/modifyinfo' || location.pathname === '/auth/modifyinfo/'`),

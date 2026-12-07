@@ -1,0 +1,607 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { test } from 'node:test';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import { chooseEntry, explore, loadMemory, loginOnlyViews, screenEntries } from './web-explore.mjs';
+import { guardPage, openBrowserSession } from './web-explore-browser.mjs';
+import {
+  createPlanner,
+  DEPLOYED_STAGE,
+  LOGIN_HEADER,
+  LOGIN_PATH,
+  REAUTH_PATH,
+  requestDisposition,
+} from './web-explore-policy.mjs';
+
+const ORIGIN = 'http://localhost:3000';
+const HIDDEN = 'private-fixture-identity';
+const ZERO = { mutation: 0, navigation: 0, external: 0, failedRead: 0, background: 0, reportedError: 0 };
+const observation = (pathname, options) => ({
+  href: `${ORIGIN}${pathname}`,
+  controls: [],
+  surfaces: [],
+  capabilities: [],
+  renderedError: false,
+  overflow: false,
+  shownDialog: false,
+  scrollTop: 0,
+  ...options,
+});
+const control = (intent, href = null) => ({
+  index: 0,
+  intent,
+  href,
+  role: href ? 'link' : 'button',
+  region: 'content',
+  state: 'default',
+  expectation: href ? 'navigation' : 'none',
+});
+const choose = (view, intent) => ({
+  action: 'click',
+  control: view.controls.find((candidate) => candidate.intent === intent).id,
+  goal: 'navigate',
+});
+
+function fixture({ fixedOnReplay = false, mutation = false, startup = ZERO } = {}) {
+  const opened = [];
+  const closed = [];
+  const captured = [];
+  const decisions = [];
+  async function openSession() {
+    const id = opened.push([]);
+    let current = 0;
+    const counts = { ...startup };
+    const states = [
+      observation('/', { controls: [control('settings', `${ORIGIN}/preferences?account=${HIDDEN}`)] }),
+      observation(`/preferences?account=${HIDDEN}`, { controls: [control('passwordChange')] }),
+      observation(`/preferences?account=${HIDDEN}`, { authPrompt: true, shownDialog: true }),
+      observation(
+        `/preferences/${HIDDEN}`,
+        fixedOnReplay && id > 1
+          ? { capabilities: ['password-change-form'], surfaces: ['passwordChange'] }
+          : { surfaces: ['accountProfile'] },
+      ),
+    ];
+    return {
+      initialCounters: ZERO,
+      observe: async () => states[current],
+      counters: () => ({ ...counts }),
+      async perform(action, target, state) {
+        assert.equal(state.href, states[current].href);
+        opened[id - 1].push([action, target?.intent]);
+        if (current === 2) assert.equal(action, 'confirm-auth');
+        else assert.deepEqual(target, states[current].controls[0]);
+        current += 1;
+        if (mutation && current === 3) counts.mutation += 1;
+        return true;
+      },
+      close: async () => {
+        closed.push(id);
+      },
+    };
+  }
+  async function planner(view) {
+    assert.doesNotMatch(JSON.stringify(view), /private-fixture-identity|localhost|https?:/);
+    decisions.push(view);
+    if (view.actions.includes('confirm-auth')) return { action: 'confirm-auth', control: 0, goal: 'navigate' };
+    return choose(view, view.controls[0].intent);
+  }
+  return {
+    opened,
+    closed,
+    decisions,
+    captured,
+    openSession,
+    planner,
+    capture: async (_session, name) => {
+      captured.push(name);
+    },
+  };
+}
+
+test('planner discovers controls and an intermediate prompt, then a new session replays the observed mismatch', async () => {
+  const input = fixture();
+  const result = await explore(input);
+  assert.equal(result.status, 'reproduced');
+  assert.deepEqual(input.opened, [
+    [
+      ['click', 'settings'],
+      ['click', 'passwordChange'],
+      ['confirm-auth', undefined],
+    ],
+    [
+      ['click', 'settings'],
+      ['click', 'passwordChange'],
+      ['confirm-auth', undefined],
+    ],
+  ]);
+  assert.deepEqual(input.closed, [1, 2]);
+  assert.deepEqual(input.captured, ['01-observed-1.png', '02-replay-1.png']);
+  assert.equal(input.decisions.length, 3, 'replay does not ask the planner');
+  assert.equal(result.termination, 'no-controls', 'exploration continues after a candidate');
+  assert.ok(!input.decisions[0].actions.includes('stop'), 'stop is withheld while most of the budget remains');
+  const short = fixture();
+  await explore({ ...short, steps: 3 });
+  assert.ok(short.decisions[0].actions.includes('stop'), 'stop is offered in the last quarter');
+  assert.deepEqual(result.candidates, [
+    {
+      status: 'reproduced',
+      signature: 'intent-destination-mismatch',
+      expected: 'password-change-form',
+      view: '/:page/:page',
+      replay: 'matched',
+      observed: '01-observed-1.png',
+      repeated: '02-replay-1.png',
+    },
+  ]);
+  assert.doesNotMatch(JSON.stringify(result), /private-fixture-identity|localhost|https?:/);
+});
+
+test('corrected replay stays suspected; a blocked step is withheld evidence, not a finding or a stop', async () => {
+  const suspects = fixture({ fixedOnReplay: true });
+  const suspected = await explore(suspects);
+  assert.equal(suspected.status, 'suspected');
+  assert.equal(suspected.candidates[0].replay, 'diverged');
+  assert.deepEqual(suspects.captured, ['01-observed-1.png']);
+
+  const blocked = fixture({ mutation: true });
+  const result = await explore(blocked);
+  assert.equal(result.termination, 'no-controls');
+  assert.deepEqual(result.trace.at(-1).blocked, { mutation: 1 });
+  assert.deepEqual(result.candidates, []);
+  assert.equal(blocked.opened.length, 1);
+  assert.deepEqual(blocked.captured, []);
+});
+
+test('deployed startup blocks stay counted without suppressing post-click blocks or failed reads', async () => {
+  const startup = { ...ZERO, mutation: 2, navigation: 1 };
+  const links = fixture({ startup: { ...ZERO, navigation: 1 } });
+  assert.equal((await explore(links)).status, 'reproduced');
+  const clean = fixture({ startup });
+  const result = await explore({ ...clean, deployed: true });
+  assert.equal(result.status, 'reproduced');
+  assert.deepEqual(result.network, startup);
+  const blocked = fixture({ startup, mutation: true });
+  const afterClick = await explore({ ...blocked, deployed: true });
+  assert.deepEqual(afterClick.candidates, [], 'a post-click block cannot substantiate a finding');
+  assert.deepEqual(afterClick.trace.at(-1).blocked, { mutation: 1 });
+  assert.equal((await explore(fixture({ startup }))).termination, 'policy-blocked');
+  const broken = fixture({ startup: { ...startup, failedRead: 1 } });
+  assert.equal((await explore({ ...broken, deployed: true })).termination, 'read-failed');
+  assert.equal(broken.decisions.length, 0);
+});
+
+test('an invalid model reply does not spend a step and cannot act; repeated rejections end the run', async () => {
+  const input = fixture();
+  let calls = 0;
+  const result = await explore({
+    ...input,
+    steps: 3,
+    planner: (view) => {
+      if (++calls === 1) throw Object.assign(new Error('rejected'), { code: 'INVALID_OMP_DECISION' });
+      return input.planner(view);
+    },
+  });
+  assert.equal(result.status, 'reproduced');
+  assert.equal(result.rejections, 1);
+  assert.equal(calls, 4);
+  assert.equal(input.opened[0].length, 3);
+
+  const stuck = fixture();
+  const rejected = await explore({
+    ...stuck,
+    planner: async () => {
+      throw Object.assign(new Error('rejected'), { code: 'INVALID_OMP_DECISION' });
+    },
+  });
+  assert.equal(rejected.termination, 'planner-rejected');
+  assert.equal(rejected.rejections, 4);
+  assert.deepEqual(stuck.opened, [[]]);
+});
+
+test('an unavailable planner ends the run but keeps the steps already explored', async () => {
+  const input = fixture();
+  let calls = 0;
+  const result = await explore({
+    ...input,
+    planner: (view) => {
+      if (++calls === 2) throw Object.assign(new Error('OMP planner process failed'), { code: 'PLANNER_UNAVAILABLE' });
+      return input.planner(view);
+    },
+  });
+  assert.equal(result.termination, 'planner-failed');
+  assert.equal(result.trace.length, 1);
+  assert.equal(result.trace[0].intent, 'settings');
+});
+
+test('all-screens mode reads every enabled concrete screen; signed-in screens lead a signed-in run', async () => {
+  const anonymous = await screenEntries('anonymous');
+  assert.ok(anonymous.includes('/') && anonymous.includes('/team/profile') && anonymous.includes('/auth/modifyinfo'));
+  assert.ok(!anonymous.some((entry) => entry.startsWith('/order')), 'disabled screens are skipped');
+  assert.ok(!anonymous.some((entry) => entry.includes(':')), 'unresolved templates are skipped');
+  assert.equal(new Set(anonymous).size, anonymous.length);
+  const signedIn = await screenEntries('authenticated');
+  assert.deepEqual([...signedIn].sort(), [...anonymous].sort());
+  assert.notEqual(signedIn[0], '/404', 'a screen that needs a session comes first');
+});
+
+test('all-screens mode visits each screen, survives a broken one, and replays a finding from its screen', async () => {
+  const pages = {
+    '/': observation('/'),
+    '/broken': null,
+    '/wide': observation('/wide', { overflow: true }),
+    '/plain': observation('/plain'),
+  };
+  const opened = [];
+  let gotos = 0;
+  const openSession = async (entry) => {
+    opened.push(entry);
+    if (pages[entry] === null) throw new Error('broken screen');
+    let current = pages[entry];
+    return {
+      initialCounters: ZERO,
+      observe: async () => current,
+      counters: () => ({ ...ZERO }),
+      async goto(next) {
+        gotos += 1;
+        if (pages[next] === null) throw new Error('broken screen');
+        current = pages[next];
+      },
+      perform: async () => assert.fail('no controls to act on'),
+      close: async () => {},
+    };
+  };
+  const result = await explore({
+    openSession,
+    planner: async () => assert.fail('no controls means no planner call'),
+    entries: ['/', '/broken', '/wide', '/plain'],
+    stepsPerEntry: 3,
+    steps: 12,
+  });
+  assert.equal(result.termination, 'entries-complete');
+  assert.deepEqual(
+    result.coverage.map(({ entry, outcome }) => [entry, outcome]),
+    [
+      ['/', 'no-controls'],
+      ['/broken', 'unavailable'],
+      ['/wide', 'no-controls'],
+      ['/plain', 'no-controls'],
+    ],
+  );
+  assert.deepEqual(opened, ['/', '/wide', '/wide'], 'a broken screen reopens the browser; replay starts on its screen');
+  assert.equal(gotos, 2);
+  assert.equal(result.candidates.length, 1);
+  assert.equal(result.candidates[0].entry, '/wide');
+  assert.equal(result.candidates[0].signature, 'horizontal-page-overflow');
+  assert.equal(result.candidates[0].replay, 'matched');
+});
+
+test('the catalog marks club create/edit screens login-only and never a public screen', async () => {
+  const views = await loginOnlyViews();
+  for (const view of [
+    '/clubs/new',
+    '/clubs/edit/:page',
+    '/clubs/recruitment/:page',
+    '/clubs/recruitment/edit/:page',
+    '/clubs/:page/event/edit/:page',
+    '/team/recruitment/new',
+  ])
+    assert.ok(views.has(view), view);
+  for (const view of [
+    '/clubs',
+    '/clubs/:page',
+    '/store/:page',
+    '/cafeteria',
+    '/articles/:page',
+    '/team/recruitment/:page',
+  ])
+    assert.ok(!views.has(view), view);
+});
+
+test('an anonymous visit that renders a login-only screen is replayed as anonymous-protected-screen', async () => {
+  const protectedViews = await loginOnlyViews();
+  const login = (path) =>
+    observation(`/auth?redirect=${encodeURIComponent(path)}`, { capabilities: ['login-form'], surfaces: ['login'] });
+  const pages = (guarded) => ({
+    '/clubs': observation('/clubs', { controls: [control('newClub', `${ORIGIN}/clubs/new`)] }),
+    // The edit form also overflows; the missing guard is reported, not its symptom.
+    '/clubs/edit/39': guarded ? login('/clubs/edit/39') : observation('/clubs/edit/39', { overflow: true }),
+    '/clubs/recruitment/edit/39': guarded
+      ? login('/clubs/recruitment/edit/39')
+      : observation('/clubs/recruitment/edit/39'),
+    '/clubs/new': guarded ? login('/clubs/new') : observation('/clubs/new'),
+    '/clubs/39': observation('/clubs/39'),
+    '/store/11': observation('/store/11'),
+    '/team/profile': login('/team/profile'),
+  });
+  // The first session explores; every later one is a replay, optionally against a fixed (guarded) app.
+  const sessions = (replaysGuarded) => {
+    let opened = 0;
+    return async (entry) => {
+      const table = pages(opened++ > 0 && replaysGuarded);
+      let current = table[entry];
+      return {
+        initialCounters: ZERO,
+        observe: async () => current,
+        counters: () => ({ ...ZERO }),
+        async goto(next) {
+          current = table[next];
+        },
+        async perform(action, target) {
+          assert.equal(action, 'click');
+          current = table[new URL(target.href).pathname];
+          return true;
+        },
+        close: async () => {},
+      };
+    };
+  };
+  const entries = ['/clubs', '/clubs/edit/39', '/clubs/recruitment/edit/39', '/clubs/39', '/store/11', '/team/profile'];
+  const run = (openSession, views = protectedViews) =>
+    explore({
+      openSession,
+      planner: async (view) => choose(view, 'newClub'),
+      entries,
+      stepsPerEntry: 1,
+      steps: 20,
+      protectedViews: views,
+    });
+
+  const result = await run(sessions(false));
+  assert.deepEqual(
+    result.candidates.map(({ signature, view, entry, replay }) => [signature, view, entry, replay]),
+    [
+      ['anonymous-protected-screen', '/clubs/new', '/clubs', 'matched'],
+      ['anonymous-protected-screen', '/clubs/edit/:page', '/clubs/edit/39', 'matched'],
+      ['anonymous-protected-screen', '/clubs/recruitment/edit/:page', '/clubs/recruitment/edit/39', 'matched'],
+    ],
+    'a link into a login-only screen and a direct visit are both caught; public screens and a redirect are not',
+  );
+  assert.equal(result.status, 'reproduced');
+
+  const fixed = await run(sessions(true));
+  assert.equal(fixed.candidates.length, 3);
+  assert.ok(fixed.candidates.every((item) => item.status === 'suspected' && item.replay === 'diverged'));
+
+  const signedIn = await run(sessions(false), null);
+  assert.deepEqual(
+    signedIn.candidates.map(({ signature, view }) => [signature, view]),
+    [['horizontal-page-overflow', '/clubs/edit/:page']],
+    'without protected views (a signed-in run) the same screens are ordinary',
+  );
+});
+
+test('earlier runs steer the planner toward untried controls and the least-used entry', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'web-explore-memory-'));
+  try {
+    const row = (from, intent, to) => ({
+      action: 'click',
+      intent,
+      control: { intent, role: 'link', region: 'content' },
+      from,
+      to,
+    });
+    const runs = {
+      a: { entry: '/', trace: [row('/', 'settings', '/:page'), row('/:page', 'dining', '/cafeteria')] },
+      b: { entry: '/cafeteria', trace: [row('/', 'settings', '/:page'), row('/cafeteria', 'lunch', '/timetable')] },
+      current: { entry: '/timetable', trace: [row('/', 'settings', '/:page')] },
+      broken: '{',
+    };
+    for (const [name, report] of Object.entries(runs)) {
+      await mkdir(path.join(dir, name));
+      await writeFile(
+        path.join(dir, name, 'result.json'),
+        typeof report === 'string' ? report : JSON.stringify(report),
+      );
+    }
+    const memory = await loadMemory(dir, 'current');
+    assert.equal(memory.tried.get('/|settings|link|content'), 2, 'the current run directory is excluded');
+    assert.deepEqual([...memory.entries].sort(), [
+      ['/', 1],
+      ['/cafeteria', 1],
+    ]);
+    assert.equal(
+      chooseEntry(memory, () => 0),
+      '/timetable',
+      'a reached but never used static view comes first',
+    );
+    const saturated = {
+      ...memory,
+      entries: new Map([
+        ['/', 9],
+        ['/cafeteria', 9],
+        ['/timetable', 9],
+      ]),
+    };
+    assert.notEqual(
+      chooseEntry(saturated, () => 0.99),
+      '/:page',
+      'a masked view is never an entry',
+    );
+
+    const input = fixture();
+    await explore({ ...input, memory });
+    const first = input.decisions[0];
+    assert.equal(first.controls[0].tried, 2);
+    assert.deepEqual(
+      first.visitedViews.find((item) => item.view === '/:page'),
+      { view: '/:page', visits: 3 },
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('planner cannot invent a selector, unavailable target, or text entry action', async () => {
+  for (const decision of [
+    { action: 'click', control: 1, goal: 'navigate', selector: '#fake' },
+    { action: 'click', control: 99, goal: 'navigate' },
+    { action: 'confirm-auth', control: 0, goal: 'navigate' },
+    { action: 'type', control: 1, goal: 'inspect', text: HIDDEN },
+  ]) {
+    const input = fixture();
+    await assert.rejects(explore({ ...input, planner: async () => decision }), /Invalid planner decision/);
+    assert.deepEqual(input.opened, [[]]);
+    assert.deepEqual(input.closed, [1]);
+  }
+});
+
+test('OMP receives an explicit model and only a bounded structured decision request', async () => {
+  const input = fixture();
+  const requests = [];
+  const model = 'openai-codex/fixture-model';
+  const liveShapePlanner = createPlanner({
+    model,
+    request: async (body, { signal }) => {
+      assert.equal(signal.aborted, false);
+      requests.push(body);
+      const { action, control } = await input.planner(JSON.parse(body.input));
+      return {
+        model,
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ action, control }) }] }],
+      };
+    },
+  });
+  const result = await explore({ ...input, planner: liveShapePlanner });
+  assert.equal(result.status, 'reproduced');
+  assert.equal(requests.length, 3);
+  assert.ok(requests.every((body) => body.model === model && body.store === false && body.text.format.strict === true));
+  assert.doesNotMatch(JSON.stringify(requests), /private-fixture-identity|localhost/);
+  assert.throws(() => createPlanner({ model: '@smol' }), /explicit provider\/model/);
+  const otherModel = createPlanner({ model, request: async () => ({ status: 'completed', model: 'other/model' }) });
+  await assert.rejects(otherModel({}), /did not supply a decision/);
+});
+
+test('deployed Stage permits its own HTTPS reads and only a harness-permitted login, never another origin', () => {
+  const context = { origin: DEPLOYED_STAGE, mainFrame: 'main', permittedPath: LOGIN_PATH };
+  const request = (url, method = 'GET', resourceType = 'Document', frameId = 'main', options = context) =>
+    requestDisposition({ request: { url, method }, resourceType, frameId }, options);
+  assert.equal(request(`${DEPLOYED_STAGE}/cafeteria`), 'read');
+  assert.equal(request('https://koreatech.in/cafeteria'), 'navigation');
+  assert.equal(request(`${DEPLOYED_STAGE}${LOGIN_PATH}`, 'POST', 'Fetch'), 'credential');
+  const unpermitted = { ...context, permittedPath: undefined };
+  assert.equal(request(`${DEPLOYED_STAGE}${LOGIN_PATH}`, 'POST', 'Fetch', 'main', unpermitted), 'mutation');
+  assert.equal(request(`${DEPLOYED_STAGE}${LOGIN_PATH}?x=1`, 'POST', 'Fetch'), 'mutation');
+  assert.equal(request(`${DEPLOYED_STAGE}${LOGIN_PATH}`, 'POST', 'Fetch', 'child'), 'mutation');
+  assert.equal(request(`${DEPLOYED_STAGE}${REAUTH_PATH}`, 'POST', 'Fetch'), 'mutation', 'the permit names one path');
+  assert.equal(request(`https://evil.example${LOGIN_PATH}`, 'POST', 'Fetch'), 'external');
+  assert.equal(request(`${DEPLOYED_STAGE}/api/abtest/assign`, 'POST', 'Fetch'), 'background');
+  assert.equal(request(`${DEPLOYED_STAGE}/api/abtest/assign?unexpected=1`, 'POST', 'Fetch'), 'mutation');
+  assert.equal(request(`${DEPLOYED_STAGE}/api/abtest/assign`, 'PUT', 'Fetch'), 'mutation');
+  assert.equal(request(`${DEPLOYED_STAGE}/monitoring`, 'POST', 'Fetch'), 'background', 'own Sentry tunnel');
+  assert.equal(request(`${DEPLOYED_STAGE}/monitoring?dsn=x`, 'POST', 'Fetch'), 'mutation');
+  assert.equal(request(`${DEPLOYED_STAGE}/monitoring/other`, 'POST', 'Fetch'), 'mutation');
+});
+
+test('CDP intercepts redirected and mutating requests; only a one-shot trusted prompt gets the private nonce', async () => {
+  const handlers = new Map();
+  const commands = [];
+  const cdp = {
+    on: (method, listener) => handlers.set(method, listener),
+    send: async (method, params) => {
+      commands.push([method, params]);
+    },
+  };
+  const guard = await guardPage(cdp, {
+    origin: ORIGIN,
+    mainFrame: 'main',
+    loginToken: 'fixture-nonce',
+    onFailure: assert.fail,
+  });
+  const intercept = (requestId, url, method, resourceType = 'Fetch', frameId = 'main') =>
+    handlers.get('Fetch.requestPaused')({
+      requestId,
+      resourceType,
+      frameId,
+      request: { url, method, headers: { 'X-Koin-Harness-Login': 'spoof' } },
+    });
+  intercept('ordinary', `${ORIGIN}/api/list`, 'GET');
+  intercept('external', 'http://localhost:3001/redirected', 'GET', 'Document');
+  intercept('popup-frame', `${ORIGIN}/page`, 'GET', 'Document', 'child');
+  intercept('email-token', `${ORIGIN}/api/user/%61uthenticate/?auth_token=secret`, 'GET');
+  intercept('model-login', `${ORIGIN}${LOGIN_PATH}`, 'POST');
+  await guard.submitCredential(LOGIN_PATH, async () => {
+    intercept('query-login', `${ORIGIN}${LOGIN_PATH}?ignored=true`, 'POST');
+    intercept('unrelated-mutation', `${ORIGIN}/api/content`, 'DELETE');
+    intercept('reauth-during-login', `${ORIGIN}${REAUTH_PATH}`, 'POST');
+    intercept('trusted-login', `${ORIGIN}${LOGIN_PATH}`, 'POST');
+    intercept('second-login', `${ORIGIN}${LOGIN_PATH}`, 'POST');
+  });
+  await guard.submitCredential(REAUTH_PATH, async () => intercept('trusted-reauth', `${ORIGIN}${REAUTH_PATH}`, 'POST'));
+  await assert.rejects(
+    guard.submitCredential(REAUTH_PATH, async () => {}),
+    /not available/,
+  );
+  const passed = commands.filter(([method]) => method === 'Fetch.continueRequest').map(([, params]) => params);
+  assert.deepEqual(passed, [
+    { requestId: 'ordinary' },
+    { requestId: 'trusted-login', headers: [{ name: LOGIN_HEADER, value: 'fixture-nonce' }] },
+    { requestId: 'trusted-reauth', headers: [{ name: LOGIN_HEADER, value: 'fixture-nonce' }] },
+  ]);
+  assert.deepEqual(guard.counters(), { ...ZERO, navigation: 2, mutation: 6 });
+  const logged = guard.requestLog().map(({ request }) => request);
+  assert.ok(logged.includes('mutation DELETE /api/content'));
+  assert.ok(logged.includes('navigation GET external:localhost'));
+  assert.ok(!JSON.stringify(logged).includes('secret'), 'queries never reach the report');
+});
+
+const chrome = process.env.WEB_EXPLORE_TEST_CHROME;
+test(
+  'actual isolated Chrome explores and replays a synthetic site without a provider',
+  { skip: !chrome, timeout: 65_000 },
+  async (t) => {
+    let mode = 'normal';
+    const received = [];
+    const web = createServer((request, response) => {
+      received.push([request.method, request.url]);
+      response.setHeader('content-type', 'text/html');
+      if (request.url.startsWith('/campus')) {
+        response.end('<!doctype html><main><h1>Cafeteria</h1><button aria-expanded="false">More</button></main>');
+      } else if (mode === 'mutation') {
+        response.end(
+          `<!doctype html><main><button onclick="fetch('/write', {method:'POST'}).catch(()=>{})" aria-expanded="false">More</button></main>`,
+        );
+      } else {
+        response.end(`<!doctype html><main><a href="/campus?query=${HIDDEN}">Cafeteria</a>
+        <a href="/new-tab" target="_blank">Notifications</a><a href="/save.bin" download>Settings</a>
+        <a href="http://localhost:1/">Menu</a><button hidden>Close</button></main>`);
+      }
+    });
+    web.listen(0, '127.0.0.1');
+    await once(web, 'listening');
+    t.after(() => new Promise((resolve) => web.close(resolve)));
+    const origin = `http://127.0.0.1:${web.address().port}`;
+    const signal = AbortSignal.timeout(60_000);
+    const openSession = () =>
+      openBrowserSession({ origin, requireHydration: false, binary: path.resolve(chrome), signal });
+    const explored = await explore({
+      openSession,
+      steps: 2,
+      signal,
+      planner: async (view) => {
+        assert.doesNotMatch(JSON.stringify(view), /private-fixture-identity|localhost|127\.0\.0\.1/);
+        assert.deepEqual(
+          view.controls.map((item) => item.intent),
+          [view.view === '/' ? 'dining' : 'more'],
+        );
+        return choose(view, view.controls[0].intent);
+      },
+    });
+    assert.equal(explored.status, 'reproduced', JSON.stringify(explored));
+    assert.equal(explored.candidates[0].signature, 'announced-control-state-unchanged');
+    assert.equal(received.filter(([method, url]) => method === 'GET' && url.startsWith('/campus')).length, 2);
+    assert.ok(!received.some(([, url]) => ['/new-tab', '/save.bin'].includes(url)));
+
+    mode = 'mutation';
+    const blocked = await explore({ openSession, steps: 1, signal, planner: async (view) => choose(view, 'more') });
+    assert.equal(blocked.termination, 'step-budget');
+    assert.deepEqual(blocked.trace[0].blocked, { mutation: 1 });
+    assert.ok(blocked.requests.some(({ request }) => request === 'mutation POST /write'));
+    assert.deepEqual(blocked.candidates, []);
+    assert.ok(!received.some(([, url]) => url === '/write'));
+  },
+);

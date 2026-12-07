@@ -5,17 +5,17 @@ const skill = '.agents/skills/harness-security/';
 const surfaces = [
   [
     'child-process',
-    /^(runner|ios-scenario|ios-devices|web-scenario|web-screen-auth|design-qa)\.mjs$|^profiles\/|^flows\//,
+    /^(runner|ios-scenario|ios-devices|web-scenario|web-screen-auth|design-qa)\.mjs$|^web-explore.*\.mjs$|^koin-web-exploration\.(service|timer)$|^profiles\/|^flows\//,
     'Which executable, checkout, credential and destination can the child reach?',
   ],
   [
     'remote-read',
-    /^(board|connect-api|github-run|android-suite|design-qa|feedback)\.mjs$/,
+    /^(board|connect-api|github-run|android-suite|design-qa|feedback)\.mjs$|^web-explore.*\.mjs$/,
     'Are repository, origin and revision bound before sending credentials or accepting results?',
   ],
   [
     'evidence',
-    /^(runner|web-screen-evidence|web-screen-auth|web-scenario|web-suite|verify-matrix|visual-diff|github-run|android-suite|feedback)\.mjs$|^screens\//,
+    /^(runner|web-screen-evidence|web-screen-auth|web-scenario|web-suite|verify-matrix|visual-diff|github-run|android-suite|feedback)\.mjs$|^web-explore.*\.mjs$|^screens\//,
     'Can stale, private or unverified data become a passing report?',
   ],
   [
