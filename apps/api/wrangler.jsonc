@@ -11,7 +11,7 @@
   "observability": {
     "enabled": true,
     "issues": { "enabled": true },
-    "traces": { "enabled": true, "head_sampling_rate": 0.05 }
+    "traces": { "enabled": true, "head_sampling_rate": 0.05 },
   },
   "tail_consumers": [{ "service": "bcsd-error-automation" }],
   "d1_databases": [
