@@ -8,7 +8,11 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "upload_source_maps": true,
   "secrets": { "required": ["JWT_SECRET", "WEB_CSRF_SECRET", "SOURCE_SYNC_SECRET"] },
-  "observability": { "enabled": true, "issues": { "enabled": true }, "traces": { "enabled": true } },
+  "observability": {
+    "enabled": true,
+    "issues": { "enabled": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.05 },
+  },
   "tail_consumers": [{ "service": "bcsd-error-automation" }],
   "d1_databases": [
     {
