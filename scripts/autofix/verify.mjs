@@ -16,6 +16,7 @@ import {
 import { dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { applyManifest, assertSnapshotMatchesTree, exportTree, validateManifest } from './patch.mjs';
 import {
   ERROR_CHECKS,
@@ -197,7 +198,9 @@ function pinPullRequestHead() {
 // Error-mode regression tests live here; the PR head is never a target of host
 // writes, so its (possibly symlinked) `tests` entry is left untouched.
 if (!prMode) await mkdir(`${root}/tests/autofix`, { recursive: true });
-const automation = resolve('scripts/autofix');
+// Containers run the smoke/helper scripts that sit beside this verifier, the same trusted copy that
+// runs the checks, never the pinned checkout's own copy (a request verifies develop with the publisher's).
+const automation = dirname(fileURLToPath(import.meta.url));
 const input = offlineSmoke ? `${root}/offline-input` : resolve('error-input');
 const patchDirectory = offlineSmoke ? `${root}/offline-patch` : resolve('error-patch');
 if (offlineSmoke) {
