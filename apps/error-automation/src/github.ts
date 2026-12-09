@@ -23,7 +23,7 @@ const CHECKS = [
   'runtime-route-smoke',
 ];
 
-type Permission = 'read' | 'merge-evidence' | 'publish';
+type Permission = 'read' | 'merge-evidence' | 'publish' | 'workflow-dispatch';
 
 export function base64(bytes: Uint8Array): string {
   let encoded = '';
@@ -68,11 +68,13 @@ export async function installationToken(env: Env, role: Permission): Promise<str
   );
   const jwt = `${message}.${base64url(new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(message))))}`;
   const permissions =
-    role === 'read'
-      ? { contents: 'read', issues: 'read', pull_requests: 'read' }
-      : role === 'merge-evidence'
-        ? { contents: 'read', pull_requests: 'read', checks: 'read', statuses: 'read' }
-        : { contents: 'write', issues: 'write', pull_requests: 'write' };
+    role === 'workflow-dispatch'
+      ? { contents: 'read', actions: 'write' }
+      : role === 'read'
+        ? { contents: 'read', issues: 'read', pull_requests: 'read' }
+        : role === 'merge-evidence'
+          ? { contents: 'read', pull_requests: 'read', checks: 'read', statuses: 'read' }
+          : { contents: 'write', issues: 'write', pull_requests: 'write' };
   const response = await fetch(
     `https://api.github.com/app/installations/${env.GITHUB_DISPATCH_INSTALLATION_ID}/access_tokens`,
     {

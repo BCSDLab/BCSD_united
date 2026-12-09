@@ -1,0 +1,103 @@
+name: Deploy Crashlytics Alert Forwarding
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crashlytics-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'BCSDLab/BCSD_united' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/crashlytics
+    env:
+      CRASHLYTICS_AUTOMATION_REPOSITORY: ${{ github.repository }}
+      CRASHLYTICS_FUNCTIONS: >-
+        crashlyticsNewFatal crashlyticsNewNonfatal crashlyticsNewAnr
+        crashlyticsRegression crashlyticsVelocity
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: apps/crashlytics/requirements.txt
+      - name: Install Firebase discovery dependencies
+        run: |
+          python -m venv venv
+          venv/bin/python -m pip install --disable-pip-version-check --require-hashes -r requirements.txt
+      - name: Require the BCSD production target and prepare runtime configuration
+        env:
+          CRASHLYTICS_ENV: ${{ secrets.CRASHLYTICS_ENV }}
+          AUTOFIX_HARNESS_ORIGIN: ${{ vars.AUTOFIX_HARNESS_ORIGIN }}
+        run: |
+          venv/bin/python - <<'PY'
+          from crashfix.config import APP_REPOSITORY, AUTOMATION_REPOSITORY, BUNDLE_ID, load_settings
+          actual = (load_settings().project_id, APP_REPOSITORY, AUTOMATION_REPOSITORY, BUNDLE_ID)
+          expected = ("kap-chat", "BCSDLab/KOIN_ANDROID", "BCSDLab/BCSD_united", "in.koreatech.koin")
+          if actual != expected:
+              raise RuntimeError("Deployment target is not the approved BCSD production profile")
+          print("Production target verified:", ", ".join(actual))
+          PY
+          venv/bin/python -m crashfix.deployment prepare
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.CRASHLYTICS_GCP_SERVICE_ACCOUNT_KEY }}
+          project_id: ${{ env.GOOGLE_CLOUD_PROJECT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Verify Logging, App Distribution, GitHub and forwarding access without analysis
+        env:
+          CRASHLYTICS_ENV: ${{ secrets.CRASHLYTICS_ENV }}
+          CRASHLYTICS_GITHUB_APP_PRIVATE_KEY: ${{ secrets.CRASHLYTICS_GITHUB_APP_PRIVATE_KEY }}
+          AUTOFIX_HARNESS_ORIGIN: ${{ vars.AUTOFIX_HARNESS_ORIGIN }}
+          CRASHLYTICS_FORWARD_SECRET: ${{ secrets.CRASHLYTICS_FORWARD_SECRET }}
+        run: venv/bin/python -m crashfix.deployment preflight
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Synchronize the dedicated shared-harness forwarding credential
+        env:
+          CRASHLYTICS_FORWARD_SECRET: ${{ secrets.CRASHLYTICS_FORWARD_SECRET }}
+        run: |
+          printf '%s' "$CRASHLYTICS_FORWARD_SECRET" | npx --yes firebase-tools@15.35.0 \
+            functions:secrets:set CRASHLYTICS_FORWARD_SECRET --project "$GOOGLE_CLOUD_PROJECT" --non-interactive
+      - name: Deploy only the five Crashlytics alert handlers
+        run: |
+          targets=()
+          for function in $CRASHLYTICS_FUNCTIONS; do
+            targets+=("functions:crashlytics-issues:$function")
+          done
+          npx --yes firebase-tools@15.35.0 deploy --config firebase.json \
+            --only "$(IFS=,; echo "${targets[*]}")" --non-interactive --project "$GOOGLE_CLOUD_PROJECT"
+      - name: Preserve private invocation and inspect all five production alert bindings
+        run: |
+          for function in $CRASHLYTICS_FUNCTIONS; do
+            gcloud run services add-iam-policy-binding "${function,,}" --project "$GOOGLE_CLOUD_PROJECT" --region us-east1 \
+              --member="serviceAccount:$AUTOMATION_SERVICE_ACCOUNT" --role=roles/run.invoker --quiet
+            gcloud functions describe "$function" --project "$GOOGLE_CLOUD_PROJECT" --gen2 --region us-east1 --format=json |
+              jq '{
+                name, state,
+                uri: .serviceConfig.uri,
+                environment: (.serviceConfig.environmentVariables | {
+                  CRASHLYTICS_PROJECT_ID, CRASHLYTICS_APP_ID,
+                  AUTOFIX_GITHUB_REPOSITORY, CRASHLYTICS_AUTOMATION_REPOSITORY, CRASHLYTICS_BUNDLE_ID,
+                  AUTOFIX_HARNESS_ORIGIN
+                }),
+                secret_names: [.serviceConfig.secretEnvironmentVariables[]?.key],
+                event_type: .eventTrigger.eventType,
+                event_filters: .eventTrigger.eventFilters,
+                retry_policy: .eventTrigger.retryPolicy
+              }'
+          done
