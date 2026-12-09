@@ -121,9 +121,9 @@ jobs:
         shell: bash
         run: |
           export KOIN_VERIFY_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/koin-verifier-cache.XXXXXX")"
-          node scripts/autofix/external-verify.mjs --prepare \
+          node apps/crashlytics/verify/external-verify.mjs --prepare \
             --input "$RUNNER_TEMP/verification-request/verification-input.json" --output "$RUNNER_TEMP/preparation-proof.json"
-          node scripts/autofix/external-verify.mjs \
+          node apps/crashlytics/verify/external-verify.mjs \
             --input "$RUNNER_TEMP/verification-request/verification-input.json" --output "$RUNNER_TEMP/verification-proof.json"
       - uses: actions/upload-artifact@v4
         id: artifact

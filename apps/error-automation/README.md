@@ -1,27 +1,13 @@
 # 오류 자동 수정 웹훅과 전용 실행기
 
-## Crashlytics Android 연동
+## 백엔드·Android 연동을 구현하려면
 
-Crashlytics 알림은 이 저장소의 `crashlytics-autofix.yml`에서 [`apps/crashlytics`](../crashlytics)의 GitHub Actions 분석·게시기를 실행한다. 저장소별 `WORKFLOW_JOBS` SQLite DO가 중복 전송과 dispatch 상태를 보존한다. 기존 Sentry `web`, Cloudflare `web/api`의 Rocky 실행기·모델·게시 정책은 바꾸지 않는다.
+다른 팀의 구현 접수는 [오류 출처·검증 프로필 등록 이슈](https://github.com/BCSDLab/BCSD_united/issues/new?template=NEW_ERROR_SOURCE.md)로 받습니다. `BCSD_united/apps/api`, `KOIN_API_V2`, `KOIN_ANDROID` 중 대상을 적고 담당자와 출처·검증 환경을 정하세요. 이슈 작성은 실행 권한이나 운영 활성화가 아닙니다.
 
-`EXTERNAL_WORKFLOW_SOURCES`는 기본 `[]`이며 Crashlytics 항목 하나만 허용한다. 필드는 `source: "crashlytics"`, `repository: "BCSDLab/KOIN_ANDROID"`, `baseBranch: "production"`, `targetBranches: ["production","develop"]`, `project`, `firebaseApp`, `workflowRepository: "BCSDLab/BCSD_united"`, `workflowFile: "crashlytics-autofix.yml"`, `workflowId`, `workflowRef`, `pinnedSha`, `publisherLogin`이다. `workflowRef`는 `harness-integration-<40자리 소문자 hex>` 태그이며 실제 커밋이 `pinnedSha`와 같아야 한다. 워크플로의 `run-name`은 입력 `harness_run_id`이다. 콜백마다 workflow ID·경로·고정 SHA·실제 run ID/attempt를 대조한다.
-
-별도 GitHub App의 공개 설정은 `EXTERNAL_GITHUB_APP_ID`, `EXTERNAL_GITHUB_INSTALLATION_ID`이고 비밀은 `EXTERNAL_GITHUB_APP_PRIVATE_KEY`이다. 설치는 자동화 저장소의 Actions 읽기/쓰기·contents 읽기와 대상 저장소의 contents/issues/pull_requests 읽기를 허용해야 한다. 토큰은 저장소 하나로 제한해 발급한다. 장기 PAT·제공자 키·콜백 비밀은 workflow inputs에 넣지 않는다.
-
-비밀 `CRASHLYTICS_FORWARD_SECRET`, `HARNESS_CALLBACK_SECRET`은 서로와 기존 진단·모니터·실행기 비밀로부터 분리한다. 미설정 Crashlytics 경로는 503으로 닫힌다.
-
-운영의 출처 JSON `EXTERNAL_WORKFLOW_SOURCES`와 App ID·설치 ID는 Worker 런타임 설정으로 등록한다. 대시보드에서만 관리할 경우 배포 시 `vars`와 충돌하지 않도록 Worker 시크릿으로 등록한다.
-
-GitHub Actions에는 `CRASHLYTICS_ENV`, `CRASHLYTICS_GCP_SERVICE_ACCOUNT_KEY`, `CRASHLYTICS_GITHUB_APP_PRIVATE_KEY`, `CRASHLYTICS_OPENAI_API_KEY`, `CRASHLYTICS_FORWARD_SECRET`, `HARNESS_CALLBACK_SECRET`과 변수 `AUTOFIX_HARNESS_ORIGIN`을 설정한다. `CRASHLYTICS_ENV`의 자동화 저장소 값은 `BCSDLab/BCSD_united`이거나 생략한다. Slack 알림은 `CRASHLYTICS_SLACK_BOT_TOKEN`과 `CRASHLYTICS_SLACK_CHANNEL_ID`를 별도로 설정한다.
-
-- `POST /webhooks/crashlytics`: 기존 8개 Alert 필드를 그대로 받고 앱·프로젝트 설정과 모든 native kind를 검증한다. `X-Koin-Timestamp`(초)와 `X-Koin-Signature`(소문자 hex)는 `HMAC-SHA256(timestamp+'.'+rawBody)`이며 허용 시차는 ±300초, 본문 상한은 16 KiB이다. 앱·이슈·버전으로 중복을 막는다. alert delivery ID를 SDK event ID로 간주하지 않는다.
-- `GET /webhooks/crashlytics/preflight`: 같은 서명의 빈 본문으로 인증한다. 설정·App 권한·고정 워크플로·소스 브랜치를 읽기만 하고 안전한 바인딩을 반환한다. enqueue·분석·workflow dispatch는 하지 않는다.
-- 접수 성공은 202이다. 큐/준비 실패나 불명확한 dispatch 응답은 503이며 같은 전송을 재시도해도 새 분석을 만들지 않는다. dispatch 응답이 유실되면 GitHub를 읽어 기존 run을 찾을 뿐 다시 dispatch하지 않는다. 명백한 설정·소스 범위 오류를 성공으로 표시하지 않는다.
-- `POST /workflow/runs/<id>/{evidence,publication,verification,failure}`: `HARNESS_CALLBACK_SECRET`으로 `timestamp+'.'+METHOD+'.'+PATH+'.'+rawBody`를 서명한다. 헤더 이름은 위와 같다. 원본 증거는 기존 GHA 준비 단계가 Cloud Logging에서 읽으며 BigQuery나 앱 SHA 계측을 요구하지 않는다.
-- evidence는 native identity/version, 발생 시각·실제 event ID 또는 null, `sourceSha: null`, 증거·문맥 해시를 기록한다. 게시 콜백은 기존 cause issue marker, Git blob manifest, `production` 기반 동일 head 브랜치의 `production`·`develop` 일반 PR을 대조한다. 자동 merge하지 않는다.
-- 독립 검증은 게시 후 `pending`, `passed`, `failed`, `unverified`로 기록하며 동일 base/head/manifest에 결부한다. 환경 부재·실패는 게시 게이트가 아니다. 원본 APK AVD 흐름은 그대로이며 부분 검증을 전체 Android 빌드나 AVD 통과로 표시하지 않는다. 재시도는 기존 증거·게시를 바꾸지 않는다.
-
-게시 후 검증 환경은 [검증 프로필 가이드](../../scripts/autofix/EXTENDING.md#crashlytics-게시-후-독립-검증)를 따른다. 운영에서는 `main`에서 승인된 커밋의 태그와 Worker 설정을 먼저 등록한다. 그 뒤 `crashlytics-deploy.yml`을 수동 실행해 읽기 전용 preflight가 성공한 경우에만 Firebase 함수를 배포한다.
+1. 저장소에 고정된 Node·pnpm 버전으로 `pnpm install --frozen-lockfile`을 실행합니다. 로컬 계약 검증에 운영 비밀은 필요하지 않습니다.
+2. [확장 가이드](../../scripts/autofix/EXTENDING.md)의 대상별 차단 지점과 인증 → canonical 진단 → 큐 → 파일 범위 → 독립 검증 → PR 계약을 확인합니다.
+3. 등록 이슈에 비식별 입력과 검증 계획을 먼저 합의한 뒤 구현 PR을 올립니다. `pnpm --dir apps/error-automation typecheck`와 변경 경로의 격리 테스트 결과를 첨부하세요.
+4. 관리자가 GitHub App 설치·최소 권한·비밀 주입·Worker/실행기 배포를 검토합니다. 운영 SSH·DB 접근, 자동 merge·배포 권한은 별도로 승인합니다.
 
 `bcsd-error-automation` Worker의 기존 Sentry 브라우저 오류와 Cloudflare Issues Worker/API/SSR 알림은 source별 SQLite DO와 고정 저장소 `AutofixQueue`를 거쳐 등록된 Rocky/UMPC 실행기가 아웃바운드 HTTPS로만 요청한다. Crashlytics Android만 위의 GHA 경로를 사용한다. 운영 비밀 등록·배포·PR 발행은 실제 운영 절차로 확인해야 한다.
 
@@ -243,3 +229,28 @@ pnpm --dir apps/error-automation exec wrangler deploy --dry-run
 - [Sentry event alert](https://docs.sentry.io/integrations/integration-platform/webhooks/issue-alerts/)
 - [GitHub App installation token](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app), [Git refs/trees/PR](https://docs.github.com/en/rest/git/refs)
 - [SQLite DO migration](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)
+
+## Crashlytics Android 연동
+
+Crashlytics 알림은 이 저장소의 `crashlytics-autofix.yml`에서 [`apps/crashlytics`](../crashlytics)의 GitHub Actions 분석·게시기를 실행한다. 저장소별 `WORKFLOW_JOBS` SQLite DO가 중복 전송과 dispatch 상태를 보존한다. 기존 Sentry `web`, Cloudflare `web/api`의 Rocky 실행기·모델·게시 정책은 바꾸지 않는다.
+
+`EXTERNAL_WORKFLOW_SOURCES`는 기본 `[]`이며 Crashlytics 항목 하나만 허용한다. 필드는 `source: "crashlytics"`, `repository: "BCSDLab/KOIN_ANDROID"`, `baseBranch: "production"`, `targetBranches: ["production","develop"]`, `project`, `firebaseApp`, `workflowRepository: "BCSDLab/BCSD_united"`, `workflowFile: "crashlytics-autofix.yml"`, `workflowId`, `workflowRef`, `pinnedSha`, `publisherLogin`이다. `workflowRef`는 `harness-integration-<40자리 소문자 hex>` 태그이며 실제 커밋이 `pinnedSha`와 같아야 한다. 워크플로의 `run-name`은 입력 `harness_run_id`이다. 콜백마다 workflow ID·경로·고정 SHA·실제 run ID/attempt를 대조한다.
+
+별도 GitHub App의 공개 설정은 `EXTERNAL_GITHUB_APP_ID`, `EXTERNAL_GITHUB_INSTALLATION_ID`이고 비밀은 `EXTERNAL_GITHUB_APP_PRIVATE_KEY`이다. 설치는 자동화 저장소의 Actions 읽기/쓰기·contents 읽기와 대상 저장소의 contents/issues/pull_requests 읽기를 허용해야 한다. 토큰은 저장소 하나로 제한해 발급한다. 장기 PAT·제공자 키·콜백 비밀은 workflow inputs에 넣지 않는다.
+
+비밀 `CRASHLYTICS_FORWARD_SECRET`, `HARNESS_CALLBACK_SECRET`은 서로와 기존 진단·모니터·실행기 비밀로부터 분리한다. 미설정 Crashlytics 경로는 503으로 닫힌다.
+
+운영의 출처 JSON `EXTERNAL_WORKFLOW_SOURCES`와 App ID·설치 ID는 Worker 런타임 설정으로 등록한다. 대시보드에서만 관리할 경우 배포 시 `vars`와 충돌하지 않도록 Worker 시크릿으로 등록한다.
+
+GitHub Actions에는 `CRASHLYTICS_ENV`, `CRASHLYTICS_GCP_SERVICE_ACCOUNT_KEY`, `CRASHLYTICS_GITHUB_APP_PRIVATE_KEY`, `CRASHLYTICS_OPENAI_API_KEY`, `CRASHLYTICS_FORWARD_SECRET`, `HARNESS_CALLBACK_SECRET`과 변수 `AUTOFIX_HARNESS_ORIGIN`을 설정한다. `CRASHLYTICS_ENV`의 자동화 저장소 값은 `BCSDLab/BCSD_united`이거나 생략한다. Slack 알림은 `CRASHLYTICS_SLACK_BOT_TOKEN`과 `CRASHLYTICS_SLACK_CHANNEL_ID`를 별도로 설정한다.
+
+- `POST /webhooks/crashlytics`: 기존 8개 Alert 필드를 그대로 받고 앱·프로젝트 설정과 모든 native kind를 검증한다. `X-Koin-Timestamp`(초)와 `X-Koin-Signature`(소문자 hex)는 `HMAC-SHA256(timestamp+'.'+rawBody)`이며 허용 시차는 ±300초, 본문 상한은 16 KiB이다. 앱·이슈·버전으로 중복을 막는다. alert delivery ID를 SDK event ID로 간주하지 않는다.
+- `GET /webhooks/crashlytics/preflight`: 같은 서명의 빈 본문으로 인증한다. 설정·App 권한·고정 워크플로·소스 브랜치를 읽기만 하고 안전한 바인딩을 반환한다. enqueue·분석·workflow dispatch는 하지 않는다.
+- 접수 성공은 202이다. 큐/준비 실패나 불명확한 dispatch 응답은 503이며 같은 전송을 재시도해도 새 분석을 만들지 않는다. dispatch 응답이 유실되면 GitHub를 읽어 기존 run을 찾을 뿐 다시 dispatch하지 않는다. 명백한 설정·소스 범위 오류를 성공으로 표시하지 않는다.
+- `POST /workflow/runs/<id>/{evidence,publication,verification,failure}`: `HARNESS_CALLBACK_SECRET`으로 `timestamp+'.'+METHOD+'.'+PATH+'.'+rawBody`를 서명한다. 헤더 이름은 위와 같다. 원본 증거는 기존 GHA 준비 단계가 Cloud Logging에서 읽으며 BigQuery나 앱 SHA 계측을 요구하지 않는다.
+- evidence는 native identity/version, 발생 시각·실제 event ID 또는 null, `sourceSha: null`, 증거·문맥 해시를 기록한다. 게시 콜백은 기존 cause issue marker, Git blob manifest, `production` 기반 동일 head 브랜치의 `production`·`develop` 일반 PR을 대조한다. 자동 merge하지 않는다.
+- 독립 검증은 게시 후 `pending`, `passed`, `failed`, `unverified`로 기록하며 동일 base/head/manifest에 결부한다. 환경 부재·실패는 게시 게이트가 아니다. 원본 APK AVD 흐름은 그대로이며 부분 검증을 전체 Android 빌드나 AVD 통과로 표시하지 않는다. 재시도는 기존 증거·게시를 바꾸지 않는다.
+
+게시 후 검증은 `apps/crashlytics/verify/external-verify.mjs`가 담당한다. `KOIN_VERIFY_IMAGE`에는 승인된 Java 17·Android SDK 36 이미지의 digest를 지정한다. 기준 소스용 의존성을 준비한 다음, 비밀·네트워크 없이 수정 전 실패·수정 후 통과·기존 동작 보존을 확인한다.
+
+운영에서는 `main`의 승인된 커밋 태그와 Worker 설정을 먼저 등록한다. 그 뒤 `crashlytics-deploy.yml`을 수동 실행한다. 서명된 사전 확인이 성공해야 Firebase 함수를 배포한다.
