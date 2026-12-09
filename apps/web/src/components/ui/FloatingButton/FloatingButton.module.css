@@ -1,0 +1,53 @@
+.button {
+  --floating-surface: #f5ebff;
+  --floating-hover: #ead3fe;
+  --floating-pressed: #ddb1fe;
+  --floating-text: #7d08a4;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  padding: 0.5em 1em;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--floating-surface);
+  color: var(--floating-text);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.button svg {
+  flex: none;
+  inline-size: 1.25em;
+}
+
+.write-icon-only {
+  --write-inline-padding: 0.75em;
+  --write-radius: 50%;
+}
+
+.button--icon-only {
+  padding: 0.625em;
+  border-radius: 50%;
+}
+
+.button:not(:disabled):hover {
+  background: var(--floating-hover);
+}
+
+.button:not(:disabled):active {
+  background: var(--floating-pressed);
+}
+
+.button:focus-visible {
+  outline: 2px solid #7d08a4;
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

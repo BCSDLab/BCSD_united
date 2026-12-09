@@ -1,0 +1,94 @@
+@use "src/utils/scss/tokens" as tokens;
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 70%);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: min(100%, 44ch);
+  max-block-size: calc(100dvb - 3rem);
+  overflow: auto;
+  padding: 24px 32px;
+  border-radius: tokens.$radius-16;
+  background-color: tokens.$white;
+  font-family: Pretendard, sans-serif;
+  outline: none;
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: center;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  &__title {
+    margin: 0;
+    color: tokens.$neutral-600;
+    font-size: tokens.$font-size-15;
+    font-weight: tokens.$font-weight-medium;
+    line-height: 1.6;
+  }
+
+  &__description {
+    margin: 0;
+    color: tokens.$neutral-500;
+    font-size: tokens.$font-size-13;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+    white-space: pre-line;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  &__button {
+    flex: 1;
+    min-width: 0;
+    box-sizing: border-box;
+    min-block-size: 2.75rem;
+    overflow-wrap: anywhere;
+    padding: 12px;
+    border: 1px solid transparent;
+    border-radius: tokens.$radius-16;
+    color: tokens.$white;
+    font-family: inherit;
+    font-size: tokens.$font-size-15;
+    font-weight: tokens.$font-weight-medium;
+    line-height: 1.6;
+    cursor: pointer;
+
+    &--secondary {
+      border-color: tokens.$neutral-450;
+      background-color: tokens.$white;
+      color: tokens.$neutral-600;
+    }
+
+    &--default {
+      background-color: tokens.$primary-500;
+    }
+
+    &--warning {
+      background-color: tokens.$warning-600;
+    }
+
+    &--danger {
+      background-color: tokens.$danger-700;
+    }
+  }
+}

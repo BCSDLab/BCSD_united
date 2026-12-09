@@ -85,6 +85,77 @@
     color: palette.$primary-500;
   }
 
+  // Figma Badge / Mobile (color가 default·danger·warning·disabled·weak-*일 때)
+  &--mobile {
+    justify-content: center;
+    border: 0;
+    color: tokens.$white;
+    font-weight: tokens.$font-weight-medium;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+
+  &--large {
+    height: 36px;
+    padding: 1px 24px;
+    font-size: tokens.$font-size-16;
+  }
+
+  &--medium {
+    min-width: 60px;
+    height: 22px;
+    padding: 1px 8px;
+    font-size: tokens.$font-size-12;
+  }
+
+  &--small {
+    height: 18px;
+    padding: 1px 8px;
+    font-size: tokens.$font-size-10;
+    line-height: 16px;
+  }
+
+  &--default {
+    background-color: tokens.$primary-500;
+  }
+
+  &--danger {
+    background-color: tokens.$danger-700;
+  }
+
+  &--warning {
+    background-color: tokens.$star-filled;
+  }
+
+  &--disabled {
+    background-color: tokens.$neutral-400;
+  }
+
+  &--weak-study {
+    background-color: tokens.$primary-50;
+    color: tokens.$primary-600;
+  }
+
+  &--weak-other {
+    background-color: tokens.$danger-100;
+    color: tokens.$danger-600;
+  }
+
+  &--weak-project {
+    background-color: tokens.$warning-100;
+    color: tokens.$warning-600;
+  }
+
+  &--weak-external {
+    background-color: tokens.$success-200;
+    color: tokens.$success-500;
+  }
+
+  &--weak-contest {
+    background-color: tokens.$blue-100;
+    color: tokens.$info-700;
+  }
+
   &__start-icon {
     width: 16px;
   }

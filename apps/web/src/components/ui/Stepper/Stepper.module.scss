@@ -1,0 +1,74 @@
+@use "src/utils/scss/tokens" as tokens;
+
+$circle-size: 32px;
+$connector-width: 60px;
+$connector-height: 3px;
+$caption-width: 64px;
+
+.stepper {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__step {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: $circle-size;
+
+    // 원 사이 연결선은 원에 바로 붙는다.
+    & + & {
+      margin-left: $connector-width;
+
+      &::before {
+        position: absolute;
+        top: ($circle-size - $connector-height) * 0.5;
+        right: 100%;
+        width: $connector-width;
+        height: $connector-height;
+        background-color: tokens.$neutral-300;
+        content: "";
+      }
+    }
+  }
+
+  &__number {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: $circle-size;
+    height: $circle-size;
+    border-radius: tokens.$radius-full;
+    background-color: tokens.$neutral-300;
+    color: tokens.$neutral-800;
+    font-size: tokens.$font-size-15;
+    font-weight: tokens.$font-weight-semibold;
+    line-height: 1.6;
+
+    .stepper__step--active & {
+      background-color: tokens.$primary-400;
+      color: tokens.$white;
+    }
+  }
+
+  // 원(32px)보다 넓은 64px 상자를 원 가운데에 맞춘다.
+  &__caption {
+    flex-shrink: 0;
+    width: $caption-width;
+    margin-top: 4px;
+    color: tokens.$neutral-400;
+    font-size: tokens.$font-size-10;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+    text-align: center;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+
+    .stepper__step--active & {
+      color: tokens.$primary-400;
+    }
+  }
+}

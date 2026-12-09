@@ -55,15 +55,16 @@ description: >-
 
 ## 4. 참조 문서
 
-| 작업                                                       | 읽을 문서                                                                                           |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 공용 컴포넌트 선택, props, 화면에서 바꾸지 않는 것         | [references/components.md](./references/components.md)                                              |
-| 색·글자 크기·모서리 값, SCSS 작성, 모바일 분기             | [references/styling.md](./references/styling.md). 토큰 이름은 `apps/web/src/utils/scss/tokens.scss` |
-| 로딩·빈 상태·오류·로그인 필요·비활성·긴 문구               | [references/states.md](./references/states.md)                                                      |
-| 화면 문구, 기준이 있는지 모르는 영역                       | [coverage-gaps.md](./coverage-gaps.md)                                                              |
-| 범위 판정, 역할, 결정 기록 형식, 반복 지적의 반영          | [제품 개발 운영](../../../docs/product-development/README.md)                                       |
-| 화면 이동(`ROUTES`), 오류 표시(`showToast`), 페이지 loader | CONTRIBUTING.md의 [코드 규칙](../../../CONTRIBUTING.md#코드-규칙)                                   |
-| 작업 파일, 고정 커밋 실행, 증거, 검증·리뷰 상태            | 운영 문서의 [하니스](../../../docs/product-development/README.md#하니스)                            |
+| 작업                                                            | 읽을 문서                                                                                           |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 공용 컴포넌트 선택, props, 화면에서 바꾸지 않는 것              | [references/components.md](./references/components.md)                                              |
+| 실행하는 컴포넌트 문서, 설계 기준과 React API의 구분, 검증 근거 | [디자인 시스템 문서와 검증](./references/design-system-harness.md)                                  |
+| 색·글자 크기·모서리 값, SCSS 작성, 모바일 분기                  | [references/styling.md](./references/styling.md). 토큰 이름은 `apps/web/src/utils/scss/tokens.scss` |
+| 로딩·빈 상태·오류·로그인 필요·비활성·긴 문구                    | [references/states.md](./references/states.md)                                                      |
+| 화면 문구, 기준이 있는지 모르는 영역                            | [coverage-gaps.md](./coverage-gaps.md)                                                              |
+| 범위 판정, 역할, 결정 기록 형식, 반복 지적의 반영               | [제품 개발 운영](../../../docs/product-development/README.md)                                       |
+| 화면 이동(`ROUTES`), 오류 표시(`showToast`), 페이지 loader      | CONTRIBUTING.md의 [코드 규칙](../../../CONTRIBUTING.md#코드-규칙)                                   |
+| 작업 파일, 고정 커밋 실행, 증거, 검증·리뷰 상태                 | 운영 문서의 [하니스](../../../docs/product-development/README.md#하니스)                            |
 
 ## 5. 스킬 유지
 
