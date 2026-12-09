@@ -34,7 +34,7 @@
 - `apps/web/src/components/ui` 안의 SCSS에 hex 색을 직접 쓰면 Stylelint가 거부한다(`.stylelint.json`의 `overrides`, 규칙 `color-no-hex`). 메시지가 토큰 모듈을 쓰거나 같은 변경에서 토큰을 추가하라고 안내한다.
 - 그 폴더 밖의 SCSS에는 hex 색을 막는 린트가 없다. 토큰이 있는 값은 토큰으로 쓴다.
 - 글자 크기·굵기·모서리 값을 직접 쓰는 것을 막는 린트는 어느 폴더에도 없다.
-- 실행: `pnpm --filter @koin/web lint:stylelint`. 폴더별 토큰 적용 현황은 저장소 루트에서 `node scripts/development/tokens.mjs report apps/web/src`로 본다.
+- 실행: `pnpm --filter @koin/web lint:stylelint`. 폴더별 토큰 적용 현황은 KOIN 저장소 루트에서 [koin-harness](https://github.com/SimYunSup/koin-harness)의 `pnpm development:tokens report apps/web/src`로 본다.
 
 ## 맞는 토큰이 없을 때
 

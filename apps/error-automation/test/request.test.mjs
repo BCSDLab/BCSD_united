@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac, generateKeyPairSync } from 'node:crypto';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
@@ -23,16 +20,7 @@ registerHooks({
   },
 });
 const { default: worker, AutofixQueue } = await import('../src/index.ts');
-const { requestText, requestRegressionPath, requestSourcePath, REQUEST_CHECKS, REQUEST_SCOPE } =
-  await import('../src/request.ts');
-const { parseClaim, generateAnswer } = await import('../../../scripts/autofix/executor.mjs');
-const { requestToolScope, sourceTools } = await import('../../../scripts/autofix/executor-model.mjs');
-const {
-  REQUEST_CHECKS: executorChecks,
-  REQUEST_SCOPE: executorScope,
-  requestRegressionPath: executorRegressionPath,
-  requestSourcePath: executorSourcePath,
-} = await import('../../../scripts/autofix/common.mjs');
+const { requestText, requestRegressionPath, REQUEST_CHECKS, REQUEST_SCOPE } = await import('../src/request.ts');
 const { forwardAutofixMention } = await import('../../b-bot/src/services/slack/autofix.ts');
 const secret = 'local-slack-signing-secret-32-characters';
 const baseSha = 'a'.repeat(40);
@@ -175,11 +163,9 @@ test('mentions/questions do not authorize execution; only explicit modification 
   assert.equal(requestText('수정요청 <@UBOT> 사진 표시를 고쳐줘', 'UBOT'), null);
   assert.equal(requestText('<@OTHER> 수정요청 사진을 수정해줘', 'UBOT'), null);
   assert.equal(requestText('<@UBOT> 수정요청 사진 표시를 수정해줘', 'UBOT'), '사진 표시를 수정해줘');
-  assert.deepEqual(REQUEST_SCOPE, executorScope);
-  assert.deepEqual(REQUEST_CHECKS, executorChecks);
 });
 
-test('signed Slack request uses durable dedup, executor request prompt and independently verified develop PR publication', async (t) => {
+test('signed Slack request uses durable dedup and independently verified develop PR publication', async (t) => {
   const h = harness(t);
   const ingress = signed();
   let receipt;
@@ -201,24 +187,22 @@ test('signed Slack request uses durable dedup, executor request prompt and indep
   assert.equal(h.db.prepare('SELECT count(*) AS count FROM jobs').get().count, 1);
   const claimed = await h.executor('/executor/claim', { claimNonce: 'f'.repeat(64) });
   assert.equal(claimed.status, 200);
-  const claim = parseClaim(await claimed.json());
+  const claim = await claimed.json();
   assert.equal(claim.job.mode, 'request');
   assert.equal(claim.job.baseBranch, 'develop');
   assert.equal(claim.job.targetBranch, 'develop');
   assert.deepEqual(claim.job.changedFiles, REQUEST_SCOPE);
-  const root = await mkdtemp(join(tmpdir(), 'slack-autofix-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, 'request-input'));
-  await writeFile(join(root, 'request-input/request.json'), JSON.stringify({ text: claim.job.identity.text }));
-  await generateAnswer(
-    { origin: 'https://automation.example', token: h.env.AUTOFIX_EXECUTOR_TOKEN },
-    claim,
-    sourceTools(root, requestToolScope(claim.job.changedFiles), new Set()),
-    new AbortController().signal,
-  );
+  // The executor's own prompt and tools are tested in koin-harness; here one gateway call satisfies the
+  // Worker's "model generation attempt" precondition for independent verification.
+  const generated = await h.executor(`/executor/jobs/${claim.runId}/model`, {
+    leaseToken: claim.leaseToken,
+    model: 'claude-opus-5-5',
+    messages: [{ role: 'user', content: claim.job.identity.text }],
+    tools: [],
+    maxTokens: 1024,
+  });
+  assert.equal(generated.status, 200, await generated.clone().text());
   assert.equal(h.modelBodies[0].model, 'claude-opus-5-5');
-  assert.match(JSON.stringify(h.modelBodies[0].system), /implementation agent/);
-  assert.match(JSON.stringify(h.modelBodies[0].system), /untrusted DATA/);
   const manifest = {
     version: 1,
     files: [
@@ -403,60 +387,20 @@ test('invalid UTF-8 is a bad request and never reaches durable admission', async
   assert.equal(h.publications.length, 0);
 });
 
-test('request claims cannot change repository/branch/scope and request model tools cannot touch credentials or automation', async (t) => {
-  const h = harness(t);
-  await worker.fetch(signed(), h.env);
-  const claim = parseClaim(await (await h.executor('/executor/claim', { claimNonce: 'e'.repeat(64) })).json());
-  for (const patch of [
-    { baseBranch: 'main' },
-    { targetBranch: 'main' },
-    { repository: 'other' },
-    { changedFiles: ['scripts/autofix/'] },
-    { branch: 'fix/other' },
-  ])
-    assert.throws(() => parseClaim({ ...claim, job: { ...claim.job, ...patch } }));
-  const scope = requestToolScope(REQUEST_SCOPE);
-  assert.equal(scope.readable('request-input/request.json'), true);
-  for (const name of [
-    'apps/b-bot/.dev.vars',
-    'apps/b-bot/package.json',
-    'apps/b-bot/wrangler.jsonc',
-    'apps/error-automation/src/index.ts',
-    'scripts/autofix/executor.mjs',
-  ])
-    assert.equal(scope.writable(name), false, name);
-  assert.equal(scope.readable('apps/b-bot/.dev.vars'), false);
-});
-
-test('request regressions use existing discovered test locations and retain source/test/docs policy', () => {
-  const scope = requestToolScope(REQUEST_SCOPE);
+test('request regressions use existing discovered test locations', () => {
   for (const path of [
     'apps/web/test/photo.test.ts',
     'apps/api/tests/photo.test.ts',
     'apps/api/src/photo.test.ts',
     'apps/b-bot/test/slack/photo.test.ts',
     'packages/b-bot-ai/test/photo.test.ts',
-  ]) {
-    assert.equal(scope.writable(path), true, path);
+  ])
     assert.equal(requestRegressionPath(path), true, path);
-    assert.equal(executorRegressionPath(path), true, path);
-  }
   for (const path of [
     'apps/web/src/photo.test.ts',
     'apps/web/test/nested/photo.test.ts',
     'apps/b-bot/src/photo.test.ts',
     'packages/b-bot-database/test/photo.test.ts',
-  ]) {
+  ])
     assert.equal(requestRegressionPath(path), false, path);
-    assert.equal(executorRegressionPath(path), false, path);
-  }
-  for (const path of [
-    'apps/b-bot/src/photo.ts',
-    'packages/telemetry/src/photo.ts',
-    'apps/b-bot/test/photo.ts',
-    'apps/b-bot/README.md',
-  ]) {
-    assert.equal(scope.writable(path), true, path);
-    assert.equal(requestSourcePath(path), executorSourcePath(path), path);
-  }
 });

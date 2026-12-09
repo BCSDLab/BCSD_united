@@ -77,7 +77,7 @@ export function classifyFailure(reason: string): FailureCode {
   return 'unclassified';
 }
 
-/** PR 실패 댓글의 첫 줄. 피드백 원장(`scripts/development/feedback.mjs`)이 이 형식을 읽는다. */
+/** PR 실패 댓글의 첫 줄. 피드백 원장(koin-harness `packages/workflow/src/feedback.mjs`)이 이 형식을 읽는다. */
 export function failureMarker(pullNumber: number, headSha: string, code: FailureCode): string {
   return `<!-- autofix-failure:v1:${pullNumber}:${headSha}:${code} -->`;
 }

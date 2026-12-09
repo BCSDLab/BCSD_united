@@ -41,4 +41,4 @@ assignees: ''
 - 네트워크 없는 독립 검증 전략(외부 서비스/Testcontainers 의존, 고정 도구 이미지, 실행 시간·자원 한도):
 - 운영 비밀 없이 수행할 검사와 관리자에게 필요한 원격 설정:
 
-[확장 계약](../../scripts/autofix/EXTENDING.md)을 읽고 제안해 주세요. 제안만으로 운영 활성화·권한 부여가 이루어지지 않습니다.
+[확장 계약](https://github.com/SimYunSup/koin-harness/blob/main/packages/autofix/EXTENDING.md)을 읽고 제안해 주세요. 제안만으로 운영 활성화·권한 부여가 이루어지지 않습니다.
