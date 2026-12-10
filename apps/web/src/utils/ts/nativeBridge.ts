@@ -6,8 +6,6 @@ const isBrowser = () => typeof window !== 'undefined';
 
 /** 웹 → 앱, 응답 없음. 값은 앱에 넘기는 인자 목록이다 */
 export interface NativeNotifications {
-  /** 앱이 웹뷰를 닫는다 */
-  backButtonTapped: [];
   /** 주문 웹뷰에서 앱으로 돌아간다. 어디로 갈지는 앱이 현재 웹뷰 경로를 보고 정한다 */
   navigateBack: [];
   /** 앱의 가게 상세를 연다 */
@@ -18,7 +16,7 @@ export type NativeMethod = keyof NativeNotifications;
 
 let messageIdCounter = 0;
 
-// iOS 동아리 웹뷰는 callbackId가 없으면 메시지를 버리므로, 웹이 응답을 받지 않아도 값을 채워 보낸다
+// iOS 메시지에는 응답을 기다리지 않아도 callbackId를 포함한다.
 const generateMessageId = () => {
   messageIdCounter += 1;
 
