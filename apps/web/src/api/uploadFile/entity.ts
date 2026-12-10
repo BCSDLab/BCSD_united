@@ -1,13 +1,6 @@
 import type { APIResponse } from 'interfaces/APIResponse';
 
-export type UploadDomain =
-  | 'SHOPS'
-  | 'LOST_ITEMS'
-  | 'CLUB'
-  | 'CALLVAN_REPORT'
-  | 'CALLVAN_CHAT'
-  | 'TEAM_RECRUITMENT'
-  | 'coop';
+export type UploadDomain = 'SHOPS' | 'LOST_ITEMS' | 'CALLVAN_REPORT' | 'CALLVAN_CHAT' | 'TEAM_RECRUITMENT' | 'coop';
 
 export interface UploadImage extends APIResponse {
   file_url: string;
