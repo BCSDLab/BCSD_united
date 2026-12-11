@@ -1,0 +1,188 @@
+name: Independent Crashlytics Fix Verification
+
+on:
+  workflow_call:
+    inputs:
+      alert:
+        type: string
+        required: true
+      harness_run_id:
+        type: string
+        required: true
+      publication_artifact:
+        type: string
+        required: true
+    secrets:
+      CRASHLYTICS_ENV:
+        required: true
+      CRASHLYTICS_GITHUB_APP_PRIVATE_KEY:
+        required: true
+      HARNESS_CALLBACK_SECRET:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'BCSDLab/BCSD_united' &&
+      github.event_name == 'workflow_dispatch' &&
+      startsWith(github.ref, 'refs/tags/harness-integration-') &&
+      inputs.harness_run_id != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/crashlytics
+    outputs:
+      head: ${{ steps.request.outputs.head }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: apps/crashlytics/requirements.txt
+      - run: python -m pip install --disable-pip-version-check --require-hashes -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.publication_artifact }}
+          path: ${{ runner.temp }}/publication
+      - name: Prepare source-bound verification request after publication
+        id: request
+        env:
+          AUTOFIX_GITHUB_REPOSITORY: ${{ vars.AUTOFIX_GITHUB_REPOSITORY || 'BCSDLab/KOIN_ANDROID' }}
+          CRASHLYTICS_ENV: ${{ secrets.CRASHLYTICS_ENV }}
+          CRASHLYTICS_GITHUB_APP_PRIVATE_KEY: ${{ secrets.CRASHLYTICS_GITHUB_APP_PRIVATE_KEY }}
+          CRASHLYTICS_ALERT: ${{ inputs.alert }}
+        run: |
+          python -m crashfix.verification prepare \
+            --publication "$RUNNER_TEMP/publication/publication.enc" --input "$RUNNER_TEMP/verification-input.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crashlytics-verification-request
+          path: ${{ runner.temp }}/verification-input.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  verify:
+    needs: prepare
+    runs-on: ${{ vars.AUTOFIX_VERIFY_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    outputs:
+      proof_uploaded: ${{ steps.artifact.outputs.artifact-id != '' }}
+    env:
+      KOIN_VERIFY_IMAGE: ${{ vars.KOIN_VERIFY_IMAGE }}
+      KOIN_VERIFY_REPOSITORY_DIR: ${{ github.workspace }}/_verification_source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Locate or pull the approved immutable verifier image
+        id: image
+        shell: bash
+        run: |
+          if [[ ! "$KOIN_VERIFY_IMAGE" =~ ^[a-z0-9]+([._-]+[a-z0-9]+)*(/[a-z0-9]+([._-]+[a-z0-9]+)*)*@sha256:[a-f0-9]{64}$ ]]; then
+            echo '::notice::Independent verification unavailable: no approved digest-pinned image configured.'
+            exit 0
+          fi
+          if ! timeout --kill-after=5s 15s docker image inspect -- "$KOIN_VERIFY_IMAGE" >/dev/null 2>&1 &&
+             ! timeout --kill-after=10s 120s docker pull -- "$KOIN_VERIFY_IMAGE"; then
+            echo '::notice::Independent verification unavailable: approved image is not available on this runner.'
+            exit 0
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.image.outputs.ready == 'true'
+        with:
+          name: crashlytics-verification-request
+          path: ${{ runner.temp }}/verification-request
+      - uses: actions/checkout@v4
+        if: steps.image.outputs.ready == 'true'
+        with:
+          repository: BCSDLab/KOIN_ANDROID
+          ref: ${{ needs.prepare.outputs.head }}
+          fetch-depth: 0
+          path: _verification_source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.image.outputs.ready == 'true'
+        with:
+          node-version: '24.22.1'
+      - name: Prepare from the immutable base and verify isolated Android snapshots
+        if: steps.image.outputs.ready == 'true'
+        shell: bash
+        run: |
+          export KOIN_VERIFY_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/koin-verifier-cache.XXXXXX")"
+          node apps/crashlytics/verify/external-verify.mjs --prepare \
+            --input "$RUNNER_TEMP/verification-request/verification-input.json" --output "$RUNNER_TEMP/preparation-proof.json"
+          node apps/crashlytics/verify/external-verify.mjs \
+            --input "$RUNNER_TEMP/verification-request/verification-input.json" --output "$RUNNER_TEMP/verification-proof.json"
+      - uses: actions/upload-artifact@v4
+        id: artifact
+        if: steps.image.outputs.ready == 'true'
+        with:
+          name: crashlytics-verifier-result
+          path: ${{ runner.temp }}/verification-proof.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  report:
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/crashlytics
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: apps/crashlytics/requirements.txt
+      - run: python -m pip install --disable-pip-version-check --require-hashes -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.publication_artifact }}
+          path: ${{ runner.temp }}/publication
+      - uses: actions/download-artifact@v4
+        if: needs.verify.outputs.proof_uploaded == 'true'
+        continue-on-error: true
+        with:
+          name: crashlytics-verifier-result
+          path: ${{ runner.temp }}
+      - name: Record actual proof or an explicit unverified result
+        env:
+          AUTOFIX_GITHUB_REPOSITORY: ${{ vars.AUTOFIX_GITHUB_REPOSITORY || 'BCSDLab/KOIN_ANDROID' }}
+          CRASHLYTICS_ENV: ${{ secrets.CRASHLYTICS_ENV }}
+          CRASHLYTICS_GITHUB_APP_PRIVATE_KEY: ${{ secrets.CRASHLYTICS_GITHUB_APP_PRIVATE_KEY }}
+          CRASHLYTICS_ALERT: ${{ inputs.alert }}
+          HARNESS_RUN_ID: ${{ inputs.harness_run_id }}
+          HARNESS_WORKER_ORIGIN: ${{ vars.AUTOFIX_HARNESS_ORIGIN }}
+          HARNESS_CALLBACK_SECRET: ${{ secrets.HARNESS_CALLBACK_SECRET }}
+        run: |
+          python -m crashfix.verification report \
+            --publication "$RUNNER_TEMP/publication/publication.enc" --input "$RUNNER_TEMP/verification-input.json" \
+            --output "$RUNNER_TEMP/verification-proof.json"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: crashlytics-independent-proof
+          path: ${{ runner.temp }}/verification-proof.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true

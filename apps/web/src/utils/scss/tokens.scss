@@ -4,7 +4,7 @@
 // - 한 값에는 이름이 하나다. order-palette에 이미 있는 값은 여기에 다시 정의하지 않는다(예: #d9d9d9는 $star-empty).
 // - 값은 코드에서 실제로 쓰는 값 그대로다. 비슷한 값끼리 합치지 않았으므로 단계 번호가 촘촘한 곳이 있다.
 // - 필요한 값이 없으면 같은 변경에서 여기에 추가한다. 밝기 순서에 맞는 단계 번호를 고르고 기존 이름·값은 바꾸지 않는다.
-// 적용 현황과 일괄 치환: node scripts/development/tokens.mjs report|apply <dir>
+// 적용 현황과 일괄 치환: koin-harness의 pnpm development:tokens report|apply <dir> (https://github.com/SimYunSup/koin-harness)
 
 @forward "order-palette";
 

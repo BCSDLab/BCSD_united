@@ -36,7 +36,7 @@ description: >-
 
 ## 3. 작업 순서
 
-1. **작업 계약을 읽는다.** 작업 파일이 있으면 `pnpm development brief <작업 파일>`로 목표·시나리오·의존성을, `pnpm development next <작업 파일> <상태 파일>`로 다음 할 일과 마지막 실패를 확인한다. 작업 파일에 없는 요구를 임의로 확정하지 않는다.
+1. **작업 계약을 읽는다.** 작업 파일이 있으면 [koin-harness](https://github.com/SimYunSup/koin-harness)의 `pnpm development brief <작업 파일>`로 목표·시나리오·의존성을, `pnpm development next <작업 파일> <상태 파일>`로 다음 할 일과 마지막 실패를 확인한다. 작업 파일에 없는 요구를 임의로 확정하지 않는다.
 2. **화면을 찾는다.** 라우트는 `apps/web/src/routes`, 화면 컴포넌트는 `apps/web/src/components` 아래 기능 폴더에 있다. 그 화면이 이미 쓰는 공용 컴포넌트와 `*.module.scss`를 읽는다.
 3. **범위를 판정한다.** 변경이 디자인 시스템 범위 안인지, 결정을 기다리는지는 운영 문서의 [어떤 변경이 결정을 기다리는가](../../../docs/product-development/README.md#어떤-변경이-결정을-기다리는가) 표로 정한다. 결정이 필요하면 범위 안인 부분은 계속 구현하고, 미정 항목은 [결정 기록](../../../docs/product-development/README.md#결정-기록) 형식의 `proposed` 후보로 낸다. 수락은 표의 결정자가 한다.
 4. **구현한다.** 토큰 → 공용 컴포넌트 → 인접 패턴 순서로 조합한다. 값과 SCSS는 [references/styling.md](./references/styling.md), 컴포넌트 선택과 props는 [references/components.md](./references/components.md)를 따른다.
@@ -49,22 +49,21 @@ description: >-
    pnpm --filter @koin/web typecheck
    ```
 
-   화면은 `pnpm dev:web`으로 띄워 데스크톱 폭과 모바일 폭에서 바뀐 상태를 직접 본다. 작업 파일에 시나리오가 있으면 운영 문서의 [실행 절차](../../../docs/product-development/README.md#실행-절차)대로 `pnpm development run`(상태를 바꾸지 않는다) 또는 `verify`를 실행한다.
+   화면은 `pnpm dev:web`으로 띄워 데스크톱 폭과 모바일 폭에서 바뀐 상태를 직접 본다. 작업 파일에 시나리오가 있으면 [하니스 문서](https://github.com/SimYunSup/koin-harness/blob/main/docs/harness.md)의 실행 절차대로 `pnpm development run`(상태를 바꾸지 않는다) 또는 `verify`를 실행한다.
 
 7. **보고한다.** 실행한 명령과 결과, 실행하지 못한 검사·시나리오·상태(미검증), 새로 쓴 값과 화면 전용으로 둔 값의 이유, 결정을 기다리는 항목을 적는다. 소스만 읽은 것을 화면에서 확인했다고 쓰지 않는다. Figma 프레임·버전은 사람이 Figma 앱에서 만들므로 남은 일로 적는다.
 
 ## 4. 참조 문서
 
-| 작업                                                            | 읽을 문서                                                                                           |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 공용 컴포넌트 선택, props, 화면에서 바꾸지 않는 것              | [references/components.md](./references/components.md)                                              |
-| 실행하는 컴포넌트 문서, 설계 기준과 React API의 구분, 검증 근거 | [디자인 시스템 문서와 검증](./references/design-system-harness.md)                                  |
-| 색·글자 크기·모서리 값, SCSS 작성, 모바일 분기                  | [references/styling.md](./references/styling.md). 토큰 이름은 `apps/web/src/utils/scss/tokens.scss` |
-| 로딩·빈 상태·오류·로그인 필요·비활성·긴 문구                    | [references/states.md](./references/states.md)                                                      |
-| 화면 문구, 기준이 있는지 모르는 영역                            | [coverage-gaps.md](./coverage-gaps.md)                                                              |
-| 범위 판정, 역할, 결정 기록 형식, 반복 지적의 반영               | [제품 개발 운영](../../../docs/product-development/README.md)                                       |
-| 화면 이동(`ROUTES`), 오류 표시(`showToast`), 페이지 loader      | CONTRIBUTING.md의 [코드 규칙](../../../CONTRIBUTING.md#코드-규칙)                                   |
-| 작업 파일, 고정 커밋 실행, 증거, 검증·리뷰 상태                 | 운영 문서의 [하니스](../../../docs/product-development/README.md#하니스)                            |
+| 작업                                                       | 읽을 문서                                                                                           |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 공용 컴포넌트 선택, props, 화면에서 바꾸지 않는 것         | [references/components.md](./references/components.md)                                              |
+| 색·글자 크기·모서리 값, SCSS 작성, 모바일 분기             | [references/styling.md](./references/styling.md). 토큰 이름은 `apps/web/src/utils/scss/tokens.scss` |
+| 로딩·빈 상태·오류·로그인 필요·비활성·긴 문구               | [references/states.md](./references/states.md)                                                      |
+| 화면 문구, 기준이 있는지 모르는 영역                       | [coverage-gaps.md](./coverage-gaps.md)                                                              |
+| 범위 판정, 역할, 결정 기록 형식, 반복 지적의 반영          | [제품 개발 운영](../../../docs/product-development/README.md)                                       |
+| 화면 이동(`ROUTES`), 오류 표시(`showToast`), 페이지 loader | CONTRIBUTING.md의 [코드 규칙](../../../CONTRIBUTING.md#코드-규칙)                                   |
+| 작업 파일, 고정 커밋 실행, 증거, 검증·리뷰 상태            | 운영 문서의 [하니스](https://github.com/SimYunSup/koin-harness/blob/main/docs/harness.md)           |
 
 ## 5. 스킬 유지
 
@@ -73,4 +72,4 @@ description: >-
 - 새로 알게 된 것은 가장 좁은 곳에 둔다: 기계적으로 판정되면 린트 설정, 판단이 필요하면 해당 `references` 문서, 기준이 없으면 [coverage-gaps.md](./coverage-gaps.md).
 - `references`에는 소스에서 확인되는 사실만 적는다. 토큰 이름·값, 운영 문서의 표를 옮겨 적지 않는다.
 - 규칙은 "깔끔하게" 같은 형용사가 아니라 관찰 가능한 문장으로 적는다.
-- 컴포넌트 props나 경로가 바뀌면 같은 변경에서 이 스킬을 고치고, 저장소 루트에서 `node scripts/development/docs-check.mjs <스킬 파일>`로 경로를 확인한다.
+- 컴포넌트 props나 경로가 바뀌면 같은 변경에서 이 스킬을 고치고, [koin-harness](https://github.com/SimYunSup/koin-harness)에서 `pnpm development:docs <스킬 파일>`로 경로를 확인한다.
