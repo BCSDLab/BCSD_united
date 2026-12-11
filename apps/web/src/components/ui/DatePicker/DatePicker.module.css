@@ -1,0 +1,239 @@
+.trigger,
+.popover,
+.modal {
+  --date-accent: #7d08a4;
+  --date-accent-strong: #980ac9;
+  --date-tint: #f5ebff;
+  --date-line: #e5e5e5;
+  --date-text: #252525;
+  --date-muted: #64616c;
+  --date-paper: #fff;
+
+  box-sizing: border-box;
+  color: var(--date-text);
+  font: inherit;
+}
+
+.picker {
+  display: inline-grid;
+  max-inline-size: 100%;
+  vertical-align: middle;
+}
+
+.trigger {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65em;
+  max-inline-size: 100%;
+  min-block-size: 2.75em;
+  padding: 0.35em 0.75em 0.35em 0.4em;
+  border: 1px solid var(--date-line);
+  border-radius: 0.875em;
+  background: var(--date-paper);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+}
+
+.trigger[data-empty] {
+  color: var(--date-muted);
+  font-weight: 500;
+}
+
+.trigger:not(:disabled):is(:hover, [aria-expanded="true"]) {
+  border-color: #ddb1fe;
+  background: #fcf7ff;
+}
+
+.trigger:disabled {
+  background: #f5f5f5;
+  cursor: not-allowed;
+}
+
+.trigger__icon {
+  display: grid;
+  inline-size: 2.15em;
+  aspect-ratio: 1;
+  place-items: center;
+  color: var(--date-accent);
+  background: var(--date-tint);
+  border-radius: 0.65em;
+}
+
+.trigger__icon svg,
+.trigger__chevron,
+.calendar__arrow svg {
+  inline-size: 1.15em;
+  block-size: 1.15em;
+}
+
+.trigger__value {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.trigger__chevron {
+  color: var(--date-muted);
+}
+
+.trigger[aria-expanded="true"] .trigger__chevron {
+  transform: rotate(180deg);
+}
+
+.popover,
+.modal {
+  inline-size: min(calc(100vi - 1.5rem), 21rem);
+  max-block-size: calc(100dvb - 1.5rem);
+  overflow: auto;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--date-line);
+  border-radius: 1.125rem;
+  background: var(--date-paper);
+  box-shadow: 0 0.625rem 2rem rgb(37 20 49 / 14%);
+}
+
+@supports (position-area: block-end span-inline-end) {
+  .popover {
+    inset: auto;
+    position-area: block-end span-inline-end;
+    inline-size: min(calc(100vi - 3rem), 21rem);
+    position-try-fallbacks:
+      flip-inline,
+      flip-block,
+      flip-block flip-inline;
+    justify-self: start;
+    margin-block: 0.375rem;
+  }
+}
+
+.modal::backdrop {
+  background: rgb(31 31 31 / 42%);
+}
+
+.modal__content {
+  min-inline-size: 0;
+}
+
+.modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.875rem 0.875rem 0;
+}
+
+.modal__header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.calendar {
+  padding: clamp(0.625rem, 3vi, 0.875rem);
+}
+
+.calendar__header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block-end: 0.5rem;
+  padding: 0.3rem;
+  border-radius: 0.875rem;
+  background: #faf7fc;
+}
+
+.calendar__month {
+  margin: 0;
+  color: var(--date-text);
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.calendar__arrow {
+  display: grid;
+  inline-size: 2.25em;
+  aspect-ratio: 1;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.65rem;
+  color: var(--date-accent);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.calendar__arrow:hover {
+  background: var(--date-tint);
+}
+
+.calendar__table {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0.125rem;
+  text-align: center;
+}
+
+.calendar__table th {
+  padding-block: 0.35em;
+  color: var(--date-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.calendar__day,
+.calendar__other-day {
+  display: grid;
+  inline-size: min(100%, 2.5rem);
+  aspect-ratio: 1;
+  place-items: center;
+  margin-inline: auto;
+  border: 0;
+  border-radius: 0.65rem;
+  color: var(--date-text);
+  background: transparent;
+  font: inherit;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar__other-day {
+  color: #858585;
+}
+
+.calendar__day {
+  padding: 0;
+  cursor: pointer;
+}
+
+.calendar__day:hover,
+.calendar__day[aria-current="date"] {
+  background: var(--date-tint);
+  color: var(--date-accent);
+}
+
+.calendar__day[aria-current="date"] {
+  box-shadow: inset 0 0 0 1px #ddb1fe;
+  font-weight: 700;
+}
+
+.calendar__day[aria-pressed="true"] {
+  background: var(--date-accent-strong);
+  color: var(--date-paper);
+  font-weight: 700;
+}
+
+.trigger:focus-visible,
+.calendar__arrow:focus-visible,
+.calendar__day:focus-visible {
+  outline: 2px solid var(--date-accent);
+  outline-offset: 2px;
+}

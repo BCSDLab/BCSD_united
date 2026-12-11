@@ -1,0 +1,76 @@
+@use "src/utils/scss/tokens" as tokens;
+
+.checkbox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 28px;
+  cursor: pointer;
+
+  &--disabled {
+    cursor: not-allowed;
+  }
+
+  &__input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  &__indicator {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 2px solid tokens.$neutral-400;
+    border-radius: 2px;
+    background-color: tokens.$white;
+    color: tokens.$white;
+  }
+
+  &__check {
+    visibility: hidden;
+  }
+
+  &__label {
+    color: tokens.$neutral-800;
+    font-size: tokens.$font-size-16;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+  }
+
+  &--disabled &__label {
+    opacity: 0.4;
+  }
+
+  &__input:checked + &__indicator {
+    border-color: tokens.$primary-500;
+    background-color: tokens.$primary-500;
+  }
+
+  &__input:checked + &__indicator &__check {
+    visibility: visible;
+  }
+
+  &:hover &__input:checked:not(:disabled) + &__indicator {
+    border-color: tokens.$primary-600;
+    background-color: tokens.$primary-600;
+  }
+
+  &__input:checked:disabled + &__indicator {
+    border-color: tokens.$neutral-400;
+    background-color: tokens.$neutral-400;
+  }
+
+  &__input:focus-visible + &__indicator {
+    outline: 2px solid tokens.$primary-300;
+    outline-offset: 2px;
+  }
+}

@@ -1,0 +1,116 @@
+.weekly-calendar {
+  --weekly-calendar-ink: #1f1f1f;
+  --weekly-calendar-muted: #727272;
+  --weekly-calendar-disabled: #8e8e8e;
+  --weekly-calendar-accent: #7d08a4;
+  --weekly-calendar-on-accent: #fff;
+  --weekly-calendar-hover: #f5ebff;
+
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--weekly-calendar-ink);
+}
+
+.weekly-calendar__legend {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.weekly-calendar__days {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.weekly-calendar__day {
+  position: relative;
+  display: grid;
+}
+
+.weekly-calendar__input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.weekly-calendar__input:disabled {
+  cursor: not-allowed;
+}
+
+.weekly-calendar__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding-block: 0.25rem;
+  border-radius: 0.5rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.weekly-calendar__weekday {
+  color: var(--weekly-calendar-muted);
+  font-size: 0.8125rem;
+}
+
+.weekly-calendar__date {
+  display: grid;
+  min-inline-size: 1lh;
+  aspect-ratio: 1;
+  place-items: center;
+  padding: 0.125em;
+  border-radius: 50%;
+  font-size: 1rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.weekly-calendar__input:not(:disabled):hover + .weekly-calendar__cell {
+  background: var(--weekly-calendar-hover);
+}
+
+.weekly-calendar__input:focus-visible + .weekly-calendar__cell {
+  outline: 2px solid var(--weekly-calendar-accent);
+  outline-offset: -2px;
+}
+
+.weekly-calendar__input[aria-current="date"] + .weekly-calendar__cell .weekly-calendar__weekday {
+  color: var(--weekly-calendar-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.weekly-calendar__input:checked + .weekly-calendar__cell .weekly-calendar__date {
+  background: var(--weekly-calendar-accent);
+  color: var(--weekly-calendar-on-accent);
+}
+
+.weekly-calendar__input:disabled + .weekly-calendar__cell {
+  color: var(--weekly-calendar-disabled);
+}
+
+.weekly-calendar__input:disabled + .weekly-calendar__cell .weekly-calendar__weekday {
+  color: var(--weekly-calendar-disabled);
+}
+
+.weekly-calendar__input:disabled:checked + .weekly-calendar__cell .weekly-calendar__date {
+  background: var(--weekly-calendar-disabled);
+}
+
+@media (forced-colors: active) {
+  .weekly-calendar__input:checked + .weekly-calendar__cell .weekly-calendar__date {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+}

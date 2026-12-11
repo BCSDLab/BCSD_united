@@ -1,0 +1,84 @@
+@use "src/utils/scss/tokens" as tokens;
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: 3rem;
+  padding: 8px 8px 8px 16px;
+  border-radius: tokens.$radius-8;
+  background-color: tokens.$neutral-500;
+  color: tokens.$white;
+  font-family: Pretendard, sans-serif;
+
+  &--with-action {
+    padding-right: 12px;
+  }
+
+  &__content {
+    display: flex;
+    flex: 1;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+    padding-bottom: 1px;
+  }
+
+  &__icon {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 20px;
+    height: 21px;
+    padding-top: 1px;
+
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    &--info {
+      color: tokens.$sub-400;
+    }
+
+    &--success {
+      color: tokens.$success-400;
+    }
+
+    &--error {
+      color: tokens.$danger-700;
+    }
+  }
+
+  &__message {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: tokens.$font-size-14;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+  }
+
+  &__action {
+    flex-shrink: 0;
+    box-sizing: border-box;
+    min-block-size: 2.25rem;
+    padding: 8px 20px 10px;
+    border: 0;
+    border-radius: tokens.$radius-full;
+    background-color: tokens.$neutral-600;
+    color: tokens.$white;
+    font-family: inherit;
+    font-size: tokens.$font-size-14;
+    font-weight: tokens.$font-weight-medium;
+    line-height: 1.6;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+}

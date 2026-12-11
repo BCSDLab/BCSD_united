@@ -1,0 +1,123 @@
+@use "src/utils/scss/tokens" as tokens;
+
+.text-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  &__title {
+    color: tokens.$neutral-800;
+    font-size: tokens.$font-size-16;
+    font-weight: tokens.$font-weight-semibold;
+    line-height: 1.6;
+  }
+
+  &__counter,
+  &__timer {
+    flex-shrink: 0;
+    color: tokens.$neutral-500;
+    font-size: tokens.$font-size-12;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+  }
+
+  &__counter {
+    margin-left: auto;
+  }
+
+  &__surface {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__control {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: none;
+    color: tokens.$neutral-800;
+    font-family: inherit;
+    font-size: tokens.$font-size-14;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+
+    &::placeholder {
+      color: tokens.$neutral-500;
+    }
+  }
+
+  &--default &__surface,
+  &--time &__surface {
+    padding: 8px 12px;
+    border-radius: tokens.$radius-16;
+    background-color: tokens.$white;
+  }
+
+  &--default &__control {
+    resize: none;
+  }
+
+  &--underline &__surface {
+    padding-bottom: 4px;
+    border-bottom: 1px solid tokens.$neutral-300;
+  }
+
+  &--underline &__control {
+    height: 22px;
+  }
+
+  &--warning#{&}--default &__surface,
+  &--warning#{&}--time &__surface {
+    box-shadow: inset 0 0 0 1px tokens.$primary-500;
+  }
+
+  &--error#{&}--default &__surface,
+  &--error#{&}--time &__surface {
+    box-shadow: inset 0 0 0 1px tokens.$danger-700;
+  }
+
+  &--warning#{&}--underline &__surface {
+    border-bottom-color: tokens.$primary-500;
+  }
+
+  &--error#{&}--underline &__surface {
+    border-bottom-color: tokens.$danger-700;
+  }
+
+  &__feedback {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    margin: 0;
+    padding: 0 4px;
+    font-size: tokens.$font-size-12;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+  }
+
+  &--warning &__feedback {
+    color: tokens.$primary-600;
+  }
+
+  &--error &__feedback {
+    color: tokens.$danger-700;
+  }
+
+  &__feedback-icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+  }
+}
