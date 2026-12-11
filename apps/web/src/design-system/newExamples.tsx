@@ -323,7 +323,7 @@ export const newExamples = [
       ['disabled', '고를 수 없는 항목.'],
     ],
     importCode: "import Dropdown from 'components/ui/Dropdown';",
-    code: '<Dropdown aria-label=\"모집 분류\" options={[{ label: \"알고리즘 모임\", value: \"algo\", kind: \"study\" }]} />',
+    code: '<Dropdown aria-label="모집 분류" options={[{ label: "알고리즘 모임", value: "algo", kind: "study" }]} />',
     preview: (
       <div className={styles.catalog__sample}>
         <Dropdown aria-label="모집 분류" options={groupedOptions} placeholder="모집 유형을 골라 주세요" />
