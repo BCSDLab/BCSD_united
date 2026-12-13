@@ -162,7 +162,12 @@ class _ToolPage(NamedTuple):
     more: bool = False
 
 
-def _list_output(result, offset, limit, fits):
+def _list_output(result, offset, limit, fits, *, minimum=False):
+    if minimum:
+        if offset >= len(result):
+            return _ToolPage('[]')
+        item = _tool_json(result[offset])
+        return _list_page(item, offset + 1, len(result))
     items = []
     size = 2  # Array brackets.
     for index in range(offset, len(result)):
@@ -177,11 +182,17 @@ def _list_output(result, offset, limit, fits):
             return _ToolPage(complete)
 
     def page(count):
-        return ('{"truncated":true,"results":[' + ','.join(items[:count])
-                + f'],"next_offset":{offset + count}}}')
+        return _list_page(','.join(items[:count]), offset + count, len(result))
 
-    count = _fitting_end(1, len(items), lambda count: fits(page(count)))
-    return _ToolPage(page(count), more=True) if count is not None else None
+    count = _fitting_end(1, len(items), lambda count: fits(page(count).output))
+    return page(count) if count is not None else None
+
+
+def _list_page(items, index, total, text_offset=0):
+    if index == total:
+        return _ToolPage('[' + items + ']')
+    tail = f',"next_text_offset":{text_offset}' if text_offset else ''
+    return _ToolPage(f'{{"truncated":true,"results":[{items}],"next_offset":{index}{tail}}}', more=True)
 
 
 def _source_guidance(sources, checkout, path):
@@ -214,27 +225,66 @@ def _source_guidance(sources, checkout, path):
     return guides
 
 
-def _guidance_entries(sources, checkout, guidance):
-    entries = []
-    for guide in guidance:
+def _guidance_output(sources, checkout, guidance, cached, offset, text_offset, limit, fits, *, minimum=False):
+    items = []
+    page = _ToolPage('[]') if offset == len(guidance) and not text_offset else None
+    for index in range(offset, len(guidance)):
+        guide = guidance[index]
         path = guide['path']
-        if 'text' not in guide:
-            try:
-                guide = {'path': path, 'text': sources.read(checkout, path, 1, 240)}
-            except (ValueError, OSError):
-                entries.append(guide)
+        if 'text' in guide:
+            text = guide['text']
+        else:
+            if index not in cached:
+                try:
+                    cached[index] = sources.read(checkout, path, 1, 240)
+                except (ValueError, OSError):
+                    cached[index] = ''
+            text = cached[index]
+        if text_offset and text_offset >= len(text):
+            return _ToolPage('{"error":"Guidance text offset is outside this guide."}')
+
+        def encode_entry(end):
+            entry = {'path': path}
+            if text:
+                entry['text'] = text[text_offset:end]
+                if text_offset or end < len(text):
+                    entry['text_offset'] = text_offset
+            return _tool_json(entry)
+
+        prefix = ','.join(items) + ',' if items else ''
+
+        def candidate(end):
+            content = prefix + encode_entry(end)
+            if end < len(text):
+                return _list_page(content, index, len(guidance), end)
+            return _list_page(content, index + 1, len(guidance))
+
+        if minimum:
+            return candidate(min(text_offset + 1, len(text)))
+        if len(text) - text_offset <= limit:
+            complete = candidate(len(text))
+            if fits(complete.output):
+                page = complete
+                items.append(encode_entry(len(text)))
+                text_offset = 0
                 continue
-        if len(_tool_json(guide).encode()) <= MAX_TOOL_RESULT_BYTES_PER_ROUND // 2:
-            entries.append(guide)
-            continue
-        text = guide['text']
-        for start in range(0, len(text), MIN_SOURCE_PAGE_CHARS):
-            entries.append({'path': path, 'text_offset': start,
-                            'text': text[start:start + MIN_SOURCE_PAGE_CHARS]})
-    return entries
+        end = _fitting_end(text_offset + 1, min(len(text) - 1, text_offset + limit),
+                           lambda end: fits(candidate(end).output))
+        return candidate(end) if end is not None else page
+    return page
 
 
-def _read_output(file, guidance, offset, limit, fits):
+def _read_output(file, guidance, offset, limit, fits, *, minimum=False):
+    if minimum:
+        end = min(offset + 1, len(file))
+        result = {'file': file[offset:end]}
+        if guidance:
+            result['guidance_next_offset'] = 0
+        else:
+            result['guidance'] = []
+        if end < len(file):
+            result['next_offset'] = end
+        return _ToolPage(_tool_json(result), more=end < len(file) or bool(guidance))
     entries = [_tool_json({'path': guide['path']}) for guide in guidance]
     guide_field = ',"guidance":[' + ','.join(entries) + ']'
     guide_cursor = ',"guidance_next_offset":0' if guidance else ''
@@ -318,7 +368,9 @@ class _SourceLookups:
             args = json.loads(call['arguments'])
             name = call['name']
             checkout, offset = args['checkout'], args['offset']
-            if checkout not in ('production', 'release') or type(offset) is not int or offset < 0:
+            text_offset = args['text_offset'] if name == 'list_guidance' else 0
+            if (checkout not in ('production', 'release') or type(offset) is not int or offset < 0
+                    or type(text_offset) is not int or text_offset < 0):
                 raise ValueError('Invalid source checkout or offset')
             key = (name, checkout)
             if name in ('read_file', 'list_guidance'):
@@ -343,21 +395,24 @@ class _SourceLookups:
                 if name == 'list_guidance':
                     if key not in self.guidance:
                         page = _ToolPage('{"error":"Read the source file before requesting its guidance."}')
-                        return None, offset, lambda limit, fits: page
-                    entries = _guidance_entries(self.sources, checkout, self.guidance[key])
-                    self.renderers[key] = (partial(_list_output, entries), None)
+                        return None, offset, lambda limit, fits, *, minimum=False: page
+                    guidance = self.guidance[key]
+                    self.renderers[key] = (partial(_guidance_output, self.sources, checkout, guidance, {}),
+                                           len(guidance))
                 else:
                     if self.used == MAX_TOOLS:
-                        return None, offset, lambda limit, fits: _ToolPage(_TOOL_LIMIT_RESULT)
+                        return None, offset, lambda limit, fits, *, minimum=False: _ToolPage(_TOOL_LIMIT_RESULT)
                     self.used += 1
                     self.renderers[key] = self._load(key)
-            renderer, file_length = self.renderers[key]
-            if file_length is not None and offset > file_length:
+            renderer, cursor_end = self.renderers[key]
+            if cursor_end is not None and (offset > cursor_end or (offset == cursor_end and text_offset)):
                 raise ValueError('Source offset past end of range')
+            if name == 'list_guidance':
+                return key, (offset, text_offset), partial(renderer, offset, text_offset)
             return key, offset, partial(renderer, offset)
         except (ValueError, KeyError, TypeError, OSError):
             page = _ToolPage('{"error":"Invalid source tool arguments or inaccessible source."}')
-            return None, 0, lambda limit, fits: page
+            return None, 0, lambda limit, fits, *, minimum=False: page
 
     def delivered(self, key, offset, output):
         if key is None:
@@ -371,9 +426,12 @@ class _SourceLookups:
         result = json.loads(output)
         if isinstance(result, dict):
             if 'next_offset' in result:
-                self._defer((key, result['next_offset']))
+                cursor = result['next_offset']
+                if key[0] == 'list_guidance':
+                    cursor = (cursor, result.get('next_text_offset', 0))
+                self._defer((key, cursor))
             if 'guidance_next_offset' in result:
-                self._defer((('list_guidance', *key[1:3]), result['guidance_next_offset']))
+                self._defer((('list_guidance', *key[1:3]), (result['guidance_next_offset'], 0)))
 
     def _defer(self, page):
         if page not in self.sent:
@@ -389,57 +447,66 @@ def _tool_batch(lookups, calls, encoding, token_limit):
     byte_sizes = [len(message['output'].encode()) for message in messages]
     token_sizes = [_tool_tokens(encoding, message) for message in messages]
     free_bytes = byte_limit - sum(byte_sizes)
-    free_tokens = None if token_limit is None else token_limit - sum(token_sizes)
+    free_tokens = token_limit - sum(token_sizes)
+    pages = [None] * len(calls)
 
-    def render(index, renderer, byte_cap, token_cap):
+    def cost(index, page):
+        message = _tool_message(messages[index]['call_id'], page.output)
+        return message, len(page.output.encode()), _tool_tokens(encoding, message)
+
+    def install(index, page, message, size, tokens):
         nonlocal free_bytes, free_tokens
+        free_bytes += byte_sizes[index] - size
+        free_tokens += token_sizes[index] - tokens
+        messages[index] = message
+        pages[index] = page
+        byte_sizes[index] = size
+        token_sizes[index] = tokens
+
+    def expand(index, renderer, byte_cap, token_cap):
         call_id = messages[index]['call_id']
 
         def fits(output):
             return (len(output.encode()) <= byte_cap and
-                    (token_cap is None or
-                     _tool_tokens(encoding, _tool_message(call_id, output)) <= token_cap))
+                    _tool_tokens(encoding, _tool_message(call_id, output)) <= token_cap)
 
         page = renderer(byte_cap, fits)
         if page is None or not fits(page.output):
-            return True
-        output = page.output
+            return
         current = messages[index]['output']
         if current.startswith('{"file":'):
-            old_page, new_page = json.loads(current), json.loads(output)
+            old_page, new_page = json.loads(current), json.loads(page.output)
             if len(new_page['file']) < len(old_page['file']):
-                return True  # Expanding guidance must not shrink an already served source page.
-        message = _tool_message(call_id, output)
-        size = len(output.encode())
-        tokens = _tool_tokens(encoding, message)
-        free_bytes += byte_sizes[index] - size
-        if free_tokens is not None:
-            free_tokens += token_sizes[index] - tokens
-        messages[index] = message
-        byte_sizes[index] = size
-        token_sizes[index] = tokens
-        return page.more
+                return  # Expanding guidance must not shrink an already served source page.
+        install(index, page, *cost(index, page))
 
-    # Give each call a fair share, then expand results with omitted content
-    # using the unused space. Render again from the same lookup result.
-    resolved = []
-    deferred = []
-    for index, call in enumerate(calls):
-        byte_cap = max(byte_sizes[index], min(byte_sizes[index] + free_bytes, byte_limit // len(calls)))
-        token_cap = None if free_tokens is None else max(
-            token_sizes[index], min(token_sizes[index] + free_tokens, token_limit // len(calls)),
-        )
-        key, offset, renderer = lookups.resolve(call)
-        resolved.append((key, offset))
-        if render(index, renderer, byte_cap, token_cap):
-            deferred.append((index, renderer))
-    if free_bytes < 0 or (free_tokens is not None and free_tokens < 0):
+    resolved = [lookups.resolve(call) for call in calls]
+    minima = []
+    for index, (_, _, renderer) in enumerate(resolved):
+        page = renderer(byte_limit, lambda output: True, minimum=True)
+        message, size, tokens = cost(index, page)
+        if size <= byte_sizes[index] and tokens <= token_sizes[index]:
+            install(index, page, message, size, tokens)
+        else:
+            minima.append((index, page, message, size, tokens))
+    # Empty results shrink the retry reserve before we admit nonempty pages.
+    # Reserve one useful page per call before spending any space on expansion.
+    for index, page, message, size, tokens in minima:
+        if size <= byte_sizes[index] + free_bytes and tokens <= token_sizes[index] + free_tokens:
+            install(index, page, message, size, tokens)
+    if free_bytes < 0 or free_tokens < 0:
         return None
-    for index, renderer in deferred:
-        if free_bytes and (free_tokens is None or free_tokens):
-            render(index, renderer, byte_sizes[index] + free_bytes,
-                   None if free_tokens is None else token_sizes[index] + free_tokens)
-    for (key, offset), message in zip(resolved, messages):
+
+    for spill in (False, True):
+        for index, (_, _, renderer) in enumerate(resolved):
+            if pages[index] is not None and not pages[index].more:
+                continue
+            slack_bytes, slack_tokens = byte_sizes[index] + free_bytes, token_sizes[index] + free_tokens
+            if not spill:
+                slack_bytes = max(byte_sizes[index], min(slack_bytes, byte_limit // len(calls)))
+                slack_tokens = max(token_sizes[index], min(slack_tokens, token_limit // len(calls)))
+            expand(index, renderer, slack_bytes, slack_tokens)
+    for (key, offset, _), message in zip(resolved, messages):
         lookups.delivered(key, offset, message['output'])
     return messages, sum(token_sizes)
 
@@ -471,9 +538,10 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
             'type': 'integer', 'description': 'Start at 0; use next_offset with the same checkout and query.',
         }}),
         ('list_guidance', {'checkout': checkout_arg, 'path': {'type': 'string'}, 'offset': {
+            'type': 'integer', 'description': 'Guide index: use guidance_next_offset from read_file or next_offset.',
+        }, 'text_offset': {
             'type': 'integer', 'description': (
-                'Use guidance_next_offset from read_file, or next_offset from this tool, with the same source path. '
-                'Pages include guidance text; text_offset identifies chunks within the same guide. '
+                'Unicode offset within the guide: start at 0, then use next_text_offset if present. '
                 'For path-only entries, use read_file with a narrow line range.'
             ),
         }}),
@@ -496,7 +564,6 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
         except ValueError as error:
             raise AnalysisError(str(error)) from None
         final_round = finalize or lookups.exhausted or round_index == MAX_ROUNDS - 1
-        tool_tokens = None
         if not final_round and next_input is not None:
             # Both requests carry the current context. Only the final one carries
             # the new evidence; limit that growth instead of repeating past usage.
@@ -511,7 +578,6 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
                 final_round = True
             else:
                 allowance = lookup_output
-                tool_tokens = growth - lookup_output
         body = {
             'model': model,
             'instructions': ANALYSIS_INSTRUCTIONS,
@@ -557,7 +623,11 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
             return proposal
         if final_round:
             raise AnalysisError('Model requested tools in the final analysis round')
-        batch = _tool_batch(lookups, calls, encoding, tool_tokens)
+        usage = data['usage']
+        continuation = usage['input_tokens'] + usage['output_tokens']
+        # Reserve the final request using measured usage, not the lookup's cap.
+        tool_tokens = budget.input_limit - budget.input_tokens - continuation - final_instruction_tokens
+        batch = _tool_batch(lookups, calls, encoding, tool_tokens) if tool_tokens > 0 else None
         if batch is None:
             # Do not pass partial call/result groups when responses cannot fit.
             finalize = True
@@ -565,6 +635,5 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
         messages, result_tokens = batch
         inputs.extend(data['output'])
         inputs.extend(messages)
-        usage = data['usage']
-        next_input = usage['input_tokens'] + usage['output_tokens'] + result_tokens
+        next_input = continuation + result_tokens
     raise AnalysisError('Investigation round budget exhausted')

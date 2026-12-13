@@ -345,7 +345,8 @@ def test_tight_token_budget_delivers_empty_parallel_searches(tmp_path, alert, mo
     monkeypatch.setattr(module, 'MAX_INPUT_TOKENS',
                         40_000 + 2 * (40_060 + first_result_tokens) + final_instruction_tokens + growth)
 
-    batch = {'status': 'completed', 'usage': usage(input_tokens=40_200), 'output': [
+    batch = {'status': 'completed', 'usage': usage(input_tokens=40_060 + first_result_tokens,
+                                                  output_tokens=tool_tokens), 'output': [
         call('search_code', {'checkout': 'production', 'query': query, 'offset': 0}, query)
         for query in queries
     ]}
@@ -356,6 +357,37 @@ def test_tight_token_budget_delivers_empty_parallel_searches(tmp_path, alert, mo
     assert [(item['call_id'], json.loads(item['output'])) for item in outputs] == [
         (query, []) for query in queries
     ]
+
+
+@pytest.mark.parametrize('large_first', [True, False])
+def test_final_round_reserves_a_first_page_for_each_list(tmp_path, alert, monkeypatch, large_first):
+    import crashfix.analysis as module
+
+    monkeypatch.setattr(module, 'MAX_ROUNDS', 2)
+    sources = Sources(tmp_path)
+    large = [f'app/{index:02d}/' + 'x' * 580 + '.kt' for index in range(38)]
+    small = ['app/' + 's' * 980 + '.kt']
+    sources.list_files = lambda checkout: large if checkout == 'production' else small
+    sources.search = lambda checkout, query: []
+    listing = {
+        'large': call('list_files', {'checkout': 'production', 'offset': 0}, 'large'),
+        'small': call('list_files', {'checkout': 'release', 'offset': 0}, 'small'),
+    }
+    empty = [call('search_code', {'checkout': 'production', 'query': f'none-{index}', 'offset': 0},
+                  f'empty-{index}') for index in range(30)]
+    first, last = ('large', 'small') if large_first else ('small', 'large')
+    session = Session([{'status': 'completed', 'usage': usage(),
+                        'output': [listing[first], *empty, listing[last]]}, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, sources) == proposal()
+    final = session.calls[-1][1]['json']
+    assert final['tool_choice'] == 'none'
+    outputs = {item['call_id']: item['output'] for item in final['input'][-32:]}
+    assert sum(len(output.encode()) for output in outputs.values()) <= 16 * 1024
+    assert json.loads(outputs['small']) == small
+    assert all(json.loads(outputs[f'empty-{index}']) == [] for index in range(30))
+    page = json.loads(outputs['large'])
+    assert page['results'] == large[:page['next_offset']]
+    assert 1 < page['next_offset'] < len(large)
 
 
 def test_final_round_receives_both_parallel_lists_when_their_total_fits(tmp_path, alert, monkeypatch):
@@ -451,7 +483,7 @@ def test_parallel_read_can_resume_omitted_guide_text_after_lookup_limit(tmp_path
                     else:
                         continuation.append(call('list_guidance', {
                             'checkout': 'production', 'path': path.as_posix(),
-                            'offset': page['guidance_next_offset'],
+                            'offset': page['guidance_next_offset'], 'text_offset': 0,
                         }, guide['path']))
                 assert len(continuation) == 1
                 return Response({'status': 'completed', 'usage': usage(), 'output': continuation})
@@ -472,11 +504,11 @@ def test_list_guidance_can_page_a_single_oversized_unicode_body(tmp_path, alert)
     text = '한🙂"\\' * 4_000
     (tmp_path / guide).write_text(text + '\n', encoding='utf-8')
     chunks = []
-    offset = 0
+    offset = text_offset = 0
 
     class PagingSession:
         def post(self, url, **kwargs):
-            nonlocal offset
+            nonlocal offset, text_offset
             outputs = [item['output'] for item in kwargs['json']['input']
                        if item.get('type') == 'function_call_output']
             if not outputs:
@@ -496,10 +528,12 @@ def test_list_guidance_can_page_a_single_oversized_unicode_body(tmp_path, alert)
                         chunks.append(entry['text'])
                     if isinstance(page, list):
                         return Response(answer())
-                    assert page['next_offset'] == offset + len(entries) > offset
-                    offset = page['next_offset']
+                    assert page['next_offset'] == offset == 0
+                    assert page['next_text_offset'] == sum(map(len, chunks)) > text_offset
+                    text_offset = page['next_text_offset']
                 invocation = call('list_guidance', {'checkout': 'production', 'path': SOURCE,
-                                                    'offset': offset}, f'guidance-{offset}')
+                                                    'offset': offset, 'text_offset': text_offset},
+                                  f'guidance-{offset}-{text_offset}')
             return Response({'status': 'completed', 'usage': usage(), 'output': [invocation]})
 
     assert analyze(PagingSession(), 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
@@ -574,15 +608,21 @@ def test_oversized_guidance_paths_can_be_paged_without_blocking_source(tmp_path,
                 return Response(answer())
             else:
                 seen.extend(page['results'])
-                assert page['next_offset'] == len(seen) > offset
                 offset = page['next_offset']
+            text_offset = page.get('next_text_offset', 0)
             return Response({'status': 'completed', 'usage': usage(), 'output': [
                 call('list_guidance', {'checkout': 'production', 'path': path.as_posix(),
-                                       'offset': offset}, f'guide-{offset}'),
+                                       'offset': offset, 'text_offset': text_offset},
+                     f'guide-{offset}-{text_offset}'),
             ]})
 
     assert analyze(PagingSession(), 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
-    assert seen == expected
+    recovered = {}
+    for entry in seen:
+        text = recovered.get(entry['path'], '')
+        assert entry.get('text_offset', 0) == len(text)
+        recovered[entry['path']] = text + entry['text']
+    assert list(recovered.items()) == [(entry['path'], entry['text']) for entry in expected]
 
 
 def test_last_source_read_keeps_short_file_whole_when_guidance_nearly_fills_page(tmp_path, alert, monkeypatch):
@@ -896,6 +936,41 @@ def test_previous_large_growth_does_not_block_a_smaller_lookup(tmp_path, alert, 
     assert page['results'] == hits[:page['next_offset']]
 
 
+def test_unused_lookup_output_allowance_goes_to_evidence_before_final_answer(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+
+    monkeypatch.setattr(module, 'MAX_ROUNDS', 3)
+    sources = Sources(tmp_path)
+    encoding = module.analysis_encoding('model')
+
+    def message_tokens(identifier, output):
+        message = {'type': 'function_call_output', 'call_id': identifier, 'output': output}
+        return len(encoding.encode_ordinary(json.dumps(message, separators=(',', ':')))) + 8
+
+    paths = [f'app/src/main/java/example/{index:03d}/RestaurantOpeningHoursProvider.kt'
+             for index in range(90)]
+    result_tokens = message_tokens('paths', json.dumps(paths, separators=(',', ':')))
+    assert 1_000 < result_tokens < 1_800
+    sources.list_files = lambda checkout: paths
+    initial = inspection()
+    initial['usage'] = usage(input_tokens=10_000, output_tokens=60)
+    initial_tools = sum(message_tokens(str(index), json.dumps({
+        'file': (tmp_path / path).read_text(), 'guidance': [],
+    }, separators=(',', ':'))) for index, path in enumerate((SOURCE, TEST)))
+    lookup_input = 10_060 + initial_tools
+    final_instructions = len(encoding.encode_ordinary(module._FINAL_INSTRUCTIONS)) + 8
+    monkeypatch.setattr(module, 'MAX_INPUT_TOKENS', 10_000 + 2 * lookup_input + final_instructions + 2_000)
+    lookup = {'status': 'completed', 'usage': usage(input_tokens=lookup_input, output_tokens=200), 'output': [
+        call('list_files', {'checkout': 'production', 'offset': 0}, 'paths'),
+    ]}
+    session = Session([initial, lookup, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, sources) == proposal()
+    assert session.calls[1][1]['json']['max_output_tokens'] == 1_000
+    final = session.calls[-1][1]['json']
+    assert final['tool_choice'] == 'none'
+    assert json.loads(final['input'][-1]['output']) == paths
+
+
 def test_lookup_output_limit_retries_once_with_the_last_complete_input(tmp_path, alert, monkeypatch):
     import crashfix.analysis as module
 
@@ -1013,6 +1088,45 @@ def test_remaining_15000_output_tokens_allow_source_continuation_and_final_answe
             return Response(answer())
 
     assert analyze(PagingSession(), 'key', 'model', alert, {}, sources) == proposal()
+
+
+def test_single_guidance_lookup_can_use_a_token_budget_smaller_than_its_body(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+
+    monkeypatch.setattr(module, 'MAX_INPUT_TOKENS', 80_000)
+    monkeypatch.setattr(module, 'MAX_ROUNDS', 3)
+    sources = Sources(tmp_path)
+    (tmp_path / SOURCE).write_text('s' * 12_000, encoding='utf-8')
+    guide = Path(SOURCE).parent / 'AGENTS.md'
+    text = '한글 🙂;' * 560
+    assert 5_000 < len(text.encode()) < 8_000
+    (tmp_path / guide).write_text(text, encoding='utf-8')
+
+    class SessionWithTightGuidanceBudget:
+        def post(self, url, **kwargs):
+            body = kwargs['json']
+            outputs = [item for item in body['input'] if item.get('type') == 'function_call_output']
+            if not outputs:
+                invocation = call('read_file', {'checkout': 'production', 'path': SOURCE,
+                                                'start': 1, 'end': 1, 'offset': 0}, 'source')
+                return Response({'status': 'completed', 'usage': usage(input_tokens=1_000),
+                                 'output': [invocation]})
+            if len(outputs) == 1:
+                offset = json.loads(outputs[0]['output'])['guidance_next_offset']
+                invocation = call('list_guidance', {'checkout': 'production', 'path': SOURCE,
+                                                    'offset': offset, 'text_offset': 0}, 'guide')
+                return Response({'status': 'completed', 'usage': usage(input_tokens=39_000, output_tokens=200),
+                                 'output': [invocation]})
+            assert body['tool_choice'] == 'none'
+            page = json.loads(outputs[-1]['output'])
+            entry, = page['results']
+            assert entry['path'] == guide.as_posix()
+            assert entry['text_offset'] == page['next_offset'] == 0
+            assert 0 < page['next_text_offset'] == len(entry['text']) < len(text)
+            assert entry['text'] == text[:page['next_text_offset']]
+            return Response(answer())
+
+    assert analyze(SessionWithTightGuidanceBudget(), 'key', 'model', alert, {}, sources) == proposal()
 
 
 def test_final_answer_keeps_all_2000_remaining_output_tokens(tmp_path, alert, monkeypatch):
