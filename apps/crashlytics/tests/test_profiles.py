@@ -126,7 +126,6 @@ from crashfix import runner, avd
 from crashfix.config import load_settings
 from crashfix.github import GitHub
 from crashfix.models import Alert
-from crashfix.publish import _issue_context
 
 settings = load_settings()
 alert = Alert("native-issue", settings.app_id, "1.0.5", "delivery", "2026-12-02T00:00:00Z", "Crash", "", "nonfatal")
@@ -141,16 +140,13 @@ repositories, links = [], {}
 def client(settings, repository, permissions):
     repositories.append(repository)
     return GitHub(repository, "test-token", "bot[bot]")
-def issue(github, alert, proposal, run_url, *, crashlytics_url):
-    links["issue_body"] = _issue_context(alert, run_url, crashlytics_url)
-    return {"number": 1, "url": "https://github.com/" + github.repository + "/issues/1"}
-def publication(*args, **kwargs):
-    links["publication"] = kwargs["crashlytics_url"]
-    return kwargs["issue"]
-with patch.multiple(runner, app_client=client, resume_publication=lambda *args: None,
-                    analyze=lambda *args: {}, validate_proposal=lambda *args: None,
-                    publish_issue=issue, publish=publication), patch.object(GitHub, "checkout", side_effect=lambda sha, destination: destination.mkdir(parents=True)):
-    links["issue"] = runner.run(alert, settings, evidence=bundle, run_url=run_url)
+def publication(github, alert, proposal, base_sha, proof, run_url, *, crashlytics_url):
+    links["publication"] = crashlytics_url
+    return {"repository": github.repository, "base_sha": base_sha}
+candidate = {"alert_identity": alert.identity, "base_sha": bundle["production_sha"], "proposal": {}}
+worker = SimpleNamespace(verification=lambda proof: None, publication=lambda result: None)
+with patch.multiple(runner, app_client=client, verified_candidate=lambda *args: {}, publish=publication):
+    links["publication_result"] = runner.publish_candidate(alert, settings, candidate, Path("proof.json"), run_url, worker=worker)
 def notification(*args):
     links["notification"] = args[-1]
     return {"status": "not_configured"}
@@ -162,15 +158,14 @@ print(json.dumps({"repositories": repositories, "links": links, "project": setti
 
 
 @pytest.mark.parametrize("targets", [None, STAGE], ids=["production-defaults", "trusted-stage"])
-def test_profile_drives_constructed_issue_publication_and_notification_links(tmp_path, targets):
+def test_profile_drives_publication_and_standalone_notification_links(tmp_path, targets):
     result = isolated(PUBLICATION, tmp_path, targets)
     assert result.returncode == 0, result.stderr
     actual = json.loads(result.stdout)
     expected = targets or DEFAULTS
     url = f"https://console.firebase.google.com/project/{actual['project']}/crashlytics/app/android:{expected[2]}/issues/native-issue"
     assert actual["repositories"] == [expected[0]]
-    assert actual["links"]["issue"]["url"] == f"https://github.com/{expected[0]}/issues/1"
-    assert f"]({url})" in actual["links"]["issue_body"]
+    assert actual["links"]["publication_result"]["repository"] == expected[0]
     assert actual["links"]["publication"] == url
     assert actual["links"]["notification"] == url
     assert actual["links"]["inconclusive_package"] == expected[2]

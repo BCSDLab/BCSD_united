@@ -21,7 +21,7 @@ SETTINGS = SimpleNamespace(project_id="test-project", app_id=ALERT.app_id)
 def binding():
     return {"configured": True, "source": "crashlytics", "project": SETTINGS.project_id,
             "firebaseApp": SETTINGS.app_id, "repository": APP_REPOSITORY,
-            "baseBranch": "production", "targetBranches": ["production", "develop"],
+            "baseBranch": "production", "targetBranches": ["develop"],
             "workflowRepository": AUTOMATION_REPOSITORY, "workflowFile": "crashlytics-autofix.yml"}
 
 
@@ -93,7 +93,7 @@ def test_missing_or_invalid_forward_secret_never_reaches_network(monkeypatch, se
     assert not session.calls
 
 
-def test_preflight_is_read_only_and_verifies_native_scope_and_dual_pr_policy():
+def test_preflight_is_read_only_and_verifies_native_scope_and_develop_policy():
     session = Session(200, binding())
     assert forwarding.preflight(SETTINGS, session=session) == binding()
     method, url, options = session.calls[0]
@@ -105,7 +105,7 @@ def test_preflight_is_read_only_and_verifies_native_scope_and_dual_pr_policy():
 
 @pytest.mark.parametrize("field,value", [("configured", False), ("project", "other-project"),
     ("firebaseApp", "other-app"), ("repository", "other/repo"), ("baseBranch", "main"),
-    ("targetBranches", ["develop"]), ("workflowRepository", "other/automation"),
+    ("targetBranches", ["production", "develop"]), ("workflowRepository", "other/automation"),
     ("workflowFile", "autofix.yml")])
 def test_cutover_rejects_wrong_scope_and_changed_publication_policy(field, value):
     payload = binding()
