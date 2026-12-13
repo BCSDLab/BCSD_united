@@ -137,6 +137,23 @@ def test_rejects_symlink_patch(tmp_path):
         validate_proposal(proposal(), tmp_path)
 
 
+@pytest.mark.parametrize('model', ['gpt-6.1-sol', 'gpt-4'])
+def test_analysis_uses_bundled_vocabulary_without_download(tmp_path, alert, monkeypatch, model):
+    import tiktoken.load
+    from crashfix.tokenizer import _load
+
+    def forbidden_download(*args, **kwargs):
+        pytest.fail('Analysis must not fetch tokenizer data')
+
+    _load.cache_clear()
+    monkeypatch.setenv('TIKTOKEN_CACHE_DIR', str(tmp_path / 'empty-cache'))
+    monkeypatch.setattr(tiktoken.load, 'read_file', forbidden_download)
+    sources = Sources(tmp_path)
+    session = Session([inspection(), answer()])
+    assert analyze(session, 'key', model, alert, {}, sources) == proposal()
+    assert 'class Counter {}' in json.loads(session.calls[-1][1]['json']['input'][-2]['output'])['file']
+
+
 def test_concrete_patch_is_not_held_for_extra_tool_or_approval_calls(tmp_path, alert):
     result = analyze(Session([answer()]), 'key', 'model', alert, {}, Sources(tmp_path))
     assert result["files"] == proposal()["files"]
@@ -217,6 +234,62 @@ def test_list_files_resumes_after_truncated_page_without_gaps(tmp_path, alert):
 
     assert analyze(PagingSession(), 'key', 'model', alert, {}, sources) == proposal()
     assert seen == paths
+
+
+def test_search_resumes_large_literal_results_in_order(tmp_path, alert):
+    from crashfix.source import RepositorySources
+
+    Sources(tmp_path)
+    query = 'callback'
+    lines = [f'// {query} {index:02d} ' + '호출부 ' * 70 for index in range(80)]
+    (tmp_path / SOURCE).write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    seen = []
+    offset = 0
+
+    class PagingSession:
+        def post(self, url, **kwargs):
+            nonlocal offset
+            outputs = [item for item in kwargs['json']['input'] if item.get('type') == 'function_call_output']
+            if outputs:
+                output = outputs[-1]['output']
+                assert len(output.encode()) <= 16 * 1024
+                page = json.loads(output)
+                if isinstance(page, list):
+                    seen.extend(page)
+                    return Response(answer())
+                assert page['truncated'] is True and page['results']
+                seen.extend(page['results'])
+                assert page['next_offset'] == len(seen) > offset
+                offset = page['next_offset']
+            return Response({'status': 'completed', 'usage': usage(), 'output': [
+                call('search_code', {'checkout': 'production', 'query': query, 'offset': offset}, f'hit-{offset}'),
+            ]})
+
+    assert analyze(PagingSession(), 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
+    assert seen == [{'path': SOURCE, 'line': number, 'text': line}
+                    for number, line in enumerate(lines, 1)]
+
+
+def test_read_file_reserves_guidance_path_before_sizing_source_chunk(tmp_path, alert):
+    from crashfix.source import RepositorySources
+
+    Sources(tmp_path)
+    guide = Path(SOURCE).parent / 'AGENTS.md'
+    (tmp_path / guide).write_text('Preserve existing timing.', encoding='utf-8')
+    empty_result = '{"file":"","guidance":[]}'
+    line = 'x' * (16 * 1024 - len(empty_result) - len('1: '))
+    (tmp_path / SOURCE).write_text(line + '\n', encoding='utf-8')
+    response = {'status': 'completed', 'usage': usage(), 'output': [
+        call('read_file', {'checkout': 'production', 'path': SOURCE, 'start': 1, 'end': 1, 'offset': 0}, 'source'),
+    ]}
+    session = Session([response, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
+    output = session.calls[-1][1]['json']['input'][-1]['output']
+    assert len(output.encode()) <= 16 * 1024
+    page = json.loads(output)
+    assert page['guidance'] == [{'path': guide.as_posix()}]
+    assert 0 < page['next_offset'] == len(page['file']) < len('1: ' + line)
+    assert ('1: ' + line).startswith(page['file'])
 
 
 def test_read_file_keeps_source_when_ancestor_guidance_exceeds_limit(tmp_path, alert):
@@ -446,6 +519,34 @@ def test_token_budget_keeps_next_page_when_lookup_and_final_both_fit(tmp_path, a
     assert seen == paths
 
 
+def test_previous_large_growth_does_not_block_a_smaller_lookup(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+
+    monkeypatch.setattr(module, 'MAX_INPUT_TOKENS', 135_000)
+    sources = Sources(tmp_path)
+    hits = [{'path': SOURCE, 'line': index + 1, 'text': f'callback({index}) ' + '호출부 ' * 9}
+            for index in range(80)]
+    assert len(json.dumps(hits, ensure_ascii=False).encode()) < 16 * 1024
+    sources.search = lambda checkout, query: hits
+    first = inspection()
+    first['usage'] = usage(input_tokens=40_000, output_tokens=5_900)
+    lookup = {'status': 'completed', 'usage': usage(input_tokens=46_000, output_tokens=200), 'output': [
+        call('search_code', {'checkout': 'production', 'query': 'callback', 'offset': 0}, 'next'),
+    ]}
+    final = answer()
+    final['usage'] = usage(input_tokens=48_000)
+    session = Session([first, lookup, final])
+    assert analyze(session, 'key', 'model', alert, {}, sources) == proposal()
+    inquiry = session.calls[1][1]['json']
+    assert inquiry.get('tool_choice') != 'none'
+    assert 200 <= inquiry['max_output_tokens'] < 1_600
+    completion = session.calls[2][1]['json']
+    assert completion['tool_choice'] == 'none'
+    page = json.loads(completion['input'][-1]['output'])
+    assert 0 < page['next_offset'] < len(hits)
+    assert page['results'] == hits[:page['next_offset']]
+
+
 def test_exhausted_input_budget_including_cached_tokens_stops_next_call(tmp_path, alert, monkeypatch):
     import crashfix.analysis as module
     monkeypatch.setattr(module, 'MAX_INPUT_TOKENS', 100)
@@ -457,16 +558,16 @@ def test_exhausted_input_budget_including_cached_tokens_stops_next_call(tmp_path
     assert len(session.calls) == 1
 
 
-def test_exhausted_cumulative_output_budget_stops_next_call(tmp_path, alert, monkeypatch):
+def test_low_remaining_output_budget_is_reserved_for_final_analysis(tmp_path, alert, monkeypatch):
     import crashfix.analysis as module
     monkeypatch.setattr(module, 'MAX_OUTPUT_TOKENS', 40)
-    responses = [inspection(), inspection()]
-    for response in responses:
-        response['usage'] = usage(reasoning_tokens=20)
-    session = Session(responses)
-    with pytest.raises(AnalysisError, match='token budget exhausted'):
-        analyze(session, 'private-key', 'model', alert, {}, Sources(tmp_path))
-    assert len(session.calls) == 2
+    first = inspection()
+    first['usage'] = usage(reasoning_tokens=20)
+    session = Session([first, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, Sources(tmp_path)) == proposal()
+    request = session.calls[-1][1]['json']
+    assert request['tool_choice'] == 'none'
+    assert request['max_output_tokens'] == 20
 
 
 def test_tool_limit_preserves_collected_source_for_final_analysis(tmp_path, alert, monkeypatch):

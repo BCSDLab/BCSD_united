@@ -31,8 +31,6 @@ jobs:
       - name: Install hash-pinned test dependencies
         run: |
           python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r requirements.txt -r requirements-test.txt
-      - name: Cache the hash-verified tokenizer vocabulary
-        run: python -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'
       - name: Run Crashlytics regression tests without network access
         run: |
           sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" -- \
