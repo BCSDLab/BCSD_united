@@ -17,6 +17,7 @@ MAX_OUTPUT_TOKENS = 40_000
 MAX_REQUEST_BYTES = 1_000_000
 MAX_RESPONSE_BYTES = 160_000
 MAX_TOOL_RESULT_BYTES_PER_ROUND = 16 * 1024
+MAX_RESPONSE_TOKENS = 16_000
 MIN_LOOKUP_TOKENS = 128
 _RETRY_TOOL_RESULT = '{"error":"Retry with fewer parallel calls at the same offset."}'
 _TOOL_LIMIT_RESULT = '{"error":"Tool budget reached; finish from the evidence already collected."}'
@@ -175,9 +176,9 @@ def _list_output(result, offset, limit, fits):
     return page(count) if count is not None else None
 
 
-def _read_output(sources, checkout, path, file, offset, limit, fits):
+def _source_guidance(sources, checkout, path):
     base = Path(sources.production if checkout == 'production' else sources.release)
-    paths, guides = [], []
+    guides = []
     for folder in PurePosixPath(path).parents:
         if checkout == 'production' and folder == PurePosixPath('.'):
             continue  # Already included in the initial evidence.
@@ -188,12 +189,36 @@ def _read_output(sources, checkout, path, file, offset, limit, fits):
                     continue
             except (AnalysisError, OSError):
                 continue
-            paths.append(relative)
-            guides.append(_tool_json({'path': relative}))
+            guides.append({'path': relative})
+
+    remaining = MAX_TOOL_RESULT_BYTES_PER_ROUND - len(_tool_json(guides).encode())
+    for guide in guides:
+        if remaining <= 0:
+            break
+        try:
+            text = sources.read(checkout, guide['path'], 1, 240)
+        except (ValueError, OSError):
+            continue
+        size = len(_tool_json(text).encode()) + len(',"text":')
+        if size <= remaining:
+            guide['text'] = text
+            remaining -= size
+    return guides
+
+
+def _read_output(file, guidance, offset, limit, fits):
+    paths = _tool_json([{'path': guide['path']} for guide in guidance])
+    guide_field = ',"guidance":' + paths
+    first_end = min(offset + 1, len(file))
 
     def output_at(end):
-        suffix = ']}' if end == len(file) else f'],"next_offset":{end}}}'
-        return '{"file":' + _tool_json(file[offset:end]) + ',"guidance":[' + ','.join(guides) + suffix
+        continuation = '' if end == len(file) else f',"next_offset":{end}'
+        return '{"file":' + _tool_json(file[offset:end]) + guide_field + continuation + '}'
+
+    separate_guidance = bool(guidance) and not fits(output_at(first_end))
+    if separate_guidance:
+        # Guidance has an independent cursor when the full path list would block the file.
+        guide_field = ',"guidance_next_offset":0'
 
     end = len(file)
     if end - offset > limit or not fits(output_at(end)):
@@ -201,22 +226,21 @@ def _read_output(sources, checkout, path, file, offset, limit, fits):
         if end is None:
             return None
 
-    # Keep all paths even when the source uses the rest of the response budget.
     output = output_at(end)
-    for index, relative in enumerate(paths):
-        if len(output.encode()) + len(',"text":""') >= limit:
-            break
-        try:
-            text = sources.read(checkout, relative, 1, 240)
-        except (ValueError, OSError):
+    if separate_guidance:
+        return output
+    entries = [_tool_json({'path': guide['path']}) for guide in guidance]
+    for index, guide in enumerate(guidance):
+        if 'text' not in guide:
             continue
-        path_only = guides[index]
-        guides[index] = _tool_json({'path': relative, 'text': text})
+        path_only = entries[index]
+        entries[index] = _tool_json(guide)
+        guide_field = ',"guidance":[' + ','.join(entries) + ']'
         candidate = output_at(end)
         if fits(candidate):
             output = candidate
         else:
-            guides[index] = path_only
+            entries[index] = path_only
     return output
 
 
@@ -229,39 +253,101 @@ def _tool_tokens(encoding, message):
     return len(encoding.encode_ordinary(_tool_json(message))) + 8
 
 
-def _tool_renderer(sources, call):
-    try:
-        args = json.loads(call['arguments'])
-        checkout, offset = args['checkout'], args['offset']
-        if checkout not in ('production', 'release') or type(offset) is not int or offset < 0:
-            raise ValueError('Invalid source checkout or offset')
-        name = call['name']
+class _SourceLookups:
+    def __init__(self, sources):
+        self.sources = sources
+        self.used = 0
+        self.renderers = {}
+        self.guidance = {}
+        self.pending = set()
+        self.sent = set()
+
+    @property
+    def exhausted(self):
+        return self.used == MAX_TOOLS and not self.pending
+
+    def _load(self, key):
+        name, checkout, *rest = key
         if name == 'read_file':
-            path, start, end = args['path'], args['start'], args['end']
-            if type(start) is not int or type(end) is not int or start < 1 or end < start or end - start > 239:
-                raise ValueError('Read at most 240 lines')
-            file = sources.read(checkout, path, start, end, max_output_chars=None)
-            if offset > len(file):
+            path, start, end = rest
+            file = self.sources.read(checkout, path, start, end, max_output_chars=None)
+            guide_key = ('list_guidance', checkout, path)
+            if guide_key not in self.guidance:
+                guidance = _source_guidance(self.sources, checkout, path)
+                self.guidance[guide_key] = guidance
+                paths = [{'path': guide['path']} for guide in guidance]
+                self.renderers[guide_key] = (partial(_list_output, paths), None)
+            return partial(_read_output, file, self.guidance[guide_key]), len(file)
+        data = (self.sources.search(checkout, rest[0]) if name == 'search_code'
+                else self.sources.list_files(checkout))
+        return partial(_list_output, data), None
+
+    def resolve(self, call):
+        try:
+            args = json.loads(call['arguments'])
+            name = call['name']
+            checkout, offset = args['checkout'], args['offset']
+            if checkout not in ('production', 'release') or type(offset) is not int or offset < 0:
+                raise ValueError('Invalid source checkout or offset')
+            key = (name, checkout)
+            if name in ('read_file', 'list_guidance'):
+                path = args['path']
+                if not isinstance(path, str):
+                    raise ValueError('Invalid source path')
+                key += (path,)
+                if name == 'read_file':
+                    start, end = args['start'], args['end']
+                    if type(start) is not int or type(end) is not int or start < 1 or end < start or end - start > 239:
+                        raise ValueError('Read at most 240 lines')
+                    key += (start, end)
+            elif name == 'search_code':
+                query = args['query']
+                if not isinstance(query, str):
+                    raise ValueError('Invalid source query')
+                key += (query,)
+            elif name != 'list_files':
+                raise ValueError('Unknown tool')
+
+            if key not in self.renderers:
+                if name == 'list_guidance':
+                    return None, offset, lambda limit, fits: '{"error":"Read the source file before requesting its guidance paths."}'
+                if self.used == MAX_TOOLS:
+                    return None, offset, lambda limit, fits: _TOOL_LIMIT_RESULT
+                self.used += 1
+                self.renderers[key] = self._load(key)
+            renderer, file_length = self.renderers[key]
+            if file_length is not None and offset > file_length:
                 raise ValueError('Source offset past end of range')
-            return partial(_read_output, sources, checkout, path, file, offset)
-        if name == 'search_code':
-            return partial(_list_output, sources.search(checkout, args['query']), offset)
-        if name == 'list_files':
-            return partial(_list_output, sources.list_files(checkout), offset)
-        raise ValueError('Unknown tool')
-    except (ValueError, KeyError, TypeError, OSError):
-        return lambda limit, fits: '{"error":"Invalid source tool arguments or inaccessible source."}'
+            return key, offset, partial(renderer, offset)
+        except (ValueError, KeyError, TypeError, OSError):
+            return None, 0, lambda limit, fits: '{"error":"Invalid source tool arguments or inaccessible source."}'
+
+    def delivered(self, key, offset, output):
+        if key is None:
+            return
+        page = (key, offset)
+        self.pending.discard(page)
+        if output == _RETRY_TOOL_RESULT:
+            self._defer(page)
+            return
+        self.sent.add(page)
+        result = json.loads(output)
+        if isinstance(result, dict):
+            if 'next_offset' in result:
+                self._defer((key, result['next_offset']))
+            if 'guidance_next_offset' in result:
+                self._defer((('list_guidance', *key[1:3]), result['guidance_next_offset']))
+
+    def _defer(self, page):
+        if page not in self.sent:
+            self.pending.add(page)
 
 
-def _tool_batch(sources, calls, encoding, token_limit, tools_left):
+def _tool_batch(lookups, calls, encoding, token_limit):
     byte_limit = MAX_TOOL_RESULT_BYTES_PER_ROUND
-    allowed = min(len(calls), tools_left)
 
     # Reserve a response for every call before spending the spare budget.
-    messages = [
-        _tool_message(call['call_id'], _RETRY_TOOL_RESULT if index < allowed else _TOOL_LIMIT_RESULT)
-        for index, call in enumerate(calls)
-    ]
+    messages = [_tool_message(call['call_id'], _RETRY_TOOL_RESULT) for call in calls]
     byte_sizes = [len(message['output'].encode()) for message in messages]
     token_sizes = [_tool_tokens(encoding, message) for message in messages]
     free_bytes = byte_limit - sum(byte_sizes)
@@ -280,7 +366,12 @@ def _tool_batch(sources, calls, encoding, token_limit, tools_left):
 
         output = renderer(byte_cap, fits)
         if output is None or not fits(output):
-            return False
+            return
+        current = messages[index]['output']
+        if current.startswith('{"file":'):
+            old_page, new_page = json.loads(current), json.loads(output)
+            if len(new_page['file']) < len(old_page['file']):
+                return  # Expanding guidance must not shrink an already served source page.
         message = _tool_message(call_id, output)
         size = len(output.encode())
         tokens = _tool_tokens(encoding, message)
@@ -288,31 +379,38 @@ def _tool_batch(sources, calls, encoding, token_limit, tools_left):
         if free_tokens is not None:
             free_tokens += token_sizes[index] - tokens
         messages[index] = message
+        byte_sizes[index] = size
         token_sizes[index] = tokens
-        return True
 
-    # Give each lookup a fair share first, then let blocked lookups use the
-    # remainder left by smaller replies, without executing the tools again.
+    # Give each call a fair share, then expand blocked and partial pages using
+    # the unused space. Render again from the same immutable lookup result.
+    resolved = []
     deferred = []
-    for index in range(allowed):
+    for index, call in enumerate(calls):
         byte_cap = byte_sizes[index] + min(free_bytes, max(0, byte_limit // len(calls) - byte_sizes[index]))
         token_cap = None if free_tokens is None else token_sizes[index] + min(
             free_tokens, max(0, token_limit // len(calls) - token_sizes[index]),
         )
-        renderer = _tool_renderer(sources, calls[index])
-        if not render(index, renderer, byte_cap, token_cap):
+        key, offset, renderer = lookups.resolve(call)
+        resolved.append((key, offset))
+        render(index, renderer, byte_cap, token_cap)
+        output = messages[index]['output']
+        if output == _RETRY_TOOL_RESULT or '"next_offset":' in output or '"guidance_next_offset":' in output:
             deferred.append((index, renderer))
     for index, renderer in deferred:
-        render(index, renderer, byte_sizes[index] + free_bytes,
-               None if free_tokens is None else token_sizes[index] + free_tokens)
-    return messages, sum(token_sizes), allowed
+        if free_bytes and (free_tokens is None or free_tokens):
+            render(index, renderer, byte_sizes[index] + free_bytes,
+                   None if free_tokens is None else token_sizes[index] + free_tokens)
+    for (key, offset), message in zip(resolved, messages):
+        lookups.delivered(key, offset, message['output'])
+    return messages, sum(token_sizes)
 
 
 def analyze(session, api_key, model, alert, event, sources, *, endpoint='https://api.openai.com/v1/responses'):
     if endpoint != 'https://api.openai.com/v1/responses':
         raise AnalysisError('Untrusted model endpoint')
     started = time.monotonic()
-    used = 0
+    lookups = _SourceLookups(sources)
     budget = ResponsesBudget(MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES)
     root = Path(sources.production)
     guidance = []
@@ -334,6 +432,11 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
         ('search_code', {'checkout': checkout_arg, 'query': {'type': 'string'}, 'offset': {
             'type': 'integer', 'description': 'Start at 0; use next_offset with the same checkout and query.',
         }}),
+        ('list_guidance', {'checkout': checkout_arg, 'path': {'type': 'string'}, 'offset': {
+            'type': 'integer', 'description': (
+                'Use guidance_next_offset from read_file, or next_offset from this tool, with the same source path.'
+            ),
+        }}),
         ('list_files', {'checkout': checkout_arg, 'offset': {
             'type': 'integer', 'description': 'Start at 0; use next_offset with the same checkout.',
         }}),
@@ -349,19 +452,22 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
         if time.monotonic() - started > MAX_SECONDS:
             raise AnalysisError('Investigation time budget exhausted')
         try:
-            allowance = budget.output_allowance(16000)
+            allowance = budget.output_allowance(MAX_RESPONSE_TOKENS)
         except ValueError as error:
             raise AnalysisError(str(error)) from None
-        final_round = finalize or used == MAX_TOOLS or round_index == MAX_ROUNDS - 1
+        final_round = finalize or lookups.exhausted or round_index == MAX_ROUNDS - 1
+        lookup_only = False
         tool_tokens = None
         if not final_round and next_input is not None:
             # Both requests carry the current context. Only the final one carries
             # the new evidence; limit that growth instead of repeating past usage.
             growth = budget.input_limit - budget.input_tokens - 2 * next_input - final_instruction_tokens
-            lookup_output = min(allowance, (budget.output_limit - budget.output_tokens) // 2, growth // 2)
+            lookup_output = min(allowance, budget.output_limit - budget.output_tokens - MAX_RESPONSE_TOKENS,
+                                growth // 2)
             if lookup_output < MIN_LOOKUP_TOKENS:
                 final_round = True
             else:
+                lookup_only = lookup_output < allowance
                 allowance = lookup_output
                 tool_tokens = growth - lookup_output
         body = {
@@ -376,6 +482,8 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
         if final_round:
             body['tool_choice'] = 'none'
             body['instructions'] += _FINAL_INSTRUCTIONS
+        elif lookup_only:
+            body['tool_choice'] = 'required'
         try:
             budget.check_request(body)
         except ValueError as error:
@@ -401,6 +509,8 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
             raise AnalysisError('Responses output incomplete')
         calls = [x for x in data.get('output', []) if x.get('type') == 'function_call']
         if not calls:
+            if lookup_only:
+                raise AnalysisError('Lookup-only response did not contain a tool call')
             text = ''.join(c.get('text', '') for x in data.get('output', []) if x.get('type') == 'message' for c in x.get('content', []) if c.get('type') == 'output_text')
             try:
                 proposal = validate_analysis(json.loads(text))
@@ -409,13 +519,12 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
             return proposal
         if final_round:
             raise AnalysisError('Model requested tools in the final analysis round')
-        batch = _tool_batch(sources, calls, encoding, tool_tokens, MAX_TOOLS - used)
+        batch = _tool_batch(lookups, calls, encoding, tool_tokens)
         if batch is None:
             # Do not pass partial call/result groups when responses cannot fit.
             finalize = True
             continue
-        messages, result_tokens, executed = batch
-        used += executed
+        messages, result_tokens = batch
         inputs.extend(data['output'])
         inputs.extend(messages)
         usage = data['usage']
