@@ -380,6 +380,35 @@ def test_final_round_receives_both_parallel_lists_when_their_total_fits(tmp_path
     assert [json.loads(item) for item in outputs] == [large, small]
 
 
+def test_parallel_read_uses_spare_space_for_guide_text_after_complete_source(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+    from crashfix.source import RepositorySources
+
+    monkeypatch.setattr(module, 'MAX_ROUNDS', 2)
+    Sources(tmp_path)
+    source = '//' + 's' * 3_070
+    guide = Path(SOURCE).parent / 'AGENTS.md'
+    guide_text = 'Preserve timing. ' + 'g' * 6_100
+    (tmp_path / SOURCE).write_text(source + '\n', encoding='utf-8')
+    (tmp_path / guide).write_text(guide_text + '\n', encoding='utf-8')
+
+    batch = {'status': 'completed', 'usage': usage(), 'output': [
+        call('read_file', {'checkout': 'production', 'path': SOURCE, 'start': 1, 'end': 1, 'offset': 0}, 'source'),
+        call('read_file', {'checkout': 'production', 'path': TEST, 'start': 1, 'end': 1, 'offset': 0}, 'test'),
+    ]}
+    session = Session([batch, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
+    final = session.calls[-1][1]['json']
+    assert final['tool_choice'] == 'none'
+    source_output, test_output = [item['output'] for item in final['input'][-2:]]
+    assert 8 * 1024 < len(source_output.encode())
+    assert len(source_output.encode()) + len(test_output.encode()) <= 16 * 1024
+    assert json.loads(source_output) == {
+        'file': '1: ' + source, 'guidance': [{'path': guide.as_posix(), 'text': '1: ' + guide_text}],
+    }
+    assert json.loads(test_output)['file'] == '1: class CounterTest {}'
+
+
 def test_undelivered_search_can_be_retrieved_after_all_60_lookups_execute(tmp_path, alert):
     sources = Sources(tmp_path)
     queries = [f'callback{i}' for i in range(60)]
@@ -822,10 +851,41 @@ def test_model_can_finish_immediately_with_reduced_output_allowance(tmp_path, al
     assert 12_000 <= completion['max_output_tokens'] < 16_000
 
 
+def test_full_final_allowance_survives_truncated_automatic_answer(tmp_path, alert):
+    first = inspection()
+    first['usage'] = usage(output_tokens=15_000)
+    truncated = {'status': 'incomplete', 'incomplete_details': {'reason': 'max_output_tokens'},
+                 'usage': usage(output_tokens=9_000), 'output': []}
+    final = answer()
+    final['usage'] = usage(output_tokens=14_000)
+    session = Session([first, truncated, final])
+    assert analyze(session, 'key', 'model', alert, {}, Sources(tmp_path)) == proposal()
+    lookup, completion = [request['json'] for _, request in session.calls[1:]]
+    assert 'tool_choice' not in lookup
+    assert lookup['max_output_tokens'] == 9_000
+    assert completion['tool_choice'] == 'none'
+    assert completion['max_output_tokens'] == 16_000
+    assert completion['input'] == lookup['input']
+
+
+def test_final_answer_starts_when_full_reserve_leaves_too_little_for_lookup(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+
+    monkeypatch.setattr(module, 'MAX_OUTPUT_TOKENS', 31_127)
+    first = inspection()
+    first['usage'] = usage(output_tokens=15_000)
+    session = Session([first, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, Sources(tmp_path)) == proposal()
+    final = session.calls[1][1]['json']
+    assert final['tool_choice'] == 'none'
+    assert final['max_output_tokens'] == 16_000
+
+
 def test_remaining_15000_output_tokens_allow_source_continuation_and_final_answer(tmp_path, alert, monkeypatch):
     import crashfix.analysis as module
 
-    monkeypatch.setattr(module, 'MAX_ROUNDS', 4)
+    monkeypatch.setattr(module, 'MAX_ROUNDS', 3)
+    monkeypatch.setattr(module, 'MAX_OUTPUT_TOKENS', 30_000)
     sources = Sources(tmp_path)
     line = 'x' * 17_000
     (tmp_path / SOURCE).write_text(line, encoding='utf-8')
@@ -841,13 +901,9 @@ def test_remaining_15000_output_tokens_allow_source_continuation_and_final_answe
             body = kwargs['json']
             outputs = [item for item in body['input'] if item.get('type') == 'function_call_output']
             if not outputs:
-                first = inspection()
-                first['usage'] = usage(output_tokens=15_000)
-                return Response(first)
-            if len(outputs) == 2:
-                return Response(read_page(0, 10_000))
-            first_page = json.loads(outputs[2]['output'])
-            if len(outputs) == 3:
+                return Response(read_page(0, 15_000))
+            first_page = json.loads(outputs[0]['output'])
+            if len(outputs) == 1:
                 assert 'tool_choice' not in body
                 assert 300 <= body['max_output_tokens'] < 15_000
                 return Response(read_page(first_page['next_offset'], 300))

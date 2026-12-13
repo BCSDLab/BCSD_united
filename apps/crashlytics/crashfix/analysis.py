@@ -3,6 +3,7 @@ import json
 import time
 from functools import partial
 from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 
 from .model_budget import ResponsesBudget
 from .prompts import ANALYSIS_INSTRUCTIONS
@@ -156,6 +157,11 @@ def _fitting_end(start, stop, fits_end):
     return best
 
 
+class _ToolPage(NamedTuple):
+    output: str
+    more: bool = False
+
+
 def _list_output(result, offset, limit, fits):
     items = []
     size = 2  # Array brackets.
@@ -168,14 +174,14 @@ def _list_output(result, offset, limit, fits):
     else:
         complete = '[' + ','.join(items) + ']'
         if fits(complete):
-            return complete
+            return _ToolPage(complete)
 
     def page(count):
         return ('{"truncated":true,"results":[' + ','.join(items[:count])
                 + f'],"next_offset":{offset + count}}}')
 
     count = _fitting_end(1, len(items), lambda count: fits(page(count)))
-    return page(count) if count is not None else None
+    return _ToolPage(page(count), more=True) if count is not None else None
 
 
 def _source_guidance(sources, checkout, path):
@@ -230,7 +236,8 @@ def _read_output(file, guidance, offset, limit, fits):
 
     output = output_at(end)
     if separate_guidance:
-        return output
+        return _ToolPage(output, more=True)
+    more = end < len(file)
     entries = [_tool_json({'path': guide['path']}) for guide in guidance]
     for index, guide in enumerate(guidance):
         if 'text' not in guide:
@@ -243,7 +250,8 @@ def _read_output(file, guidance, offset, limit, fits):
             output = candidate
         else:
             entries[index] = path_only
-    return output
+            more = True
+    return _ToolPage(output, more=more)
 
 
 def _tool_message(call_id, output):
@@ -312,9 +320,10 @@ class _SourceLookups:
 
             if key not in self.renderers:
                 if name == 'list_guidance':
-                    return None, offset, lambda limit, fits: '{"error":"Read the source file before requesting its guidance paths."}'
+                    page = _ToolPage('{"error":"Read the source file before requesting its guidance paths."}')
+                    return None, offset, lambda limit, fits: page
                 if self.used == MAX_TOOLS:
-                    return None, offset, lambda limit, fits: _TOOL_LIMIT_RESULT
+                    return None, offset, lambda limit, fits: _ToolPage(_TOOL_LIMIT_RESULT)
                 self.used += 1
                 self.renderers[key] = self._load(key)
             renderer, file_length = self.renderers[key]
@@ -322,7 +331,8 @@ class _SourceLookups:
                 raise ValueError('Source offset past end of range')
             return key, offset, partial(renderer, offset)
         except (ValueError, KeyError, TypeError, OSError):
-            return None, 0, lambda limit, fits: '{"error":"Invalid source tool arguments or inaccessible source."}'
+            page = _ToolPage('{"error":"Invalid source tool arguments or inaccessible source."}')
+            return None, 0, lambda limit, fits: page
 
     def delivered(self, key, offset, output):
         if key is None:
@@ -365,14 +375,15 @@ def _tool_batch(lookups, calls, encoding, token_limit):
                     (token_cap is None or
                      _tool_tokens(encoding, _tool_message(call_id, output)) <= token_cap))
 
-        output = renderer(byte_cap, fits)
-        if output is None or not fits(output):
-            return
+        page = renderer(byte_cap, fits)
+        if page is None or not fits(page.output):
+            return True
+        output = page.output
         current = messages[index]['output']
         if current.startswith('{"file":'):
             old_page, new_page = json.loads(current), json.loads(output)
             if len(new_page['file']) < len(old_page['file']):
-                return  # Expanding guidance must not shrink an already served source page.
+                return True  # Expanding guidance must not shrink an already served source page.
         message = _tool_message(call_id, output)
         size = len(output.encode())
         tokens = _tool_tokens(encoding, message)
@@ -382,9 +393,10 @@ def _tool_batch(lookups, calls, encoding, token_limit):
         messages[index] = message
         byte_sizes[index] = size
         token_sizes[index] = tokens
+        return page.more
 
-    # Give each call a fair share, then expand blocked and partial pages using
-    # the unused space. Render again from the same immutable lookup result.
+    # Give each call a fair share, then expand results with omitted content
+    # using the unused space. Render again from the same lookup result.
     resolved = []
     deferred = []
     for index, call in enumerate(calls):
@@ -394,9 +406,7 @@ def _tool_batch(lookups, calls, encoding, token_limit):
         )
         key, offset, renderer = lookups.resolve(call)
         resolved.append((key, offset))
-        render(index, renderer, byte_cap, token_cap)
-        output = messages[index]['output']
-        if output == _RETRY_TOOL_RESULT or '"next_offset":' in output or '"guidance_next_offset":' in output:
+        if render(index, renderer, byte_cap, token_cap):
             deferred.append((index, renderer))
     if free_bytes < 0 or (free_tokens is not None and free_tokens < 0):
         return None
@@ -465,7 +475,10 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
             # the new evidence; limit that growth instead of repeating past usage.
             growth = budget.input_limit - budget.input_tokens - 2 * next_input - final_instruction_tokens
             remaining_output = budget.output_limit - budget.output_tokens
-            final_reserve = min(MAX_RESPONSE_TOKENS, max(MIN_FINAL_TOKENS, remaining_output // 2))
+            # Protect a full final response whenever we can still afford one.
+            # With a smaller total allowance, reserve a share for the final answer.
+            final_reserve = (MAX_RESPONSE_TOKENS if remaining_output >= MAX_RESPONSE_TOKENS
+                             else max(MIN_FINAL_TOKENS, remaining_output // 2))
             lookup_output = min(allowance, remaining_output - final_reserve, growth // 2)
             if lookup_output < MIN_LOOKUP_TOKENS:
                 final_round = True
