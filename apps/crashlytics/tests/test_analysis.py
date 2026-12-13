@@ -170,16 +170,74 @@ def test_untrusted_endpoint_rejected_before_sending_key(tmp_path, alert):
     assert not session.calls
 
 
-def test_list_files_uses_repository_api(tmp_path, alert):
+def test_list_files_preserves_every_item_at_exact_utf8_limit(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+
+    paths = [SOURCE, 'app/src/main/java/example/한글.kt']
+    limit = len(json.dumps(paths, ensure_ascii=False, separators=(',', ':')).encode())
+    monkeypatch.setattr(module, 'MAX_TOOL_RESULT_BYTES_PER_ROUND', limit)
     sources = Sources(tmp_path)
-    sources.list_files = lambda checkout: [SOURCE, TEST]
-    listing = {'id': 'listing', 'status': 'completed', 'usage': usage(), 'output': [call('list_files', {'checkout': 'production'}, 'list')]}
-    session = Session([listing, inspection(), answer()])
+    sources.list_files = lambda checkout: paths
+    listing = {'status': 'completed', 'usage': usage(), 'output': [
+        call('list_files', {'checkout': 'production', 'offset': 0}, 'list'),
+    ]}
+    session = Session([listing, answer()])
     assert analyze(session, 'key', 'model', alert, {}, sources) == proposal()
-    tool = next(t for t in session.calls[0][1]['json']['tools'] if t['name'] == 'list_files')
-    assert tool['parameters']['required'] == ['checkout']
-    continuation = session.calls[1][1]['json']['input']
-    assert json.loads(continuation[-1]['output']) == [SOURCE, TEST]
+    assert json.loads(session.calls[1][1]['json']['input'][-1]['output']) == paths
+
+
+def test_list_files_resumes_after_truncated_page_without_gaps(tmp_path, alert):
+    sources = Sources(tmp_path)
+    paths = [f'app/src/main/java/example/feature{index:03d}/Counter.kt' for index in range(500)]
+    sources.list_files = lambda checkout: paths
+    seen = []
+
+    class PagingSession:
+        def post(self, url, **kwargs):
+            outputs = [item for item in kwargs['json']['input'] if item.get('type') == 'function_call_output']
+            offset = 0
+            if outputs:
+                output = outputs[-1]['output']
+                assert len(output.encode()) <= 16 * 1024
+                page = json.loads(output)
+                if isinstance(page, list):
+                    seen.extend(page)
+                    return Response(answer())
+                assert page['truncated'] is True
+                assert page['results']
+                seen.extend(page['results'])
+                offset = page['next_offset']
+                assert offset == len(seen)
+            return Response({'status': 'completed', 'usage': usage(), 'output': [
+                call('list_files', {'checkout': 'production', 'offset': offset}, f'page-{offset}'),
+            ]})
+
+    assert analyze(PagingSession(), 'key', 'model', alert, {}, sources) == proposal()
+    assert seen == paths
+
+
+def test_read_file_keeps_source_when_ancestor_guidance_exceeds_limit(tmp_path, alert):
+    from crashfix.source import RepositorySources
+
+    Sources(tmp_path)
+    directory = (tmp_path / SOURCE).parent
+    (directory / 'AGENTS.md').write_text('긴 지침\n' * 239 + '긴 지침' * 4_000, encoding='utf-8')
+    (directory / 'CLAUDE.md').write_text('Preserve active callbacks.', encoding='utf-8')
+    reading = {'status': 'completed', 'usage': usage(), 'output': [
+        call('read_file', {'checkout': 'production', 'path': SOURCE, 'start': 1, 'end': 1}, 'source'),
+    ]}
+    session = Session([reading, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
+    output = session.calls[1][1]['json']['input'][-1]['output']
+    assert len(output.encode()) <= 16 * 1024
+    assert json.loads(output) == {
+        'file': '1: class Counter {}',
+        'guidance': [
+            {'path': (directory / 'AGENTS.md').relative_to(tmp_path).as_posix()},
+            {'path': (directory / 'CLAUDE.md').relative_to(tmp_path).as_posix(),
+             'text': '1: Preserve active callbacks.'},
+        ],
+    }
 
 
 def test_test_package_does_not_bypass_production_file_scope(tmp_path):
@@ -298,13 +356,13 @@ def test_large_source_investigation_finishes_before_input_budget_exhaustion(tmp_
             if body.get('tool_choice') == 'none':
                 listing = json.loads(outputs[0]['output'])
                 assert listing['truncated'] is True
-                assert listing['results'] == paths[:len(listing['results'])]
-                assert 0 < len(listing['results']) < len(paths)
+                assert listing['results'] == paths[:listing['next_offset']]
+                assert 0 < listing['next_offset'] < len(paths)
                 assert json.loads(inputs[0]['content'])['event'] == event
                 assert any('class Counter {}' in item['output'] for item in outputs[1:])
                 response = answer()
             elif requests == 1:
-                response = {'output': [call('list_files', {'checkout': 'production'}, 'list')]}
+                response = {'output': [call('list_files', {'checkout': 'production', 'offset': 0}, 'list')]}
             else:
                 response = {'output': [call('read_file', {
                     'checkout': 'production', 'path': SOURCE, 'start': 1, 'end': 20,
