@@ -1,6 +1,7 @@
 """Bounded source investigation returning a cause report and untrusted patch draft."""
 import json
 import time
+from functools import partial
 from pathlib import Path, PurePosixPath
 
 from .model_budget import ResponsesBudget
@@ -17,7 +18,8 @@ MAX_REQUEST_BYTES = 1_000_000
 MAX_RESPONSE_BYTES = 160_000
 MAX_TOOL_RESULT_BYTES_PER_ROUND = 16 * 1024
 MIN_LOOKUP_TOKENS = 128
-_CONTEXT_LIMIT_RESULT = '{"error":"Context limit; request a narrower source range."}'
+_RETRY_TOOL_RESULT = '{"error":"Retry with fewer parallel calls at the same offset."}'
+_TOOL_LIMIT_RESULT = '{"error":"Tool budget reached; finish from the evidence already collected."}'
 _FINAL_INSTRUCTIONS = '\n추가 조회 없이 지금까지 확인한 근거로 답한다. 확인하지 못한 원인이나 수정 효과를 단정하지 않는다.'
 MAX_SECONDS = 480
 
@@ -170,13 +172,10 @@ def _list_output(result, offset, limit, fits):
                 + f'],"next_offset":{offset + count}}}')
 
     count = _fitting_end(1, len(items), lambda count: fits(page(count)))
-    return page(count) if count is not None else _CONTEXT_LIMIT_RESULT
+    return page(count) if count is not None else None
 
 
-def _read_output(sources, checkout, path, start, end, offset, limit, fits):
-    file = sources.read(checkout, path, start, end, max_output_chars=None)
-    if offset > len(file):
-        raise ValueError('Source offset past end of range')
+def _read_output(sources, checkout, path, file, offset, limit, fits):
     base = Path(sources.production if checkout == 'production' else sources.release)
     paths, guides = [], []
     for folder in PurePosixPath(path).parents:
@@ -200,7 +199,7 @@ def _read_output(sources, checkout, path, start, end, offset, limit, fits):
     if end - offset > limit or not fits(output_at(end)):
         end = _fitting_end(offset + 1, min(end - 1, offset + limit), lambda n: fits(output_at(n)))
         if end is None:
-            return '{"error":"Use a narrower source range or fewer parallel calls; guidance paths and source must fit."}'
+            return None
 
     # Keep all paths even when the source uses the rest of the response budget.
     output = output_at(end)
@@ -228,6 +227,85 @@ def _tool_message(call_id, output):
 def _tool_tokens(encoding, message):
     # Wire metadata and server framing are not the same as visible tool text.
     return len(encoding.encode_ordinary(_tool_json(message))) + 8
+
+
+def _tool_renderer(sources, call):
+    try:
+        args = json.loads(call['arguments'])
+        checkout, offset = args['checkout'], args['offset']
+        if checkout not in ('production', 'release') or type(offset) is not int or offset < 0:
+            raise ValueError('Invalid source checkout or offset')
+        name = call['name']
+        if name == 'read_file':
+            path, start, end = args['path'], args['start'], args['end']
+            if type(start) is not int or type(end) is not int or start < 1 or end < start or end - start > 239:
+                raise ValueError('Read at most 240 lines')
+            file = sources.read(checkout, path, start, end, max_output_chars=None)
+            if offset > len(file):
+                raise ValueError('Source offset past end of range')
+            return partial(_read_output, sources, checkout, path, file, offset)
+        if name == 'search_code':
+            return partial(_list_output, sources.search(checkout, args['query']), offset)
+        if name == 'list_files':
+            return partial(_list_output, sources.list_files(checkout), offset)
+        raise ValueError('Unknown tool')
+    except (ValueError, KeyError, TypeError, OSError):
+        return lambda limit, fits: '{"error":"Invalid source tool arguments or inaccessible source."}'
+
+
+def _tool_batch(sources, calls, encoding, token_limit, tools_left):
+    byte_limit = MAX_TOOL_RESULT_BYTES_PER_ROUND
+    allowed = min(len(calls), tools_left)
+
+    # Reserve a response for every call before spending the spare budget.
+    messages = [
+        _tool_message(call['call_id'], _RETRY_TOOL_RESULT if index < allowed else _TOOL_LIMIT_RESULT)
+        for index, call in enumerate(calls)
+    ]
+    byte_sizes = [len(message['output'].encode()) for message in messages]
+    token_sizes = [_tool_tokens(encoding, message) for message in messages]
+    free_bytes = byte_limit - sum(byte_sizes)
+    free_tokens = None if token_limit is None else token_limit - sum(token_sizes)
+    if free_bytes < 0 or (free_tokens is not None and free_tokens < 0):
+        return None
+
+    def render(index, renderer, byte_cap, token_cap):
+        nonlocal free_bytes, free_tokens
+        call_id = messages[index]['call_id']
+
+        def fits(output):
+            return (len(output.encode()) <= byte_cap and
+                    (token_cap is None or
+                     _tool_tokens(encoding, _tool_message(call_id, output)) <= token_cap))
+
+        output = renderer(byte_cap, fits)
+        if output is None or not fits(output):
+            return False
+        message = _tool_message(call_id, output)
+        size = len(output.encode())
+        tokens = _tool_tokens(encoding, message)
+        free_bytes += byte_sizes[index] - size
+        if free_tokens is not None:
+            free_tokens += token_sizes[index] - tokens
+        messages[index] = message
+        token_sizes[index] = tokens
+        return True
+
+    # Give each lookup a fair share first, then let blocked lookups use the
+    # remainder left by smaller replies, without executing the tools again.
+    deferred = []
+    for index in range(allowed):
+        byte_cap = byte_sizes[index] + min(free_bytes, max(0, byte_limit // len(calls) - byte_sizes[index]))
+        token_cap = None if free_tokens is None else token_sizes[index] + min(
+            free_tokens, max(0, token_limit // len(calls) - token_sizes[index]),
+        )
+        renderer = _tool_renderer(sources, calls[index])
+        if not render(index, renderer, byte_cap, token_cap):
+            deferred.append((index, renderer))
+    for index, renderer in deferred:
+        render(index, renderer, byte_sizes[index] + free_bytes,
+               None if free_tokens is None else token_sizes[index] + free_tokens)
+    return messages, sum(token_sizes), allowed
 
 
 def analyze(session, api_key, model, alert, event, sources, *, endpoint='https://api.openai.com/v1/responses'):
@@ -313,6 +391,13 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
         except ValueError as error:
             raise AnalysisError(str(error)) from None
         if data.get('status') not in (None, 'completed'):
+            details = data.get('incomplete_details')
+            if (not final_round and data.get('status') == 'incomplete'
+                    and isinstance(details, dict) and details.get('reason') == 'max_output_tokens'):
+                # This reply was charged but is not a valid continuation.
+                # Use the last complete call/result pairs for one final request.
+                finalize = True
+                continue
             raise AnalysisError('Responses output incomplete')
         calls = [x for x in data.get('output', []) if x.get('type') == 'function_call']
         if not calls:
@@ -324,56 +409,15 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
             return proposal
         if final_round:
             raise AnalysisError('Model requested tools in the final analysis round')
-        # Stateless continuation retains complete call/result pairs and encrypted reasoning.
-        result_limit = MAX_TOOL_RESULT_BYTES_PER_ROUND // len(calls)
-        per_call_tokens = None if tool_tokens is None else tool_tokens // len(calls)
-        messages = []
-        for call in calls:
-            call_id = call['call_id']
-
-            def fits(output):
-                return (len(output.encode()) <= result_limit and
-                        (per_call_tokens is None or
-                         _tool_tokens(encoding, _tool_message(call_id, output)) <= per_call_tokens))
-
-            if not fits('{}'):
-                break
-            if used == MAX_TOOLS:
-                output = '{"error":"Tool budget reached; finish from the evidence already collected."}'
-                messages.append(_tool_message(call_id, output if fits(output) else '{}'))
-                continue
-            used += 1
-            try:
-                args = json.loads(call['arguments'])
-                checkout = args['checkout']
-                if checkout not in ('production', 'release'):
-                    raise ValueError('Invalid checkout')
-                name = call['name']
-                offset = args['offset']
-                if type(offset) is not int or offset < 0:
-                    raise ValueError('Invalid source offset')
-                if name == 'read_file':
-                    start, end = args['start'], args['end']
-                    if type(start) is not int or type(end) is not int or start < 1 or end < start or end - start > 239:
-                        raise ValueError('Read at most 240 lines')
-                    output = _read_output(sources, checkout, args['path'], start, end, offset, result_limit, fits)
-                elif name == 'search_code':
-                    output = _list_output(sources.search(checkout, args['query']), offset, result_limit, fits)
-                elif name == 'list_files':
-                    output = _list_output(sources.list_files(checkout), offset, result_limit, fits)
-                else:
-                    raise ValueError('Unknown tool')
-            except (ValueError, KeyError, TypeError, OSError):
-                output = '{"error":"Invalid source tool arguments or inaccessible source."}'
-            messages.append(_tool_message(call_id, output if fits(output) else '{}'))
-        usage = data['usage']
-        if len(messages) != len(calls):
-            # Do not pass partial call/result groups when even empty results would not fit.
+        batch = _tool_batch(sources, calls, encoding, tool_tokens, MAX_TOOLS - used)
+        if batch is None:
+            # Do not pass partial call/result groups when responses cannot fit.
             finalize = True
             continue
+        messages, result_tokens, executed = batch
+        used += executed
         inputs.extend(data['output'])
         inputs.extend(messages)
-        next_input = usage['input_tokens'] + usage['output_tokens'] + sum(
-            _tool_tokens(encoding, message) for message in messages
-        )
+        usage = data['usage']
+        next_input = usage['input_tokens'] + usage['output_tokens'] + result_tokens
     raise AnalysisError('Investigation round budget exhausted')

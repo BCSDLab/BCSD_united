@@ -270,6 +270,45 @@ def test_search_resumes_large_literal_results_in_order(tmp_path, alert):
                     for number, line in enumerate(lines, 1)]
 
 
+@pytest.mark.parametrize('spare', [True, False], ids=['small-siblings', 'budget-full'])
+def test_parallel_search_redistributes_budget_and_preserves_retry_offset(tmp_path, alert, spare):
+    sources = Sources(tmp_path)
+    hit = {'path': SOURCE, 'line': 2, 'text': 'callback ' + '호출부 ' * 70}
+    hits = [{**hit, 'line': 1}, hit]
+    searches = []
+
+    def search(checkout, query):
+        searches.append(query)
+        return [] if query.startswith('empty') else hits
+
+    def query_call(query, identifier, offset=1):
+        return call('search_code', {'checkout': 'production', 'query': query, 'offset': offset}, identifier)
+
+    sources.search = search
+    queries = ['callback'] + [f'{"empty" if spare else "callback"}-{i}' for i in range(31)]
+    batch = {'status': 'completed', 'usage': usage(), 'output': [
+        query_call(query, str(index)) for index, query in enumerate(queries)
+    ]}
+    retry = {'status': 'completed', 'usage': usage(), 'output': [query_call(queries[-1], 'retry')]}
+    session = Session([batch, answer()] if spare else [batch, retry, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, sources) == proposal()
+    outputs = session.calls[1][1]['json']['input'][-32:]
+    assert [item['call_id'] for item in outputs] == [str(index) for index in range(32)]
+    assert sum(len(item['output'].encode()) for item in outputs) <= 16 * 1024
+    assert len(json.dumps([hit], ensure_ascii=False).encode()) > 512
+    assert json.loads(outputs[0]['output']) == [hit]
+    if spare:
+        assert all(json.loads(item['output']) == [] for item in outputs[1:])
+        assert searches == queries
+    else:
+        message = json.loads(outputs[-1]['output'])
+        assert 'fewer parallel calls' in message['error']
+        assert 'same offset' in message['error']
+        assert 'next_offset' not in message
+        assert json.loads(session.calls[2][1]['json']['input'][-1]['output']) == [hit]
+        assert searches == [*queries, queries[-1]]
+
+
 def test_read_file_reserves_guidance_path_before_sizing_source_chunk(tmp_path, alert):
     from crashfix.source import RepositorySources
 
@@ -545,6 +584,47 @@ def test_previous_large_growth_does_not_block_a_smaller_lookup(tmp_path, alert, 
     page = json.loads(completion['input'][-1]['output'])
     assert 0 < page['next_offset'] < len(hits)
     assert page['results'] == hits[:page['next_offset']]
+
+
+def test_lookup_output_limit_retries_once_with_the_last_complete_input(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+
+    monkeypatch.setattr(module, 'MAX_INPUT_TOKENS', 135_000)
+    monkeypatch.setattr(module, 'MAX_OUTPUT_TOKENS', 9_000)
+    first = inspection()
+    first['usage'] = usage(input_tokens=40_000, output_tokens=5_900)
+    truncated = {
+        'status': 'incomplete', 'incomplete_details': {'reason': 'max_output_tokens'},
+        'usage': usage(input_tokens=46_000, output_tokens=1_000),
+        'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': '{"title":"Partial'}]}],
+    }
+    session = Session([first, truncated, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, Sources(tmp_path)) == proposal()
+    assert len(session.calls) == 3
+    lookup = session.calls[1][1]['json']
+    final = session.calls[2][1]['json']
+    assert 'tool_choice' not in lookup
+    assert 1_000 <= lookup['max_output_tokens'] < 1_600
+    assert final['tool_choice'] == 'none'
+    assert final['max_output_tokens'] == 2_100
+    assert final['input'] == lookup['input']
+    assert json.loads(final['input'][-2]['output'])['file'] == 'class Counter {}\n'
+
+
+@pytest.mark.parametrize(('reason', 'already_final'), [('content_filter', False), ('max_output_tokens', True)])
+def test_incomplete_analysis_does_not_retry_content_filter_or_final_round(tmp_path, alert, monkeypatch,
+                                                                         reason, already_final):
+    import crashfix.analysis as module
+
+    if already_final:
+        monkeypatch.setattr(module, 'MAX_ROUNDS', 1)
+    session = Session([{
+        'status': 'incomplete', 'incomplete_details': {'reason': reason},
+        'usage': usage(), 'output': [],
+    }])
+    with pytest.raises(AnalysisError, match='Responses output incomplete'):
+        analyze(session, 'key', 'model', alert, {}, Sources(tmp_path))
+    assert len(session.calls) == 1
 
 
 def test_exhausted_input_budget_including_cached_tokens_stops_next_call(tmp_path, alert, monkeypatch):
