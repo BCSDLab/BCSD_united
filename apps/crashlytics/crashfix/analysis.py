@@ -19,6 +19,8 @@ MAX_RESPONSE_BYTES = 160_000
 MAX_TOOL_RESULT_BYTES_PER_ROUND = 16 * 1024
 MAX_RESPONSE_TOKENS = 16_000
 MIN_LOOKUP_TOKENS = 128
+MIN_FINAL_TOKENS = 2_048
+MIN_SOURCE_PAGE_CHARS = 1_024
 _RETRY_TOOL_RESULT = '{"error":"Retry with fewer parallel calls at the same offset."}'
 _TOOL_LIMIT_RESULT = '{"error":"Tool budget reached; finish from the evidence already collected."}'
 _FINAL_INSTRUCTIONS = '\n추가 조회 없이 지금까지 확인한 근거로 답한다. 확인하지 못한 원인이나 수정 효과를 단정하지 않는다.'
@@ -209,13 +211,13 @@ def _source_guidance(sources, checkout, path):
 def _read_output(file, guidance, offset, limit, fits):
     paths = _tool_json([{'path': guide['path']} for guide in guidance])
     guide_field = ',"guidance":' + paths
-    first_end = min(offset + 1, len(file))
+    minimum_end = min(offset + MIN_SOURCE_PAGE_CHARS, len(file))
 
     def output_at(end):
         continuation = '' if end == len(file) else f',"next_offset":{end}'
         return '{"file":' + _tool_json(file[offset:end]) + guide_field + continuation + '}'
 
-    separate_guidance = bool(guidance) and not fits(output_at(first_end))
+    separate_guidance = bool(guidance) and not fits(output_at(minimum_end))
     if separate_guidance:
         # Guidance has an independent cursor when the full path list would block the file.
         guide_field = ',"guidance_next_offset":0'
@@ -346,14 +348,13 @@ class _SourceLookups:
 def _tool_batch(lookups, calls, encoding, token_limit):
     byte_limit = MAX_TOOL_RESULT_BYTES_PER_ROUND
 
-    # Reserve a response for every call before spending the spare budget.
+    # Tentatively reserve a retry response for each call. Actual results such
+    # as [] can be smaller, so reconcile the batch before rejecting it.
     messages = [_tool_message(call['call_id'], _RETRY_TOOL_RESULT) for call in calls]
     byte_sizes = [len(message['output'].encode()) for message in messages]
     token_sizes = [_tool_tokens(encoding, message) for message in messages]
     free_bytes = byte_limit - sum(byte_sizes)
     free_tokens = None if token_limit is None else token_limit - sum(token_sizes)
-    if free_bytes < 0 or (free_tokens is not None and free_tokens < 0):
-        return None
 
     def render(index, renderer, byte_cap, token_cap):
         nonlocal free_bytes, free_tokens
@@ -387,9 +388,9 @@ def _tool_batch(lookups, calls, encoding, token_limit):
     resolved = []
     deferred = []
     for index, call in enumerate(calls):
-        byte_cap = byte_sizes[index] + min(free_bytes, max(0, byte_limit // len(calls) - byte_sizes[index]))
-        token_cap = None if free_tokens is None else token_sizes[index] + min(
-            free_tokens, max(0, token_limit // len(calls) - token_sizes[index]),
+        byte_cap = max(byte_sizes[index], min(byte_sizes[index] + free_bytes, byte_limit // len(calls)))
+        token_cap = None if free_tokens is None else max(
+            token_sizes[index], min(token_sizes[index] + free_tokens, token_limit // len(calls)),
         )
         key, offset, renderer = lookups.resolve(call)
         resolved.append((key, offset))
@@ -397,6 +398,8 @@ def _tool_batch(lookups, calls, encoding, token_limit):
         output = messages[index]['output']
         if output == _RETRY_TOOL_RESULT or '"next_offset":' in output or '"guidance_next_offset":' in output:
             deferred.append((index, renderer))
+    if free_bytes < 0 or (free_tokens is not None and free_tokens < 0):
+        return None
     for index, renderer in deferred:
         if free_bytes and (free_tokens is None or free_tokens):
             render(index, renderer, byte_sizes[index] + free_bytes,
@@ -456,18 +459,17 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
         except ValueError as error:
             raise AnalysisError(str(error)) from None
         final_round = finalize or lookups.exhausted or round_index == MAX_ROUNDS - 1
-        lookup_only = False
         tool_tokens = None
         if not final_round and next_input is not None:
             # Both requests carry the current context. Only the final one carries
             # the new evidence; limit that growth instead of repeating past usage.
             growth = budget.input_limit - budget.input_tokens - 2 * next_input - final_instruction_tokens
-            lookup_output = min(allowance, budget.output_limit - budget.output_tokens - MAX_RESPONSE_TOKENS,
-                                growth // 2)
+            remaining_output = budget.output_limit - budget.output_tokens
+            final_reserve = min(MAX_RESPONSE_TOKENS, max(MIN_FINAL_TOKENS, remaining_output // 2))
+            lookup_output = min(allowance, remaining_output - final_reserve, growth // 2)
             if lookup_output < MIN_LOOKUP_TOKENS:
                 final_round = True
             else:
-                lookup_only = lookup_output < allowance
                 allowance = lookup_output
                 tool_tokens = growth - lookup_output
         body = {
@@ -482,8 +484,6 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
         if final_round:
             body['tool_choice'] = 'none'
             body['instructions'] += _FINAL_INSTRUCTIONS
-        elif lookup_only:
-            body['tool_choice'] = 'required'
         try:
             budget.check_request(body)
         except ValueError as error:
@@ -509,8 +509,6 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
             raise AnalysisError('Responses output incomplete')
         calls = [x for x in data.get('output', []) if x.get('type') == 'function_call']
         if not calls:
-            if lookup_only:
-                raise AnalysisError('Lookup-only response did not contain a tool call')
             text = ''.join(c.get('text', '') for x in data.get('output', []) if x.get('type') == 'message' for c in x.get('content', []) if c.get('type') == 'output_text')
             try:
                 proposal = validate_analysis(json.loads(text))

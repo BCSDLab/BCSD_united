@@ -309,6 +309,55 @@ def test_parallel_search_redistributes_budget_and_preserves_retry_offset(tmp_pat
         assert searches == queries
 
 
+def test_tight_token_budget_delivers_empty_parallel_searches(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+
+    from crashfix.tokenizer import analysis_encoding
+
+    encoding = analysis_encoding('model')
+    sources = Sources(tmp_path)
+    seen = []
+    queries = [f'callback{index}' for index in range(32)]
+
+    def search(checkout, query):
+        seen.append(query)
+        return []
+
+    def result_tokens(identifier, output):
+        message = {'type': 'function_call_output', 'call_id': identifier, 'output': output}
+        return len(encoding.encode_ordinary(json.dumps(message, separators=(',', ':')))) + 8
+
+    sources.search = search
+    first = inspection()
+    first['usage'] = usage(input_tokens=40_000, output_tokens=60)
+    first_result_tokens = sum(
+        result_tokens(str(index), json.dumps({'file': (tmp_path / path).read_text(), 'guidance': []},
+                                             separators=(',', ':')))
+        for index, path in enumerate((SOURCE, TEST))
+    )
+    empty_tokens = sum(result_tokens(query, '[]') for query in queries)
+    retry_tokens = sum(result_tokens(query, '{"error":"Retry with fewer parallel calls at the same offset."}')
+                       for query in queries)
+    tool_tokens = (empty_tokens + retry_tokens) // 2
+    assert empty_tokens < tool_tokens < retry_tokens
+    growth = 2 * tool_tokens
+    final_instruction_tokens = len(encoding.encode_ordinary(module._FINAL_INSTRUCTIONS)) + 8
+    monkeypatch.setattr(module, 'MAX_INPUT_TOKENS',
+                        40_000 + 2 * (40_060 + first_result_tokens) + final_instruction_tokens + growth)
+
+    batch = {'status': 'completed', 'usage': usage(input_tokens=40_200), 'output': [
+        call('search_code', {'checkout': 'production', 'query': query, 'offset': 0}, query)
+        for query in queries
+    ]}
+    session = Session([first, batch, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, sources) == proposal()
+    assert seen == queries
+    outputs = session.calls[-1][1]['json']['input'][-len(queries):]
+    assert [(item['call_id'], json.loads(item['output'])) for item in outputs] == [
+        (query, []) for query in queries
+    ]
+
+
 def test_final_round_receives_both_parallel_lists_when_their_total_fits(tmp_path, alert, monkeypatch):
     import crashfix.analysis as module
 
@@ -408,6 +457,38 @@ def test_oversized_guidance_paths_can_be_paged_without_blocking_source(tmp_path,
 
     assert analyze(PagingSession(), 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
     assert seen == expected
+
+
+def test_last_source_read_keeps_short_file_whole_when_guidance_nearly_fills_page(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+    from crashfix.source import RepositorySources
+
+    monkeypatch.setattr(module, 'MAX_ROUNDS', 2)
+    path = Path(*(f'{index:02}' + 'x' * 80 for index in range(19)), 'Example.kt')
+    (tmp_path / path).parent.mkdir(parents=True)
+    line = 'val message = "' + 'x' * 500 + '"'
+    (tmp_path / path).write_text(line + '\n', encoding='utf-8')
+    guides = []
+    for parent in path.parents:
+        if parent == Path('.'):
+            continue
+        guide = parent / 'AGENTS.md'
+        (tmp_path / guide).write_text('Preserve existing timing.', encoding='utf-8')
+        guides.append({'path': guide.as_posix()})
+    source = '1: ' + line
+    one_char = json.dumps({'file': source[:1], 'guidance': guides, 'next_offset': 1}, separators=(',', ':'))
+    whole_file = json.dumps({'file': source, 'guidance': guides}, separators=(',', ':'))
+    assert len(one_char.encode()) <= 16 * 1024 < len(whole_file.encode())
+
+    first = {'status': 'completed', 'usage': usage(), 'output': [
+        call('read_file', {'checkout': 'production', 'path': path.as_posix(),
+                           'start': 1, 'end': 1, 'offset': 0}, 'source'),
+    ]}
+    session = Session([first, answer()])
+    assert analyze(session, 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
+    final = session.calls[-1][1]['json']
+    assert final['tool_choice'] == 'none'
+    assert json.loads(final['input'][-1]['output']) == {'file': source, 'guidance_next_offset': 0}
 
 
 def test_read_file_reserves_guidance_path_before_sizing_source_chunk(tmp_path, alert):
@@ -678,7 +759,7 @@ def test_previous_large_growth_does_not_block_a_smaller_lookup(tmp_path, alert, 
     session = Session([first, lookup, final])
     assert analyze(session, 'key', 'model', alert, {}, sources) == proposal()
     inquiry = session.calls[1][1]['json']
-    assert inquiry['tool_choice'] == 'required'
+    assert 'tool_choice' not in inquiry
     assert 200 <= inquiry['max_output_tokens'] < 1_600
     completion = session.calls[2][1]['json']
     assert completion['tool_choice'] == 'none'
@@ -704,7 +785,7 @@ def test_lookup_output_limit_retries_once_with_the_last_complete_input(tmp_path,
     assert len(session.calls) == 3
     lookup = session.calls[1][1]['json']
     final = session.calls[2][1]['json']
-    assert lookup['tool_choice'] == 'required'
+    assert 'tool_choice' not in lookup
     assert 1_000 <= lookup['max_output_tokens'] < 1_600
     assert final['tool_choice'] == 'none'
     assert final['max_output_tokens'] == 16_000
@@ -726,6 +807,57 @@ def test_incomplete_analysis_does_not_retry_content_filter_or_final_round(tmp_pa
     with pytest.raises(AnalysisError, match='Responses output incomplete'):
         analyze(session, 'key', 'model', alert, {}, Sources(tmp_path))
     assert len(session.calls) == 1
+
+
+def test_model_can_finish_immediately_with_reduced_output_allowance(tmp_path, alert):
+    first = inspection()
+    first['usage'] = usage(output_tokens=9_000)
+    final = answer()
+    final['usage'] = usage(output_tokens=12_000)
+    session = Session([first, final])
+    assert analyze(session, 'key', 'model', alert, {}, Sources(tmp_path)) == proposal()
+    assert len(session.calls) == 2
+    completion = session.calls[-1][1]['json']
+    assert 'tool_choice' not in completion
+    assert 12_000 <= completion['max_output_tokens'] < 16_000
+
+
+def test_remaining_15000_output_tokens_allow_source_continuation_and_final_answer(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+
+    monkeypatch.setattr(module, 'MAX_ROUNDS', 4)
+    sources = Sources(tmp_path)
+    line = 'x' * 17_000
+    (tmp_path / SOURCE).write_text(line, encoding='utf-8')
+
+    def read_page(offset, output_tokens):
+        return {'status': 'completed', 'usage': usage(output_tokens=output_tokens), 'output': [
+            call('read_file', {'checkout': 'production', 'path': SOURCE,
+                               'start': 1, 'end': 1, 'offset': offset}, f'source-{offset}'),
+        ]}
+
+    class PagingSession:
+        def post(self, url, **kwargs):
+            body = kwargs['json']
+            outputs = [item for item in body['input'] if item.get('type') == 'function_call_output']
+            if not outputs:
+                first = inspection()
+                first['usage'] = usage(output_tokens=15_000)
+                return Response(first)
+            if len(outputs) == 2:
+                return Response(read_page(0, 10_000))
+            first_page = json.loads(outputs[2]['output'])
+            if len(outputs) == 3:
+                assert 'tool_choice' not in body
+                assert 300 <= body['max_output_tokens'] < 15_000
+                return Response(read_page(first_page['next_offset'], 300))
+            assert body['tool_choice'] == 'none'
+            last_page = json.loads(outputs[-1]['output'])
+            assert first_page['file'] + last_page['file'] == line
+            assert 'next_offset' not in last_page
+            return Response(answer())
+
+    assert analyze(PagingSession(), 'key', 'model', alert, {}, sources) == proposal()
 
 
 def test_final_answer_keeps_all_2000_remaining_output_tokens(tmp_path, alert, monkeypatch):
