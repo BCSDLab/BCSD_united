@@ -128,6 +128,15 @@ def test_invalid_patch_paths_rejected(path):
         validate_proposal(value)
 
 
+def test_instrumentation_file_does_not_qualify_as_a_regression_test():
+    value = proposal()
+    path = TEST.replace('/src/test/', '/src/androidTest/')
+    value['files'][1]['path'] = path
+    value['regression_tests'][0]['path'] = path
+    with pytest.raises(AnalysisError, match='src/test unit tests'):
+        validate_proposal(value)
+
+
 def test_requires_changed_original_source_and_test(tmp_path):
     Sources(tmp_path)
     value = proposal()

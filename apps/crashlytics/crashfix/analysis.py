@@ -58,14 +58,22 @@ def validate_path(path):
     p = PurePosixPath(path)
     if p.is_absolute() or str(p) != path or any(x in ('', '.', '..') or x.startswith('.') for x in p.parts):
         raise AnalysisError('Unsafe source path')
-    if p.suffix not in ('.kt', '.java') or 'src' not in p.parts:
-        raise AnalysisError('Only Kotlin/Java source and regression tests may change')
+    source_path = path.partition('/src/')[2]
+    if p.suffix not in ('.kt', '.java') or not source_path.startswith(
+        ('main/java/', 'main/kotlin/', 'test/java/', 'test/kotlin/'),
+    ):
+        raise AnalysisError('Only Kotlin/Java src/main source and src/test unit tests may change')
+    if source_path.startswith('main/'):
+        for directory, child in zip(p.parts, p.parts[1:]):
+            if directory == 'src':
+                source_set = child.lower()
+                if source_set.startswith('test') or source_set.endswith('test'):
+                    raise AnalysisError('Nested test source sets may not be edited as production source')
     return p
 
 
 def _is_test(path):
-    parts = PurePosixPath(path).parts
-    return any(part == 'src' and i + 1 < len(parts) and (parts[i + 1].lower().startswith('test') or parts[i + 1].lower().endswith('test')) for i, part in enumerate(parts))
+    return path.partition('/src/')[2].startswith('test/')
 
 
 def _safe_file(root, path):

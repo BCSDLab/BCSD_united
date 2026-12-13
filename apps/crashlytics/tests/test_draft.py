@@ -7,7 +7,7 @@ from crashfix.source import RepositorySources
 
 
 SOURCE = 'app/src/main/java/example/Counter.kt'
-TEST = 'app/src/androidTest/java/example/CounterTest.java'
+TEST = 'app/src/test/java/example/CounterTest.java'
 ORIGINAL = b'class Counter {\r\n    fun value() = 1\r\n}\r\n'
 
 
@@ -66,6 +66,8 @@ def test_write_can_create_test_but_not_production_source(tmp_path):
     '/app/src/test/Counter.kt', 'app/src/test/../Counter.kt', 'app/src//test/Counter.kt',
     'app/src/test/.fixture/Counter.kt', 'app/src/test/Counter.kts', 'app/src/test/Bad\x00.kt',
     'app/src/test/secrets/Counter.kt',
+    'app/src/androidTest/java/example/CounterTest.java',
+    'app/src/testDebug/java/example/CounterTest.java',
 ])
 def test_disallowed_paths_are_rejected_before_executor(tmp_path, monkeypatch, path):
     monkeypatch.delenv('CRASHLYTICS_HARNESS_PATH', raising=False)
@@ -73,6 +75,20 @@ def test_disallowed_paths_are_rejected_before_executor(tmp_path, monkeypatch, pa
         with pytest.raises(DraftError, match='path|Kotlin/Java'):
             write(draft, path, 'class Counter {}')
         assert draft.collect() == []
+
+
+@pytest.mark.parametrize('source_set', ['test', 'androidTest'])
+def test_nested_test_path_cannot_be_edited_as_existing_source(tmp_path, monkeypatch, source_set):
+    monkeypatch.delenv('CRASHLYTICS_HARNESS_PATH', raising=False)
+    path = f'app/src/main/java/example/src/{source_set}/CounterTest.java'
+    target = tmp_path / path
+    target.parent.mkdir(parents=True)
+    text = 'class CounterTest {}'
+    target.write_text(text)
+    with DraftWorkspace(tmp_path) as draft:
+        with pytest.raises(DraftError, match='Nested test source sets'):
+            edit(draft, path, text, 'class CounterTest { void run() {} }')
+        assert not draft.collect()
 
 
 def test_symlinked_leaves_and_ancestors_are_rejected(tmp_path, monkeypatch):
