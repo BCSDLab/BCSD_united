@@ -27,7 +27,7 @@ class Sources:
     def trace(self, event):
         return {'source': SOURCE, 'mapping': 'unconfirmed'}
 
-    def read(self, checkout, path, start=1, end=240):
+    def read(self, checkout, path, start=1, end=240, *, max_output_chars=None):
         assert checkout == 'production'
         p = self.production / path
         if '..' in Path(path).parts or p.is_absolute() and not p.is_relative_to(self.production):
@@ -71,7 +71,10 @@ def usage(input_tokens=100, output_tokens=20, cached_tokens=0, reasoning_tokens=
 
 
 def inspection():
-    return {'id': 'response-1', 'status': 'completed', 'usage': usage(), 'output': [call('read_file', {'checkout': 'production', 'path': p, 'start': 1, 'end': 240}, str(n)) for n, p in enumerate((SOURCE, TEST))]}
+    return {'id': 'response-1', 'status': 'completed', 'usage': usage(), 'output': [
+        call('read_file', {'checkout': 'production', 'path': p, 'start': 1, 'end': 240, 'offset': 0}, str(n))
+        for n, p in enumerate((SOURCE, TEST))
+    ]}
 
 
 def answer(value=None):
@@ -224,7 +227,7 @@ def test_read_file_keeps_source_when_ancestor_guidance_exceeds_limit(tmp_path, a
     (directory / 'AGENTS.md').write_text('긴 지침\n' * 239 + '긴 지침' * 4_000, encoding='utf-8')
     (directory / 'CLAUDE.md').write_text('Preserve active callbacks.', encoding='utf-8')
     reading = {'status': 'completed', 'usage': usage(), 'output': [
-        call('read_file', {'checkout': 'production', 'path': SOURCE, 'start': 1, 'end': 1}, 'source'),
+        call('read_file', {'checkout': 'production', 'path': SOURCE, 'start': 1, 'end': 1, 'offset': 0}, 'source'),
     ]}
     session = Session([reading, answer()])
     assert analyze(session, 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
@@ -238,6 +241,37 @@ def test_read_file_keeps_source_when_ancestor_guidance_exceeds_limit(tmp_path, a
              'text': '1: Preserve active callbacks.'},
         ],
     }
+
+
+def test_read_file_resumes_long_unicode_line_beyond_source_output_bound(tmp_path, alert):
+    from crashfix.source import RepositorySources
+
+    Sources(tmp_path)
+    line = 'x' * 66_000 + '한🙂"\\' * 2_000
+    (tmp_path / SOURCE).write_text(line + '\n', encoding='utf-8')
+    chunks = []
+    offset = 0
+
+    class PagingSession:
+        def post(self, url, **kwargs):
+            nonlocal offset
+            outputs = [item for item in kwargs['json']['input'] if item.get('type') == 'function_call_output']
+            if outputs:
+                output = outputs[-1]['output']
+                assert len(output.encode()) <= 16 * 1024
+                page = json.loads(output)
+                chunks.append(page['file'])
+                if 'next_offset' not in page:
+                    return Response(answer())
+                assert page['next_offset'] == offset + len(page['file']) > offset
+                offset = page['next_offset']
+            return Response({'status': 'completed', 'usage': usage(), 'output': [
+                call('read_file', {'checkout': 'production', 'path': SOURCE,
+                                   'start': 1, 'end': 1, 'offset': offset}, f'line-{offset}'),
+            ]})
+
+    assert analyze(PagingSession(), 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
+    assert ''.join(chunks) == '1: ' + line
 
 
 def test_test_package_does_not_bypass_production_file_scope(tmp_path):
@@ -365,13 +399,51 @@ def test_large_source_investigation_finishes_before_input_budget_exhaustion(tmp_
                 response = {'output': [call('list_files', {'checkout': 'production', 'offset': 0}, 'list')]}
             else:
                 response = {'output': [call('read_file', {
-                    'checkout': 'production', 'path': SOURCE, 'start': 1, 'end': 20,
+                    'checkout': 'production', 'path': SOURCE, 'start': 1, 'end': 20, 'offset': 0,
                 }, f'read-{requests}')]}
             response['usage'] = usage(input_tokens=input_tokens, cached_tokens=input_tokens - 100)
             return Response(response)
 
     assert analyze(MeteredSession(), 'key', 'model', alert, event, sources) == proposal()
     assert requests >= 3
+
+
+def test_token_budget_keeps_next_page_when_lookup_and_final_both_fit(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+
+    # 40k used leaves 95k. A 16 KiB page is far fewer than 16k model tokens.
+    monkeypatch.setattr(module, 'MAX_INPUT_TOKENS', 135_000)
+    sources = Sources(tmp_path)
+    paths = [f'app/src/main/java/example/{index:03d}/LongRestaurantOpeningHoursConfiguration.kt'
+             for index in range(300)]
+    sources.list_files = lambda checkout: paths
+    seen = []
+
+    class PagingSession:
+        def post(self, url, **kwargs):
+            body = kwargs['json']
+            outputs = [item for item in body['input'] if item.get('type') == 'function_call_output']
+            if not outputs:
+                offset, tokens = 0, 40_000
+            elif len(outputs) == 1:
+                assert body.get('tool_choice') != 'none'
+                output = outputs[-1]['output']
+                assert 16_000 < len(output.encode()) <= 16 * 1024
+                page = json.loads(output)
+                seen.extend(page['results'])
+                offset, tokens = page['next_offset'], 44_000
+            else:
+                assert body['tool_choice'] == 'none'
+                seen.extend(json.loads(outputs[-1]['output']))
+                final = answer()
+                final['usage'] = usage(input_tokens=46_000)
+                return Response(final)
+            return Response({'status': 'completed', 'usage': usage(input_tokens=tokens), 'output': [
+                call('list_files', {'checkout': 'production', 'offset': offset}, f'page-{offset}'),
+            ]})
+
+    assert analyze(PagingSession(), 'key', 'gpt-6.1-sol', alert, {}, sources) == proposal()
+    assert seen == paths
 
 
 def test_exhausted_input_budget_including_cached_tokens_stops_next_call(tmp_path, alert, monkeypatch):
