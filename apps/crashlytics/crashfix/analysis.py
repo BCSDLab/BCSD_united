@@ -214,19 +214,40 @@ def _source_guidance(sources, checkout, path):
     return guides
 
 
+def _guidance_entries(sources, checkout, guidance):
+    entries = []
+    for guide in guidance:
+        path = guide['path']
+        if 'text' not in guide:
+            try:
+                guide = {'path': path, 'text': sources.read(checkout, path, 1, 240)}
+            except (ValueError, OSError):
+                entries.append(guide)
+                continue
+        if len(_tool_json(guide).encode()) <= MAX_TOOL_RESULT_BYTES_PER_ROUND // 2:
+            entries.append(guide)
+            continue
+        text = guide['text']
+        for start in range(0, len(text), MIN_SOURCE_PAGE_CHARS):
+            entries.append({'path': path, 'text_offset': start,
+                            'text': text[start:start + MIN_SOURCE_PAGE_CHARS]})
+    return entries
+
+
 def _read_output(file, guidance, offset, limit, fits):
-    paths = _tool_json([{'path': guide['path']} for guide in guidance])
-    guide_field = ',"guidance":' + paths
+    entries = [_tool_json({'path': guide['path']}) for guide in guidance]
+    guide_field = ',"guidance":[' + ','.join(entries) + ']'
+    guide_cursor = ',"guidance_next_offset":0' if guidance else ''
     minimum_end = min(offset + MIN_SOURCE_PAGE_CHARS, len(file))
 
     def output_at(end):
         continuation = '' if end == len(file) else f',"next_offset":{end}'
-        return '{"file":' + _tool_json(file[offset:end]) + guide_field + continuation + '}'
+        return '{"file":' + _tool_json(file[offset:end]) + guide_field + guide_cursor + continuation + '}'
 
     separate_guidance = bool(guidance) and not fits(output_at(minimum_end))
     if separate_guidance:
         # Guidance has an independent cursor when the full path list would block the file.
-        guide_field = ',"guidance_next_offset":0'
+        guide_field = ''
 
     end = len(file)
     if end - offset > limit or not fits(output_at(end)):
@@ -237,21 +258,23 @@ def _read_output(file, guidance, offset, limit, fits):
     output = output_at(end)
     if separate_guidance:
         return _ToolPage(output, more=True)
-    more = end < len(file)
-    entries = [_tool_json({'path': guide['path']}) for guide in guidance]
+    omitted = len(guidance)
     for index, guide in enumerate(guidance):
         if 'text' not in guide:
             continue
         path_only = entries[index]
         entries[index] = _tool_json(guide)
         guide_field = ',"guidance":[' + ','.join(entries) + ']'
+        if omitted == 1:
+            guide_cursor = ''
         candidate = output_at(end)
         if fits(candidate):
             output = candidate
+            omitted -= 1
         else:
             entries[index] = path_only
-            more = True
-    return _ToolPage(output, more=more)
+            guide_cursor = ',"guidance_next_offset":0'
+    return _ToolPage(output, more=end < len(file) or omitted > 0)
 
 
 def _tool_message(call_id, output):
@@ -285,8 +308,6 @@ class _SourceLookups:
             if guide_key not in self.guidance:
                 guidance = _source_guidance(self.sources, checkout, path)
                 self.guidance[guide_key] = guidance
-                paths = [{'path': guide['path']} for guide in guidance]
-                self.renderers[guide_key] = (partial(_list_output, paths), None)
             return partial(_read_output, file, self.guidance[guide_key]), len(file)
         data = (self.sources.search(checkout, rest[0]) if name == 'search_code'
                 else self.sources.list_files(checkout))
@@ -320,12 +341,16 @@ class _SourceLookups:
 
             if key not in self.renderers:
                 if name == 'list_guidance':
-                    page = _ToolPage('{"error":"Read the source file before requesting its guidance paths."}')
-                    return None, offset, lambda limit, fits: page
-                if self.used == MAX_TOOLS:
-                    return None, offset, lambda limit, fits: _ToolPage(_TOOL_LIMIT_RESULT)
-                self.used += 1
-                self.renderers[key] = self._load(key)
+                    if key not in self.guidance:
+                        page = _ToolPage('{"error":"Read the source file before requesting its guidance."}')
+                        return None, offset, lambda limit, fits: page
+                    entries = _guidance_entries(self.sources, checkout, self.guidance[key])
+                    self.renderers[key] = (partial(_list_output, entries), None)
+                else:
+                    if self.used == MAX_TOOLS:
+                        return None, offset, lambda limit, fits: _ToolPage(_TOOL_LIMIT_RESULT)
+                    self.used += 1
+                    self.renderers[key] = self._load(key)
             renderer, file_length = self.renderers[key]
             if file_length is not None and offset > file_length:
                 raise ValueError('Source offset past end of range')
@@ -447,7 +472,9 @@ def analyze(session, api_key, model, alert, event, sources, *, endpoint='https:/
         }}),
         ('list_guidance', {'checkout': checkout_arg, 'path': {'type': 'string'}, 'offset': {
             'type': 'integer', 'description': (
-                'Use guidance_next_offset from read_file, or next_offset from this tool, with the same source path.'
+                'Use guidance_next_offset from read_file, or next_offset from this tool, with the same source path. '
+                'Pages include guidance text; text_offset identifies chunks within the same guide. '
+                'For path-only entries, use read_file with a narrow line range.'
             ),
         }}),
         ('list_files', {'checkout': checkout_arg, 'offset': {

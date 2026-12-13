@@ -409,6 +409,103 @@ def test_parallel_read_uses_spare_space_for_guide_text_after_complete_source(tmp
     assert json.loads(test_output)['file'] == '1: class CounterTest {}'
 
 
+def test_parallel_read_can_resume_omitted_guide_text_after_lookup_limit(tmp_path, alert, monkeypatch):
+    import crashfix.analysis as module
+    from crashfix.source import RepositorySources
+
+    monkeypatch.setattr(module, 'MAX_TOOLS', 2)
+    Sources(tmp_path)
+    paths = [Path(SOURCE), Path(TEST)]
+    source = '//' + 's' * 3_070
+    guide_texts = {}
+    for index, path in enumerate(paths):
+        (tmp_path / path).write_text(source + '\n', encoding='utf-8')
+        guide = path.parent / 'AGENTS.md'
+        text = f'Preserve timing {index}. ' + 'g' * 6_100
+        (tmp_path / guide).write_text(text + '\n', encoding='utf-8')
+        guide_texts[guide.as_posix()] = '1: ' + text
+
+    batch = {'status': 'completed', 'usage': usage(), 'output': [
+        call('read_file', {'checkout': 'production', 'path': path.as_posix(),
+                           'start': 1, 'end': 1, 'offset': 0}, f'file-{index}')
+        for index, path in enumerate(paths)
+    ]}
+
+    class PagingSession:
+        def post(self, url, **kwargs):
+            body = kwargs['json']
+            outputs = [item['output'] for item in body['input'] if item.get('type') == 'function_call_output']
+            if not outputs:
+                return Response(batch)
+            if len(outputs) == 2:
+                assert body.get('tool_choice') != 'none'
+                assert sum(len(output.encode()) for output in outputs) <= 16 * 1024
+                continuation = []
+                for path, output in zip(paths, outputs):
+                    page = json.loads(output)
+                    assert page['file'] == '1: ' + source
+                    assert 'next_offset' not in page
+                    guide = page['guidance'][0]
+                    if 'text' in guide:
+                        assert guide['text'] == guide_texts[guide['path']]
+                    else:
+                        continuation.append(call('list_guidance', {
+                            'checkout': 'production', 'path': path.as_posix(),
+                            'offset': page['guidance_next_offset'],
+                        }, guide['path']))
+                assert len(continuation) == 1
+                return Response({'status': 'completed', 'usage': usage(), 'output': continuation})
+            page = json.loads(outputs[-1])
+            guide_path = body['input'][-1]['call_id']
+            assert page == [{'path': guide_path, 'text': guide_texts[guide_path]}]
+            return Response(answer())
+
+    assert analyze(PagingSession(), 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
+
+
+def test_list_guidance_can_page_a_single_oversized_unicode_body(tmp_path, alert):
+    from crashfix.source import RepositorySources
+
+    Sources(tmp_path)
+    path = Path(SOURCE)
+    guide = path.parent / 'AGENTS.md'
+    text = '한🙂"\\' * 4_000
+    (tmp_path / guide).write_text(text + '\n', encoding='utf-8')
+    chunks = []
+    offset = 0
+
+    class PagingSession:
+        def post(self, url, **kwargs):
+            nonlocal offset
+            outputs = [item['output'] for item in kwargs['json']['input']
+                       if item.get('type') == 'function_call_output']
+            if not outputs:
+                invocation = call('read_file', {'checkout': 'production', 'path': SOURCE,
+                                                'start': 1, 'end': 1, 'offset': 0}, 'source')
+            else:
+                assert len(outputs[-1].encode()) <= 16 * 1024
+                page = json.loads(outputs[-1])
+                if len(outputs) == 1:
+                    assert page['file'] == '1: class Counter {}'
+                    offset = page['guidance_next_offset']
+                else:
+                    entries = page if isinstance(page, list) else page['results']
+                    for entry in entries:
+                        assert entry['path'] == guide.as_posix()
+                        assert entry['text_offset'] == sum(map(len, chunks))
+                        chunks.append(entry['text'])
+                    if isinstance(page, list):
+                        return Response(answer())
+                    assert page['next_offset'] == offset + len(entries) > offset
+                    offset = page['next_offset']
+                invocation = call('list_guidance', {'checkout': 'production', 'path': SOURCE,
+                                                    'offset': offset}, f'guidance-{offset}')
+            return Response({'status': 'completed', 'usage': usage(), 'output': [invocation]})
+
+    assert analyze(PagingSession(), 'key', 'model', alert, {}, RepositorySources(tmp_path, None)) == proposal()
+    assert ''.join(chunks) == '1: ' + text
+
+
 def test_undelivered_search_can_be_retrieved_after_all_60_lookups_execute(tmp_path, alert):
     sources = Sources(tmp_path)
     queries = [f'callback{i}' for i in range(60)]
@@ -451,7 +548,7 @@ def test_oversized_guidance_paths_can_be_paged_without_blocking_source(tmp_path,
             continue
         guide = parent / 'AGENTS.md'
         (tmp_path / guide).write_text('Preserve existing timing.', encoding='utf-8')
-        expected.append({'path': guide.as_posix()})
+        expected.append({'path': guide.as_posix(), 'text': '1: Preserve existing timing.'})
     assert len(json.dumps(expected).encode()) > 16 * 1024
 
     first = {'status': 'completed', 'usage': usage(), 'output': [
@@ -538,6 +635,7 @@ def test_read_file_reserves_guidance_path_before_sizing_source_chunk(tmp_path, a
     assert len(output.encode()) <= 16 * 1024
     page = json.loads(output)
     assert page['guidance'] == [{'path': guide.as_posix()}]
+    assert page['guidance_next_offset'] == 0
     assert 0 < page['next_offset'] == len(page['file']) < len('1: ' + line)
     assert ('1: ' + line).startswith(page['file'])
 
@@ -563,6 +661,7 @@ def test_read_file_keeps_source_when_ancestor_guidance_exceeds_limit(tmp_path, a
             {'path': (directory / 'CLAUDE.md').relative_to(tmp_path).as_posix(),
              'text': '1: Preserve active callbacks.'},
         ],
+        'guidance_next_offset': 0,
     }
 
 
