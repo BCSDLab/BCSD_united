@@ -163,3 +163,35 @@ export interface BusNoticeInfoResponse {
   id: number;
   title: string;
 }
+
+export type CityBusStation = 'koreatech' | 'station' | 'terminal';
+/** south: 코리아텍 → 천안역 → 터미널(천안방면), north: 반대(병천방면). */
+export type CityBusHistoryDirection = 'north' | 'south';
+
+export interface CityBusArrivalHistoryParams {
+  station: CityBusStation;
+  direction: CityBusHistoryDirection;
+  bus_number: number;
+  weeks: number;
+}
+
+export interface CityBusArrivalHistoryResponse extends APIResponse {
+  bus_number: number | null;
+  station: CityBusStation;
+  direction: CityBusHistoryDirection;
+  weeks: number;
+  /** 조회 기준 KST 시각(HH:mm). */
+  base_time: string;
+  window_minutes: number;
+  /** 최근 주부터. */
+  days: Array<{
+    date: string;
+    arrivals: Array<{
+      bus_number: number;
+      /** HH:mm:ss */
+      arrival_time: string;
+      /** 조회 사이 보간·예정 시각 추정값 */
+      estimated: boolean;
+    }>;
+  }>;
+}

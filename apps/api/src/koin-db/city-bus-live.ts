@@ -47,7 +47,8 @@ export interface HistoryDay {
 
 type Sql = Pick<SqlStorage, 'exec'>;
 type Transaction = <T>(operation: () => T) => T;
-type CachedArrivals = { at: number; entries: (LiveArrival & { routeId: string; remaining: number | null })[] | null };
+type ArrivalEntry = LiveArrival & { routeId: string; remaining: number | null };
+type CachedArrivals = { at: number; entries: ArrivalEntry[] | null };
 
 interface Routes {
   /** 경유 노선을 마지막으로 모두 받은 KST 날짜. 다르면 하루 한 번 다시 받는다. */
@@ -79,6 +80,12 @@ const DAY = 86_400_000;
 const KST_OFFSET = 9 * 3_600_000;
 const ARRIVAL_CACHE_MS = 60_000;
 const FAILURE_CACHE_MS = 30_000;
+/**
+ * TAGO 도착 API는 응답이 수 초씩 걸리거나 간헐적으로 실패한다. 마지막 성공값(도착 예정 시각은 절대 시각)을
+ * 이 시간 동안 대체값으로 쓰고, 갱신은 REFRESH_WAIT_MS만 기다린다.
+ */
+const STALE_MS = 3 * MINUTE;
+const REFRESH_WAIT_MS = 1500;
 const RETRY_MS = 30 * MINUTE;
 const MIN_POLL_GAP_MS = 40_000;
 const POLL_FRESH_MS = 150_000;
@@ -86,6 +93,13 @@ const VEHICLE_EXPIRE_MS = 10 * MINUTE;
 const HISTORY_RETENTION_MS = 56 * DAY;
 const SAMPLE_RETENTION_MS = 14 * DAY;
 const MAX_STOPS_AHEAD = 40;
+/**
+ * 위치 API는 종점에 닿은 차량을 종점 순번으로 보여 주지 않고 목록에서 빼거나 새 운행(순번 1)으로 돌린다.
+ * 대상 정류소 이 정류소 수 안쪽에서 운행이 끝난 차량은 직전 조회와 이번 조회 사이에 도착한 것으로 본다.
+ */
+const END_STOPS = 3;
+/** 종합터미널 ↔ 천안역 소요 시간. Java 시간표 규칙(+7분)과 TAGO 도착 API 실측(7.1~7.5분)이 같다. */
+const TERMINAL_STATION_MS = 7 * MINUTE;
 const MAX_ESTIMATE_MS = 2 * 3_600_000;
 const MIN_SAMPLES = 3;
 /** 시간표가 없을 때 운행 시간: 05:00 ~ 익일 00:30. */
@@ -132,6 +146,8 @@ const busNumber = (value: string): number | null => (/^\d{1,9}$/.test(value) ? N
  */
 export class CityBusLive {
   private readonly cache = new Map<string, CachedArrivals>();
+  /** 정류소별 마지막 성공 응답. */
+  private readonly good = new Map<string, { at: number; entries: ArrivalEntry[] }>();
   private readonly pending = new Map<string, Promise<CachedArrivals>>();
 
   constructor(
@@ -160,6 +176,7 @@ export class CityBusLive {
     await this.refreshRoutes(now);
     const routes = this.routes();
     const mode = this.options.mode;
+    if (routes) this.backfillTerminal(routes);
     if (!routes || mode === 'off' || !this.options.key) return;
     if (!inWindow(routes.window, now)) {
       // 운행 시간 밖: 다음 운행의 첫 관측을 이전 운행과 잇지 않는다.
@@ -238,6 +255,48 @@ export class CityBusLive {
     });
   }
 
+  /**
+   * 1회: 종점·기점 도착을 기록하지 못하던 동안의 종합터미널 이력을 같은 차량의 천안역 기록으로 채운다.
+   * 천안방면은 천안역 + 7분(종점 도착), 병천방면은 천안역 − 7분(기점 출발)이며 모두 추정값(source=backfill)이다.
+   */
+  private backfillTerminal(routes: Routes): void {
+    if (this.meta<boolean>('terminal_backfill') || !Object.keys(routes.stops).length) return;
+    const legs = [
+      {
+        station: STATION_NODES.STATION.SOUTH[0]!,
+        terminals: STATION_NODES.TERMINAL.SOUTH,
+        offset: TERMINAL_STATION_MS,
+      },
+      {
+        station: STATION_NODES.STATION.NORTH[0]!,
+        terminals: STATION_NODES.TERMINAL.NORTH,
+        offset: -TERMINAL_STATION_MS,
+      },
+    ];
+    this.transaction(() => {
+      for (const [routeId, ords] of Object.entries(routes.stops)) {
+        for (const leg of legs) {
+          const terminal = leg.terminals.find((node) => ords[node]);
+          const stationOrd = ords[leg.station]?.[0];
+          const terminalOrd = terminal ? ords[terminal]?.[0] : undefined;
+          // 천안방면은 천안역 → 터미널, 병천방면은 터미널 → 천안역 순서인 노선만 잇는다.
+          if (!terminal || stationOrd === undefined || terminalOrd === undefined) continue;
+          if (leg.offset > 0 ? stationOrd >= terminalOrd : terminalOrd >= stationOrd) continue;
+          this.sql.exec(
+            `INSERT OR IGNORE INTO arrivals (node_id, arrived_at, route_id, bus_number, vehicle_no, estimated, source)
+              SELECT ?, arrived_at + ?, route_id, bus_number, vehicle_no, 1, 'backfill'
+              FROM arrivals WHERE node_id = ? AND route_id = ?`,
+            terminal,
+            leg.offset,
+            leg.station,
+            routeId,
+          );
+        }
+      }
+      this.setMeta('terminal_backfill', true);
+    });
+  }
+
   /** BATCH_KV 시내버스 시간표(기점 출발 시각) 전체에서 운행 시간을 구한다. 공휴일 판단이 없으므로 모든 요일을 합친다. */
   private async serviceWindow(): Promise<Routes['window']> {
     const kv = this.options.kv;
@@ -259,18 +318,31 @@ export class CityBusLive {
     return { start: Math.max(0, Math.min(...minutes) - WINDOW_BEFORE), end: Math.max(...minutes) + WINDOW_AFTER };
   }
 
-  /** 정류소 도착 API(조회 시각 기준 예정 시각). 성공은 60초, 실패는 30초 캐시한다. 동시 요청은 한 번만 호출한다. */
-  private arrivals(node: string, now: number): Promise<CachedArrivals> {
+  /**
+   * 정류소 도착 API(조회 시각 기준 예정 시각). 성공은 60초, 실패는 30초 캐시한다. 동시 요청은 한 번만 호출한다.
+   * 3분 안의 성공값이 있으면 갱신을 1.5초만 기다리고, 늦거나 실패하면 그 성공값으로 답한다. 없으면 null.
+   */
+  private async arrivals(node: string, now: number): Promise<ArrivalEntry[] | null> {
     const cached = this.cache.get(node);
-    if (cached && now >= cached.at && now - cached.at < (cached.entries ? ARRIVAL_CACHE_MS : FAILURE_CACHE_MS)) {
-      return Promise.resolve(cached);
-    }
+    const fresh =
+      cached && now >= cached.at && now - cached.at < (cached.entries ? ARRIVAL_CACHE_MS : FAILURE_CACHE_MS);
+    if (fresh && cached.entries) return cached.entries;
     let request = this.pending.get(node);
-    if (!request) {
+    if (!fresh && !request) {
       request = this.fetchArrivals(node, now).finally(() => this.pending.delete(node));
       this.pending.set(node, request);
     }
-    return request;
+    const good = this.good.get(node);
+    const fallback = good && now >= good.at && now - good.at < STALE_MS ? good.entries : null;
+    if (!request) return fallback;
+    if (!fallback) return (await request).entries;
+    const late = Promise.withResolvers<null>();
+    const timer = setTimeout(late.resolve, REFRESH_WAIT_MS, null);
+    try {
+      return (await Promise.race([request, late.promise]))?.entries ?? fallback;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async fetchArrivals(node: string, now: number): Promise<CachedArrivals> {
@@ -278,7 +350,8 @@ export class CityBusLive {
     if (this.options.key) {
       try {
         items = await tago.arrivals(this.options.key, node);
-      } catch {
+      } catch (error) {
+        console.warn(`city-bus arrivals ${node}: ${error instanceof Error ? error.message : 'failed'}`);
         items = null;
       }
     }
@@ -299,6 +372,7 @@ export class CityBusLive {
         }) ?? null,
     };
     this.cache.set(node, value);
+    if (value.entries) this.good.set(node, { at: now, entries: value.entries });
     return value;
   }
 
@@ -376,7 +450,12 @@ export class CityBusLive {
     const routeIds = Object.keys(routes.tracked);
     if (!routeIds.length) return false;
     const results = await Promise.allSettled(routeIds.map((routeId) => tago.busLocations(key, routeId)));
-    if (results.every((result) => result.status === 'rejected')) return false;
+    const failed = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+    if (failed.length)
+      console.warn(
+        `city-bus locations ${failed.length}/${results.length} failed: ${failed.map((error) => (error instanceof Error ? error.message : 'failed')).join('; ')}`,
+      );
+    if (failed.length === results.length) return false;
     this.transaction(() => {
       const state = this.meta<Vehicles>('vehicles') ?? {};
       // 노선정보 API를 못 받았어도 차량이 대상 정류소에 있을 때 보고한 순번으로 정류소 순번을 익힌다.
@@ -410,14 +489,32 @@ export class CityBusLive {
       ords.map((ord) => ({ node, ord })),
     );
     const next: Record<string, Vehicle> = {};
+    // 종점 부근에서 운행을 마친 차량: 종점(대상 정류소) 도착을 직전 조회와 이번 조회의 중간 시각으로 기록한다.
+    const finish = (vehicleNo: string, previous: Vehicle) => {
+      if (now - previous.at > VEHICLE_EXPIRE_MS) return;
+      for (const target of targets) {
+        const gap = target.ord - previous.ord;
+        if (gap <= 0 || gap > END_STOPS) continue;
+        this.record(target.node, routeId, number, vehicleNo, (previous.at + now) / 2, true, 'location');
+      }
+    };
     for (const item of items) {
       const previous = vehicles[item.vehicleno];
       if (!previous || item.nodeord < previous.ord || now - previous.at > VEHICLE_EXPIRE_MS) {
         // 새 차량이거나 새 운행(순번 감소)이다. 이전 궤적과 잇지 않는다.
+        if (previous && item.nodeord < previous.ord) finish(item.vehicleno, previous);
         next[item.vehicleno] = { ord: item.nodeord, at: now, trail: [[item.nodeord, now]] };
         continue;
       }
       if (item.nodeord > previous.ord) {
+        // 기점처럼 처음 관측된 정류소에 서 있던 차량은 도착이 아니라 출발이 의미 있다. 떠난 시각을 추정해 기록한다.
+        if (previous.trail.length === 1) {
+          for (const target of targets) {
+            if (target.ord !== previous.ord) continue;
+            const at = previous.at + (now - previous.at) / (2 * (item.nodeord - previous.ord));
+            this.record(target.node, routeId, number, item.vehicleno, at, true, 'location');
+          }
+        }
         for (const target of targets) {
           if (target.ord <= previous.ord || target.ord > item.nodeord) continue;
           const exact = target.ord === item.nodeord;
@@ -445,6 +542,9 @@ export class CityBusLive {
       }
       previous.at = now;
       next[item.vehicleno] = previous;
+    }
+    for (const [vehicleNo, previous] of Object.entries(vehicles)) {
+      if (!next[vehicleNo]) finish(vehicleNo, previous);
     }
     return { polledAt: now, vehicles: next };
   }
@@ -509,7 +609,7 @@ export class CityBusLive {
       const covered = located?.numbers ?? new Set<number>();
       if (located) result.push(...located.entries.filter((entry) => allowed.has(entry.busNumber)));
       if ([...allowed].every((number) => covered.has(number))) continue;
-      const { entries } = await this.arrivals(node, now);
+      const entries = await this.arrivals(node, now);
       if (!entries) return null;
       for (const entry of entries) {
         if (allowed.has(entry.busNumber) && !covered.has(entry.busNumber)) {

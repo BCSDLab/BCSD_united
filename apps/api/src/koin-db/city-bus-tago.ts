@@ -7,7 +7,8 @@ import { z } from 'zod';
  */
 export const CHEONAN_CITY_CODE = '34010';
 const BASE = 'https://apis.data.go.kr/1613000/';
-const TIMEOUT_MS = 5000;
+/** 실측(Cloudflare 엣지 → apis.data.go.kr) 정상 응답이 1~5.3초라 5초 제한은 정상 응답도 끊었다. */
+const TIMEOUT_MS = 10_000;
 
 export class TagoError extends Error {
   constructor(message: string) {
@@ -71,11 +72,13 @@ async function items<T>(key: string, endpoint: string, params: Record<string, st
     body = await response.json();
   } catch (error) {
     if (error instanceof TagoError) throw error;
-    throw new TagoError(`TAGO ${endpoint} request failed`);
+    throw new TagoError(`TAGO ${endpoint} request failed (${error instanceof Error ? error.name : 'unknown'})`);
   }
   const parsed = envelope.safeParse(body);
   if (!parsed.success || parsed.data.response.header.resultCode !== '00') {
-    throw new TagoError(`TAGO ${endpoint} returned an error`);
+    throw new TagoError(
+      `TAGO ${endpoint} returned ${parsed.success ? `resultCode ${parsed.data.response.header.resultCode}` : 'a non-JSON error'}`,
+    );
   }
   // 빈 문자열 items는 falsy라 0건이다.
   const raw = parsed.data.response.body?.items ? parsed.data.response.body.items.item : undefined;
