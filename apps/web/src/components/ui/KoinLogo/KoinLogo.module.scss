@@ -3,8 +3,8 @@
 .logo {
   display: flex;
   align-items: center;
-  width: 116px;
-  height: 37px;
+  inline-size: fit-content;
+  gap: 0.35em;
   color: tokens.$neutral-725;
 
   &--muted {
@@ -12,12 +12,11 @@
   }
 
   &__title {
-    width: 70px;
-    height: 25px;
+    white-space: nowrap;
     font-family: "Segoe UI", sans-serif;
     font-size: 28px;
     font-weight: tokens.$font-weight-semibold;
-    line-height: 22px;
+    line-height: 1;
     text-align: center;
   }
 }

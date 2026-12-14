@@ -1,107 +1,108 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@bcsdlab/utils';
 
-import ArrowBackIcon from 'assets/svg/Articles/chevron-left.svg';
-import ArrowGoIcon from 'assets/svg/Articles/chevron-right.svg';
-import { DAYS } from 'static/day';
-import useBooleanState from 'utils/hooks/state/useBooleanState';
-import { useOutsideClick } from 'utils/hooks/ui/useOutsideClick';
-import { formatKoreanDate, getCalendarDates, isSameDate } from 'utils/ts/calendar';
+import { formatKoreanDate } from 'utils/ts/calendar';
 
-import styles from './DatePicker.module.scss';
+import CalendarPanel from './CalendarPanel';
+import styles from './DatePicker.module.css';
 
-interface DatePickerProps {
-  selectedDate: Date;
-  onChange: (date: Date) => void;
-  triggerType?: 'default';
-  renderTrigger?: (toggle: () => void) => React.ReactNode;
+interface DatePickerTriggerProps extends Omit<ComponentProps<'button'>, 'children' | 'type'> {
+  date: Date | null;
+  placeholder?: string;
 }
 
-export default function DatePicker({ selectedDate, onChange, triggerType, renderTrigger }: DatePickerProps) {
-  const [isOpen, , closeDatePicker, toggleOpen] = useBooleanState(false);
-  const [viewDate, setViewDate] = useState(selectedDate);
-  const { containerRef } = useOutsideClick({ onOutsideClick: closeDatePicker });
+export function DatePickerTrigger({
+  date,
+  placeholder = '날짜를 선택하세요',
+  className,
+  ...props
+}: DatePickerTriggerProps) {
+  return (
+    <button
+      {...props}
+      type="button"
+      aria-haspopup="dialog"
+      data-empty={date === null ? '' : undefined}
+      className={cn({ [styles.trigger]: true, [className ?? '']: !!className })}
+    >
+      <span className={styles.trigger__icon} aria-hidden="true">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="4" y="6" width="16" height="14" rx="3" />
+          <path d="M8 4v4m8-4v4M4 11h16m-11 4h2m2 0h2" />
+        </svg>
+      </span>
+      <span className={styles.trigger__value}>{date === null ? placeholder : formatKoreanDate(date)}</span>
+      <svg
+        className={styles.trigger__chevron}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </button>
+  );
+}
 
-  const year = viewDate.getFullYear();
-  const month = viewDate.getMonth();
+interface DatePickerProps {
+  selectedDate: Date | null;
+  onChange: (date: Date) => void;
+  placeholder?: string;
+  renderTrigger?: (toggle: () => void) => ReactNode;
+}
 
-  const handleSelect = (day: Date) => {
-    onChange(day);
-    closeDatePicker();
-  };
+export default function DatePicker({ selectedDate, onChange, placeholder, renderTrigger }: DatePickerProps) {
+  const id = useId();
+  const popover = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
 
-  const renderTriggerElement = () => {
-    if (renderTrigger) return renderTrigger(toggleOpen);
-
-    switch (triggerType) {
-      case 'default':
-      default:
-        return (
-          <button type="button" className={styles['date-picker-button']} onClick={toggleOpen}>
-            {formatKoreanDate(selectedDate)}
-          </button>
-        );
-    }
+  const toggle = () => {
+    const panel = document.getElementById(id);
+    if (!panel) return;
+    const trigger = document.activeElement;
+    const container = panel.parentElement;
+    const source = trigger instanceof HTMLElement && container?.contains(trigger) ? trigger : container;
+    panel.togglePopover({ source: source ?? undefined });
   };
 
   return (
-    <div className={styles.wrapper} ref={containerRef}>
-      {renderTriggerElement()}
-
-      {isOpen && (
-        <div className={styles.picker}>
-          <div className={styles.header}>
-            <button type="button" aria-label="이전 달" onClick={() => setViewDate(new Date(year, month - 1, 1))}>
-              <ArrowBackIcon />
-            </button>
-            <span>{`${year}.${String(month + 1).padStart(2, '0')}`}</span>
-            <button type="button" aria-label="다음 달" onClick={() => setViewDate(new Date(year, month + 1, 1))}>
-              <ArrowGoIcon />
-            </button>
-          </div>
-
-          <table className={styles.calendar}>
-            <thead>
-              <tr>
-                {DAYS.map((d) => (
-                  <th key={d}>{d}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: getCalendarDates(year, month).length / 7 }, (_, weekIdx) => (
-                <tr key={weekIdx}>
-                  {getCalendarDates(year, month)
-                    .slice(weekIdx * 7, weekIdx * 7 + 7)
-                    .map(({ date, currentMonth }, dayIdx) => {
-                      const isSelected = isSameDate(date, selectedDate);
-                      const isSunday = dayIdx === 0;
-                      const isSaturday = dayIdx === 6;
-
-                      return (
-                        <td key={date.toDateString()}>
-                          <button
-                            type="button"
-                            onClick={() => currentMonth && handleSelect(date)}
-                            className={cn({
-                              [styles.button]: true,
-                              [styles.inactive]: !currentMonth,
-                              [styles.sunday]: currentMonth && isSunday,
-                              [styles.saturday]: currentMonth && isSaturday,
-                              [styles.selected]: isSelected,
-                            })}
-                          >
-                            {date.getDate()}
-                          </button>
-                        </td>
-                      );
-                    })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+    <div className={styles.picker}>
+      {renderTrigger ? (
+        renderTrigger(toggle)
+      ) : (
+        <DatePickerTrigger date={selectedDate} placeholder={placeholder} popoverTarget={id} aria-expanded={open} />
       )}
+      <div
+        ref={popover}
+        id={id}
+        popover="auto"
+        role="dialog"
+        aria-label="날짜 선택"
+        className={styles.popover}
+        onToggle={(event) => setOpen(event.newState === 'open')}
+      >
+        {open && (
+          <CalendarPanel
+            selectedDate={selectedDate}
+            onSelect={(date) => {
+              popover.current?.hidePopover();
+              onChange(date);
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

@@ -42,9 +42,19 @@ $neutral-725: #1f1f1f;
 $neutral-775: #0b0b0d;
 
 // semantic 추가 (order-palette: $info-500, $danger-600, $sub-500)
+$danger-100: #ffebee;
 $danger-500: #ff5a5f;
 $danger-700: #ec2d30;
+$success-200: #e5f5ec;
+$success-400: #47b881;
 $success-500: #0c9d61;
+$warning-100: #fff9ee;
+$warning-600: #ffad0d;
+$info-700: #3a70e2;
+$sub-400: #fab655;
+
+// primary 옅은 배경 (Figma Badge weak-study)
+$primary-50: #f5ebff;
 
 // font-size (이름의 숫자는 px)
 $font-size-10: 10px;

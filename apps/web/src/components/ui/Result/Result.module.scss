@@ -1,0 +1,48 @@
+@use "src/utils/scss/tokens" as tokens;
+
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  font-family: Pretendard, sans-serif;
+  text-align: center;
+  word-break: keep-all;
+
+  &__illustration {
+    width: 98px;
+    height: 75px;
+  }
+
+  &__title {
+    margin: 0;
+    color: tokens.$neutral-500;
+    font-size: tokens.$font-size-16;
+    font-weight: tokens.$font-weight-bold;
+    line-height: 1.6;
+  }
+
+  &__description {
+    margin: 0;
+    color: tokens.$neutral-500;
+    font-size: tokens.$font-size-14;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+    white-space: pre-line;
+  }
+
+  &__action {
+    box-sizing: border-box;
+    min-height: 42px;
+    padding: 9px 24px;
+    border: 0;
+    border-radius: tokens.$radius-full;
+    background-color: tokens.$primary-500;
+    color: tokens.$white;
+    font-family: inherit;
+    font-size: tokens.$font-size-15;
+    font-weight: tokens.$font-weight-semibold;
+    line-height: 1.6;
+    cursor: pointer;
+  }
+}

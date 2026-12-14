@@ -1,0 +1,155 @@
+@use "src/utils/scss/tokens" as tokens;
+
+// 꼬리 13×8 + 트리거와의 간격 4
+$offset: 12px;
+
+// 모서리 꼬리는 말풍선 끝에서 16 안쪽에 있다. 말풍선을 옮겨 꼬리 끝(16 + 13 / 2)이 트리거 가운데를 가리키게 한다.
+$corner-shift: 22.5px;
+
+.tooltip {
+  position: relative;
+  display: inline-flex;
+
+  &__bubble {
+    position: absolute;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: max-content;
+    padding: 8px 12px;
+    border-radius: tokens.$radius-8;
+    font-family: Pretendard, sans-serif;
+    font-size: tokens.$font-size-12;
+    font-weight: tokens.$font-weight-medium;
+    line-height: 1.6;
+
+    &::before {
+      content: "";
+      position: absolute;
+      background: inherit;
+    }
+
+    &--light {
+      background-color: tokens.$neutral-600;
+      color: tokens.$white;
+    }
+
+    &--dark {
+      background-color: tokens.$white;
+      color: tokens.$neutral-600;
+      filter: drop-shadow(0 4px 10px tokens.$black-alpha-8) drop-shadow(0 1px 4px tokens.$black-alpha-4);
+    }
+
+    &--top-left,
+    &--top,
+    &--top-right {
+      top: calc(100% + #{$offset});
+
+      &::before {
+        bottom: 100%;
+        width: 13px;
+        height: 8px;
+        clip-path: polygon(50% 0, 100% 100%, 0 100%);
+      }
+    }
+
+    &--bottom-left,
+    &--bottom,
+    &--bottom-right {
+      bottom: calc(100% + #{$offset});
+
+      &::before {
+        top: 100%;
+        width: 13px;
+        height: 8px;
+        clip-path: polygon(0 0, 100% 0, 50% 100%);
+      }
+    }
+
+    &--top-left,
+    &--bottom-left {
+      left: calc(50% - #{$corner-shift});
+
+      &::before {
+        left: 16px;
+      }
+    }
+
+    &--top,
+    &--bottom {
+      left: 50%;
+      transform: translateX(-50%);
+
+      &::before {
+        left: calc(50% - 6.5px);
+      }
+    }
+
+    &--top-right,
+    &--bottom-right {
+      right: calc(50% - #{$corner-shift});
+
+      &::before {
+        right: 16px;
+      }
+    }
+
+    &--left,
+    &--right {
+      top: 50%;
+      transform: translateY(-50%);
+
+      &::before {
+        top: calc(50% - 6.5px);
+        width: 8px;
+        height: 13px;
+      }
+    }
+
+    &--left {
+      left: calc(100% + #{$offset});
+
+      &::before {
+        right: 100%;
+        clip-path: polygon(100% 0, 100% 100%, 0 50%);
+      }
+    }
+
+    &--right {
+      right: calc(100% + #{$offset});
+
+      &::before {
+        left: 100%;
+        clip-path: polygon(0 0, 100% 50%, 0 100%);
+      }
+    }
+  }
+
+  &__label {
+    max-inline-size: min(44ch, calc(100vi - 2rem));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__icon {
+    display: flex;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+
+    svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    &:enabled {
+      cursor: pointer;
+    }
+  }
+}

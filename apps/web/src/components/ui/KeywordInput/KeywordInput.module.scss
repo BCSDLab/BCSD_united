@@ -1,0 +1,85 @@
+@use "src/utils/scss/tokens" as tokens;
+
+.keyword {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 24px;
+
+  &__field {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    height: 100%;
+    padding: 8px 16px;
+    border: 0.5px solid tokens.$neutral-400;
+    border-radius: tokens.$radius-full;
+    background-color: tokens.$neutral-50;
+
+    &--active {
+      border: 1px solid tokens.$primary-300;
+    }
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: none;
+    color: tokens.$neutral-800;
+    font-family: inherit;
+    font-size: tokens.$font-size-14;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+
+    &::placeholder {
+      color: tokens.$neutral-500;
+    }
+  }
+
+  &__icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+  }
+
+  &__button {
+    flex-shrink: 0;
+    min-width: 51px;
+    height: 100%;
+    padding: 8px 12px;
+    border: none;
+    border-radius: tokens.$radius-24;
+    background-color: tokens.$neutral-300;
+    color: tokens.$neutral-500;
+    font-family: inherit;
+    font-size: tokens.$font-size-13;
+    font-weight: tokens.$font-weight-medium;
+    line-height: 1.6;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+
+    &--active {
+      background-color: tokens.$primary-600;
+      color: tokens.$white;
+    }
+
+    &:focus-visible {
+      outline: 2px solid tokens.$primary-300;
+      outline-offset: 2px;
+    }
+  }
+}
