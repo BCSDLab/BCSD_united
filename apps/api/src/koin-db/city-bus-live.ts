@@ -100,7 +100,7 @@ const MAX_STOPS_AHEAD = 40;
 const END_STOPS = 3;
 /** 종합터미널 ↔ 천안역 소요 시간. Java 시간표 규칙(+7분)과 TAGO 도착 API 실측(7.1~7.5분)이 같다. */
 const TERMINAL_STATION_MS = 7 * MINUTE;
-/** 종점 도착·기점 출발 기록을 배포한 시각(#209). 이전 천안역 기록만 종합터미널 이력으로 소급한다. */
+/** 종점 도착·기점 출발 기록을 배포한 시각(#209). 추정 터미널 시각이 이보다 이른 기록만 소급한다. */
 const TERMINAL_BACKFILL_BEFORE = Date.parse('2026-12-14T13:23:00Z');
 const MAX_ESTIMATE_MS = 2 * 3_600_000;
 const MIN_SAMPLES = 3;
@@ -298,11 +298,12 @@ export class CityBusLive {
           this.sql.exec(
             `INSERT OR IGNORE INTO arrivals (node_id, arrived_at, route_id, bus_number, vehicle_no, estimated, source)
               SELECT ?, arrived_at + ?, route_id, bus_number, vehicle_no, 1, 'backfill'
-              FROM arrivals WHERE node_id = ? AND route_id = ? AND arrived_at < ?`,
+              FROM arrivals WHERE node_id = ? AND route_id = ? AND arrived_at + ? < ?`,
             terminal,
             leg.offset,
             leg.station,
             routeId,
+            leg.offset,
             TERMINAL_BACKFILL_BEFORE,
           );
           added.push(id);

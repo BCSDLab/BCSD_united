@@ -340,8 +340,11 @@ test('terminal history is backfilled once per route from Cheonan station records
   insert.run('CAB285000655', past, ROUTES['400N'].routeid, 400, 'N1', 'location');
   // 노선에 없는 정류소 조합(12번은 추적하지 않는다)은 건너뛴다.
   insert.run('CAB285000656', past, ROUTES['12S'].routeid, 12, 'X1', 'location');
-  // 종점 도착 기록을 시작한 뒤(2026-12-14 배포 이후)의 천안역 기록은 소급하지 않는다.
-  insert.run('CAB285000656', Date.parse('2026-12-14T14:00:00Z'), ROUTES['400S'].routeid, 400, 'S9', 'location');
+  // 기준은 추정 터미널 시각이다(종점·기점 기록 배포 2026-12-14 13:23 UTC).
+  // 천안방면 13:20 천안역 → 13:27 터미널 도착은 배포 뒤라 직접 기록되므로 소급하지 않는다.
+  insert.run('CAB285000656', Date.parse('2026-12-14T13:20:00Z'), ROUTES['400S'].routeid, 400, 'S9', 'location');
+  // 병천방면 13:25 천안역 → 13:18 터미널 출발은 배포 전이라 소급한다.
+  insert.run('CAB285000655', Date.parse('2026-12-14T13:25:00Z'), ROUTES['400N'].routeid, 400, 'N9', 'location');
   // 노선 정류소 순번을 못 받으면(종점 순번을 모르면) 소급을 미룬다.
   tago.failures.set('getRouteAcctoThrghSttnList', new Response('busy', { status: 500 }));
   await live.tick(NOW);
@@ -358,6 +361,7 @@ test('terminal history is backfilled once per route from Cheonan station records
     ),
     [
       { node_id: 'CAB285000686', arrived_at: past - 7 * MINUTE, vehicle_no: 'N1', estimated: 1 },
+      { node_id: 'CAB285000686', arrived_at: Date.parse('2026-12-14T13:18:00Z'), vehicle_no: 'N9', estimated: 1 },
       { node_id: 'CAB285000685', arrived_at: past + 7 * MINUTE, vehicle_no: 'S1', estimated: 1 },
     ],
   );
