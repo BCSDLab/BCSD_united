@@ -329,8 +329,8 @@ test('location mode records terminus arrivals and origin departures the location
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM arrivals').get()!.n, 3);
 });
 
-test('terminal history is backfilled once from Cheonan station records (±7 minutes, estimated)', async (t) => {
-  mockTago(t);
+test('terminal history is backfilled once per route from Cheonan station records (±7 minutes, estimated)', async (t) => {
+  const tago = mockTago(t);
   const { live, db } = memoryCityBus('location');
   const insert = db.prepare(
     'INSERT INTO arrivals (node_id, arrived_at, route_id, bus_number, vehicle_no, estimated, source) VALUES (?, ?, ?, ?, ?, 0, ?)',
@@ -340,10 +340,17 @@ test('terminal history is backfilled once from Cheonan station records (±7 minu
   insert.run('CAB285000655', past, ROUTES['400N'].routeid, 400, 'N1', 'location');
   // 노선에 없는 정류소 조합(12번은 추적하지 않는다)은 건너뛴다.
   insert.run('CAB285000656', past, ROUTES['12S'].routeid, 12, 'X1', 'location');
+  // 종점 도착 기록을 시작한 뒤(2026-12-14 배포 이후)의 천안역 기록은 소급하지 않는다.
+  insert.run('CAB285000656', Date.parse('2026-12-14T14:00:00Z'), ROUTES['400S'].routeid, 400, 'S9', 'location');
+  // 노선 정류소 순번을 못 받으면(종점 순번을 모르면) 소급을 미룬다.
+  tago.failures.set('getRouteAcctoThrghSttnList', new Response('busy', { status: 500 }));
   await live.tick(NOW);
-  // 두 번째 실행은 아무것도 다시 넣지 않는다.
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM arrivals WHERE source = 'backfill'").get()!.n, 0);
+  tago.failures.delete('getRouteAcctoThrghSttnList');
+  await live.tick(NOW + 31 * MINUTE);
+  // 노선마다 한 번이다. 두 번째 실행은 아무것도 다시 넣지 않는다.
   insert.run('CAB285000656', past + MINUTE, ROUTES['400S'].routeid, 400, 'S2', 'location');
-  await live.tick(NOW + MINUTE);
+  await live.tick(NOW + 32 * MINUTE);
   assert.deepEqual(
     rows(
       db,
@@ -424,8 +431,9 @@ test('location mode falls back to arrival polling for 30 minutes when the locati
   await live.tick(NOW + 31 * MINUTE);
   assert.equal(count('getRouteAcctoBusLcList'), 12);
   assert.equal(count('getSttnAcctoArvlPrearngeInfoList'), 14);
-  // 경유 노선은 하루 한 번(같은 날 재호출 없음).
-  assert.equal(count('getSttnThrghRouteList'), 7);
+  // 노선 정류소 순번을 못 받은 날은 30분 뒤 경유 노선과 함께 다시 받는다.
+  assert.equal(count('getSttnThrghRouteList'), 14);
+  assert.equal(count('getRouteAcctoThrghSttnList'), 12);
 });
 
 test('daily route refresh retries failures after 30 minutes and keeps the Java default numbers meanwhile', async (t) => {

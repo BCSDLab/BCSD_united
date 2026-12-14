@@ -100,6 +100,8 @@ const MAX_STOPS_AHEAD = 40;
 const END_STOPS = 3;
 /** 종합터미널 ↔ 천안역 소요 시간. Java 시간표 규칙(+7분)과 TAGO 도착 API 실측(7.1~7.5분)이 같다. */
 const TERMINAL_STATION_MS = 7 * MINUTE;
+/** 종점 도착·기점 출발 기록을 배포한 시각(#209). 이전 천안역 기록만 종합터미널 이력으로 소급한다. */
+const TERMINAL_BACKFILL_BEFORE = Date.parse('2026-12-14T13:23:00Z');
 const MAX_ESTIMATE_MS = 2 * 3_600_000;
 const MIN_SAMPLES = 3;
 /** 시간표가 없을 때 운행 시간: 05:00 ~ 익일 00:30. */
@@ -233,8 +235,15 @@ export class CityBusLive {
     if (this.options.mode === 'location') {
       const routeIds = Object.keys(tracked);
       const lists = await Promise.allSettled(routeIds.map((routeId) => tago.routeStops(key, routeId)));
+      // 실패한 노선은 차량이 보고한 순번만 남는데, 종점처럼 차량이 보고하지 않는 정류소는 빠진다. 30분 뒤 다시 받는다.
       lists.forEach((list, index) => {
-        if (list.status === 'rejected') return;
+        if (list.status === 'rejected') {
+          complete = false;
+          console.warn(
+            `city-bus route stops ${routeIds[index]}: ${list.reason instanceof Error ? list.reason.message : 'failed'}`,
+          );
+          return;
+        }
         const ords: Record<string, number[]> = {};
         for (const stop of list.value)
           if (NODE_IDS.includes(stop.nodeid)) (ords[stop.nodeid] ??= []).push(stop.nodeord);
@@ -256,11 +265,13 @@ export class CityBusLive {
   }
 
   /**
-   * 1회: 종점·기점 도착을 기록하지 못하던 동안의 종합터미널 이력을 같은 차량의 천안역 기록으로 채운다.
+   * 종점·기점 도착을 기록하지 못하던 동안의 종합터미널 이력을 같은 차량의 천안역 기록으로 채운다.
    * 천안방면은 천안역 + 7분(종점 도착), 병천방면은 천안역 − 7분(기점 출발)이며 모두 추정값(source=backfill)이다.
+   * 노선·방향마다 한 번이며, 두 정류소 순번을 아직 모르는 노선은 알게 된 뒤에 채운다.
    */
   private backfillTerminal(routes: Routes): void {
-    if (this.meta<boolean>('terminal_backfill') || !Object.keys(routes.stops).length) return;
+    const done = this.meta<string[]>('terminal_backfill_routes') ?? [];
+    const added: string[] = [];
     const legs = [
       {
         station: STATION_NODES.STATION.SOUTH[0]!,
@@ -282,18 +293,22 @@ export class CityBusLive {
           // 천안방면은 천안역 → 터미널, 병천방면은 터미널 → 천안역 순서인 노선만 잇는다.
           if (!terminal || stationOrd === undefined || terminalOrd === undefined) continue;
           if (leg.offset > 0 ? stationOrd >= terminalOrd : terminalOrd >= stationOrd) continue;
+          const id = `${routeId}:${terminal}`;
+          if (done.includes(id)) continue;
           this.sql.exec(
             `INSERT OR IGNORE INTO arrivals (node_id, arrived_at, route_id, bus_number, vehicle_no, estimated, source)
               SELECT ?, arrived_at + ?, route_id, bus_number, vehicle_no, 1, 'backfill'
-              FROM arrivals WHERE node_id = ? AND route_id = ?`,
+              FROM arrivals WHERE node_id = ? AND route_id = ? AND arrived_at < ?`,
             terminal,
             leg.offset,
             leg.station,
             routeId,
+            TERMINAL_BACKFILL_BEFORE,
           );
+          added.push(id);
         }
       }
-      this.setMeta('terminal_backfill', true);
+      if (added.length) this.setMeta('terminal_backfill_routes', [...done, ...added]);
     });
   }
 
