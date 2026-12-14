@@ -14,7 +14,7 @@
   "dependencies": {
     "@koin/b-bot-ai": "workspace:*",
     "@koin/b-bot-database": "workspace:*",
-    "@slack/web-api": "^8.5.0",
+    "@slack/web-api": "^8.8.0",
     "exceljs": "^4.4.0",
     "h3": "^1.15.11",
     "nitropack": "^2.14.0",
@@ -23,14 +23,14 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261202.1",
-    "@slack/bolt": "^5.1.0",
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "@slack/bolt": "^5.2.0",
     "@total-typescript/ts-reset": "^0.6.1",
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.173.1"
   }
 }
