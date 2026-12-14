@@ -8,8 +8,10 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "upload_source_maps": true,
   "secrets": { "required": ["JWT_SECRET", "WEB_CSRF_SECRET", "SOURCE_SYNC_SECRET"] },
+  // 로그는 요청 10%만 남긴다(전량이면 Workers Logs 한도가 빨리 찬다). 오류 이슈 수집은 샘플링과 별개다.
   "observability": {
     "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 0.1 },
     "issues": { "enabled": true },
     "traces": { "enabled": true, "head_sampling_rate": 0.05 },
   },
