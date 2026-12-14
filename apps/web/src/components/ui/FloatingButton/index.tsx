@@ -23,6 +23,7 @@ export default function FloatingButton({
   iconOnly = variant === 'scroll-top',
   label = labels[variant],
   className,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 색상은 변형이 결정하며 버튼에 전달하지 않는다.
   color,
   ...rest
 }: FloatingButtonProps) {
@@ -46,7 +47,6 @@ export default function FloatingButton({
       aria-label={iconOnly ? label : undefined}
       {...rest}
       type="button"
-      color={color}
       className={cn({
         [styles.button]: true,
         [styles['button--icon-only']]: iconOnly,
