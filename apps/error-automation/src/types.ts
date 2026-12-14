@@ -1,5 +1,6 @@
 import type { FailureCode } from './failure';
 import type { AutofixQueue } from './queue';
+import type { WorkflowJobs } from './workflow';
 
 export type App = 'web' | 'api';
 export type Identity =
@@ -165,6 +166,13 @@ export interface PullRequestReceipt {
 }
 
 export interface Env {
+  EXTERNAL_WORKFLOW_SOURCES?: string;
+  EXTERNAL_GITHUB_APP_ID?: string;
+  EXTERNAL_GITHUB_INSTALLATION_ID?: string;
+  EXTERNAL_GITHUB_APP_PRIVATE_KEY?: string;
+  HARNESS_CALLBACK_SECRET?: string;
+  CRASHLYTICS_FORWARD_SECRET?: string;
+  WORKFLOW_JOBS?: DurableObjectNamespace<WorkflowJobs>;
   ENVIRONMENT: 'production' | 'preview';
   SENTRY_CLIENT_SECRET: string;
   SENTRY_READ_TOKEN: string;

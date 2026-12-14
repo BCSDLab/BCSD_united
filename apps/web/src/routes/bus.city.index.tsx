@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import type { DirectionType } from 'api/bus/entity';
 import { busQueries } from 'api/bus/queries';
 import BusCoursePage from 'components/Bus/BusCoursePage';
+import CityArrivalHistory from 'components/Bus/BusCoursePage/components/CityArrivalHistory';
 import Template from 'components/Bus/BusCoursePage/components/ExternalTemplate';
 import InfoFooter from 'components/Bus/BusCoursePage/components/InfoFooter';
 import useBusPrefetch from 'components/Bus/BusCoursePage/hooks/useBusPrefetch';
@@ -144,6 +145,8 @@ function CityBusTimetable() {
             ))}
           </div>
         </div>
+
+        <CityArrivalHistory busNumber={selectedBusNumber} directionType={selectedDirectionType} />
 
         <Template typeNumber={2} arrivalList={processedTimetable} />
 

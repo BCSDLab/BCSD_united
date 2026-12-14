@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import gateway from '@api/koin-db/gateway';
 import { trackingMode } from './city-bus-live';
 import { handleCityBusArrivalHistory, readCityBusRemainTime } from './city-bus-realtime';
@@ -140,6 +141,44 @@ test('GET /bus defers to Java for other bus types, odd params, same stations and
   assert.equal(proxied.headers.get('X-Koin-Backend'), 'aws');
 });
 
+test('GET /bus city answers from the last success for 3 minutes when TAGO fails or stalls', async (t) => {
+  const tago = mockTago(t);
+  const { live } = memoryCityBus('off');
+  await live.tick(NOW);
+  tago.arrivals.set(KOREATECH_SOUTH, [arrivalItem(KOREATECH_SOUTH, '400S', 300, 3)]);
+  const env = cityBusEnv(live);
+  const query = bus('bus_type=city&depart=koreatech&arrival=terminal');
+  assert.ok(await readCityBusRemainTime(env, query, NOW));
+
+  tago.failures.set('getSttnAcctoArvlPrearngeInfoList', new Response(NOT_REGISTERED, { status: 200 }));
+  // 실패 뒤에도(30초 실패 캐시 포함) 마지막 성공의 절대 도착 시각으로 남은 시간을 다시 센다.
+  for (const offset of [61_000, 75_000]) {
+    assert.deepEqual(await (await readCityBusRemainTime(env, query, NOW + offset))?.json(), {
+      bus_type: 'city',
+      now_bus: { bus_number: 400, remain_time: 300 - offset / 1000 },
+      next_bus: null,
+    });
+  }
+  // 응답이 오지 않으면 1.5초만 기다리고 마지막 성공값으로 답한다.
+  tago.failures.delete('getSttnAcctoArvlPrearngeInfoList');
+  const stalled = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, 'fetch', () => stalled.promise);
+  const started = Date.now();
+  const stalledAnswer = await readCityBusRemainTime(env, query, NOW + 2 * MINUTE);
+  assert.ok(Date.now() - started < 3000);
+  assert.deepEqual(await stalledAnswer?.json(), {
+    bus_type: 'city',
+    now_bus: { bus_number: 400, remain_time: 180 },
+    next_bus: null,
+  });
+  stalled.reject(new Error('aborted'));
+  await setImmediate();
+  // 마지막 성공에서 3분이 지나면 Java로 보낸다.
+  t.mock.restoreAll();
+  mockTago(t).failures.set('getSttnAcctoArvlPrearngeInfoList', new Response(NOT_REGISTERED, { status: 200 }));
+  assert.equal(await readCityBusRemainTime(env, query, NOW + 3 * MINUTE), null);
+});
+
 test('arrival mode records a vehicle reaching the stop and serves same-weekday history', async (t) => {
   const tago = mockTago(t);
   const { live, db } = memoryCityBus('arrival');
@@ -257,6 +296,64 @@ test('location mode records stop arrivals (interpolated between polls) and learn
   tago.locations.set(route, [locationItem('충남71자1001', 3)]);
   await live.tick(NOW + 5 * MINUTE);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM arrivals').get()!.n, 2);
+});
+
+test('location mode records terminus arrivals and origin departures the location API never reports', async (t) => {
+  const tago = mockTago(t);
+  const { live, db } = memoryCityBus('location');
+  const south = ROUTES['400S'].routeid;
+  const north = ROUTES['400N'].routeid;
+  // 종점(터미널, 순번 40) 두 정류소 앞 차량 A, 한 정류소 앞 차량 B. 기점(터미널, 순번 1)에 서 있는 차량 C.
+  tago.locations.set(south, [locationItem('A', 38), locationItem('B', 39)]);
+  tago.locations.set(north, [locationItem('C', 1, 'CAB285000686')]);
+  await live.tick(NOW);
+  // C는 기점에 계속 서 있다(출발 아님).
+  await live.tick(NOW + MINUTE);
+  // A는 목록에서 빠졌다. C는 기점을 떠났다.
+  tago.locations.set(south, [locationItem('B', 39)]);
+  tago.locations.set(north, [locationItem('C', 2)]);
+  await live.tick(NOW + 2 * MINUTE);
+  // B는 새 운행(순번 1)으로 돌아왔다.
+  tago.locations.set(south, [locationItem('B', 1)]);
+  await live.tick(NOW + 3 * MINUTE);
+  assert.deepEqual(rows(db, 'SELECT node_id, vehicle_no, arrived_at, estimated FROM arrivals ORDER BY vehicle_no'), [
+    { node_id: 'CAB285000685', vehicle_no: 'A', arrived_at: NOW + 90_000, estimated: 1 },
+    { node_id: 'CAB285000685', vehicle_no: 'B', arrived_at: NOW + 150_000, estimated: 1 },
+    { node_id: 'CAB285000686', vehicle_no: 'C', arrived_at: NOW + 90_000, estimated: 1 },
+  ]);
+  // 종점에서 멀리(정류소 4개 이상 앞) 사라진 차량은 도착으로 보지 않는다.
+  tago.locations.set(south, [locationItem('D', 30)]);
+  await live.tick(NOW + 4 * MINUTE);
+  tago.locations.set(south, []);
+  await live.tick(NOW + 5 * MINUTE);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM arrivals').get()!.n, 3);
+});
+
+test('terminal history is backfilled once from Cheonan station records (±7 minutes, estimated)', async (t) => {
+  mockTago(t);
+  const { live, db } = memoryCityBus('location');
+  const insert = db.prepare(
+    'INSERT INTO arrivals (node_id, arrived_at, route_id, bus_number, vehicle_no, estimated, source) VALUES (?, ?, ?, ?, ?, 0, ?)',
+  );
+  const past = NOW - WEEK;
+  insert.run('CAB285000656', past, ROUTES['400S'].routeid, 400, 'S1', 'location');
+  insert.run('CAB285000655', past, ROUTES['400N'].routeid, 400, 'N1', 'location');
+  // 노선에 없는 정류소 조합(12번은 추적하지 않는다)은 건너뛴다.
+  insert.run('CAB285000656', past, ROUTES['12S'].routeid, 12, 'X1', 'location');
+  await live.tick(NOW);
+  // 두 번째 실행은 아무것도 다시 넣지 않는다.
+  insert.run('CAB285000656', past + MINUTE, ROUTES['400S'].routeid, 400, 'S2', 'location');
+  await live.tick(NOW + MINUTE);
+  assert.deepEqual(
+    rows(
+      db,
+      "SELECT node_id, arrived_at, vehicle_no, estimated FROM arrivals WHERE source = 'backfill' ORDER BY vehicle_no",
+    ),
+    [
+      { node_id: 'CAB285000686', arrived_at: past - 7 * MINUTE, vehicle_no: 'N1', estimated: 1 },
+      { node_id: 'CAB285000685', arrived_at: past + 7 * MINUTE, vehicle_no: 'S1', estimated: 1 },
+    ],
+  );
 });
 
 test('location mode estimates remain times from learned samples without the arrival API', async (t) => {

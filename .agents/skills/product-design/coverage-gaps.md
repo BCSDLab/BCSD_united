@@ -13,7 +13,7 @@
 ## 운영 문서의 목록 중 웹 화면 작업에 걸리는 것
 
 - **카탈로그.** 공용 컴포넌트와 그 상태를 한곳에서 보는 카탈로그 화면이 없다. `apps/web/package.json`에 카탈로그 도구가 없고 `apps/web/src/routes`에 카탈로그 라우트가 없다.
-- **시각 회귀.** 캡처를 기준 이미지와 비교하는 단계(`scripts/development/visual-diff.mjs`)는 있지만 기준 이미지는 저장소에 없다. 회귀 대상은 운영 문서의 [회귀 실행 준비](../../../docs/product-development/README.md#회귀-실행-준비)에서 정해지지 않았다.
+- **시각 회귀.** 캡처를 기준 이미지와 비교하는 단계([koin-harness](https://github.com/SimYunSup/koin-harness)의 `pnpm development:visual`)는 있지만 기준 이미지는 저장소에 없다. 회귀 대상은 [하니스 문서](https://github.com/SimYunSup/koin-harness/blob/main/docs/harness.md)에서 정해지지 않았다.
 - **디자인 규칙 린트.** 있는 것은 클래스 이름 패턴과 `apps/web/src/components/ui` 안의 hex 색 금지 두 가지다([references/styling.md](./references/styling.md)). `className`으로 공용 컴포넌트의 시각 속성을 덮어쓰는지, 그 폴더 밖에서 값을 직접 쓰는지는 린트가 잡지 않는다.
 - **결정자.** `apps/web/src/components/ui`와 `apps/web/src/utils/scss`는 [CODEOWNERS](../../../.github/CODEOWNERS)에 없다. 새 공통 컴포넌트·토큰은 작업에 지정된 플랫폼 리뷰어가 결정한다.
 - **Figma.** 프레임을 둘 파일·페이지가 정해지지 않았고, 코드 토큰을 Figma로 내보내는 도구와 프레임을 자동으로 만드는 연결이 없다. 에이전트는 Figma 프레임·버전을 만들 수 없다.
@@ -24,7 +24,7 @@
 ### 토큰
 
 - 토큰 모듈(`apps/web/src/utils/scss/tokens.scss`)이 다루는 종류는 색, 글자 크기, 글자 굵기, 모서리 반경, 그림자다. 간격, 줄 높이, z-index, 전환 시간 토큰은 없다.
-- 토큰을 쓰는 SCSS는 `apps/web/src/components/ui` 안의 파일뿐이다. 그 밖의 화면 SCSS는 값을 직접 적고 있다. 현황은 저장소 루트에서 `node scripts/development/tokens.mjs report apps/web/src`로 본다.
+- 토큰을 쓰는 SCSS는 `apps/web/src/components/ui` 안의 파일뿐이다. 그 밖의 화면 SCSS는 값을 직접 적고 있다. 현황은 KOIN 저장소 루트에서 [koin-harness](https://github.com/SimYunSup/koin-harness)의 `pnpm development:tokens report apps/web/src`로 본다.
 - 글자 크기·굵기·줄 높이를 묶은 타이포그래피 믹스인이 없다. `apps/web/src/utils/scss`의 믹스인은 모바일 분기(`media`), 폼 라벨(`field-label`), 이전한 상점·주문 화면의 초기화와 글꼴(`order-preflight`)이다.
 - 웹 전역 토큰의 이름과 값은 `docs/product-development/decisions/0001-code-is-the-design-system-source.md`의 `Open decisions`에 남아 있다.
 
@@ -50,4 +50,4 @@
 ### 검증
 
 - `apps/web/test`에는 화면을 렌더하는 테스트가 없다. 화면 변경은 린트·타입 검사와 실행 화면으로 확인한다.
-- 하니스가 자동으로 여는 화면과 시나리오는 `scripts/development/web-scenario.mjs`에 있는 것이 전부다. 거기에 없는 화면·상태는 직접 띄워 확인하고, 확인하지 못한 것은 미검증으로 보고한다.
+- 하니스가 자동으로 여는 화면과 시나리오는 [koin-harness](https://github.com/SimYunSup/koin-harness)의 `packages/web/src/web-scenario.mjs`에 있는 것이 전부다. 거기에 없는 화면·상태는 직접 띄워 확인하고, 확인하지 못한 것은 미검증으로 보고한다.

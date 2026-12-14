@@ -12,6 +12,8 @@ import type {
   BusNoticeInfoResponse,
   ShuttleCourseResponse,
   ShuttleTimetableDetailInfoResponse,
+  CityBusArrivalHistoryParams,
+  CityBusArrivalHistoryResponse,
   BusTypeRequest,
   Depart,
   Arrival,
@@ -72,6 +74,23 @@ export class CityBusTimetableInfo<R extends CityInfoResponse> implements APIRequ
 
   constructor({ bus_number, direction }: CityBusParams) {
     this.params = { bus_number, direction };
+  }
+}
+
+export class CityBusArrivalHistory<R extends CityBusArrivalHistoryResponse> implements APIRequest<R> {
+  method = HTTP_METHOD.GET;
+
+  path = '/bus/city/arrival-history';
+
+  // 인터페이스는 APIRequest의 Record params에 대입되지 않으므로 매핑 타입으로 연다.
+  params: { [K in keyof CityBusArrivalHistoryParams]: CityBusArrivalHistoryParams[K] };
+
+  response!: R;
+
+  auth = false;
+
+  constructor(params: CityBusArrivalHistoryParams) {
+    this.params = { ...params };
   }
 }
 

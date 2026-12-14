@@ -18,6 +18,8 @@ import {
   PUBLISHER_LOGIN,
 } from './pull-request';
 import { slackRequest, SlackRequestError } from './request';
+import { externalWorkflowRequest } from './workflow';
+export { WorkflowJobs } from './workflow';
 
 interface CloudflareSource {
   accountId: string;
@@ -1016,6 +1018,8 @@ export default {
       if (url.protocol !== 'https:') throw new RequestError(400, 'HTTPS is required.');
       if (env.ENVIRONMENT !== 'production' && url.pathname !== '/slack/requests')
         throw new RequestError(503, 'Only the fixed production installation is enabled.');
+      const external = await externalWorkflowRequest(request, env, url);
+      if (external) return external;
       if (url.pathname === '/healthz') return await monitoringHealth(request, env, url);
       if (url.pathname === '/healthz/rocky') return await rockyMonitoringHealth(request, env, url);
       if (url.pathname.startsWith('/executor/')) return await executorRequest(request, env, url);

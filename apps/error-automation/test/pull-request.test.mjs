@@ -383,7 +383,7 @@ test('edit policy allows only related app/package source, tests and docs; never 
     'apps/web/private.pem',
     'apps/api/src/routes.ts',
     'apps/error-automation/src/index.ts',
-    'scripts/autofix/verify.mjs',
+    'scripts/verify.mjs',
     'tests/autofix/x.test.mjs',
     'apps/web/src/generated/client.ts',
     'apps/web/src/routeTree.gen.ts',

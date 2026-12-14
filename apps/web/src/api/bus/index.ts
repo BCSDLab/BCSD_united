@@ -3,6 +3,7 @@ import APIClient from 'utils/ts/apiClient';
 import {
   BusInfo,
   BusTimetableInfo,
+  CityBusArrivalHistory,
   CityBusTimetableInfo,
   CourseList,
   BusRouteInfo,
@@ -18,6 +19,8 @@ export const getBusInfo = APIClient.of(BusInfo);
 export const getBusTimetableInfo = APIClient.of(BusTimetableInfo);
 
 export const getCityBusTimetableInfo = APIClient.of(CityBusTimetableInfo);
+
+export const getCityBusArrivalHistory = APIClient.of(CityBusArrivalHistory);
 
 export const getShuttleCourseInfo = APIClient.of(ShuttleCourseInfo);
 

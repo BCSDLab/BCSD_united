@@ -11,13 +11,15 @@
     "bindings": [
       { "name": "ERROR_ISSUES", "class_name": "ErrorIssueDispatch" },
       { "name": "AUTOFIX_QUEUE", "class_name": "AutofixQueue" },
+      { "name": "WORKFLOW_JOBS", "class_name": "WorkflowJobs" },
     ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["ErrorIssueDispatch"] },
     { "tag": "v2", "new_sqlite_classes": ["AutofixQueue"] },
+    { "tag": "v3", "new_sqlite_classes": ["WorkflowJobs"] },
   ],
-  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "invocation_logs": false } },
   // Private route to the Rocky omp gateway (tunnel koin-omp-gateway-rocky -> 127.0.0.1:43129); no public hostname.
   "vpc_services": [{ "binding": "OMP_GATEWAY", "service_id": "01a1bdd6-d594-76d1-9898-d116f61b6be7" }],
   "vars": {
