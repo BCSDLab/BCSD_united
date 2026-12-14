@@ -1,8 +1,17 @@
 import { queryOptions, skipToken } from '@tanstack/react-query';
 
-import type { BusRouteParams, CityBusParams, Depart, Arrival, ExpressCourse, ShuttleCourse } from './entity';
+import type {
+  BusRouteParams,
+  CityBusArrivalHistoryParams,
+  CityBusParams,
+  Depart,
+  Arrival,
+  ExpressCourse,
+  ShuttleCourse,
+} from './entity';
 import {
   getBusNoticeInfo,
+  getCityBusArrivalHistory,
   getBusRouteInfo,
   getBusTimetableInfo,
   getCityBusTimetableInfo,
@@ -26,6 +35,16 @@ export const busQueryKeys = {
     [...busQueryKeys.timetable, 'express', course.bus_type, course.direction, course.region] as const,
   cityTimetable: (course: CityBusParams) =>
     [...busQueryKeys.timetable, 'city', course.bus_number, course.direction] as const,
+  cityArrivalHistory: (params: CityBusArrivalHistoryParams) =>
+    [
+      ...busQueryKeys.all,
+      'city',
+      'arrival-history',
+      params.station,
+      params.direction,
+      params.bus_number,
+      params.weeks,
+    ] as const,
   shuttleTimetableDetail: (id: string | null) => [...busQueryKeys.all, 'shuttle', 'timetable', id] as const,
   route: (params: BusRouteQueryParams) => [...busQueryKeys.all, 'route', JSON.stringify(params)] as const,
 };
@@ -59,6 +78,14 @@ export const busQueries = {
     queryOptions({
       queryKey: busQueryKeys.cityTimetable(course),
       queryFn: () => getCityBusTimetableInfo(course),
+    }),
+
+  // 기준 시각(지금 ±30분)이 흐르므로 1분 뒤에는 다시 받는다.
+  cityArrivalHistory: (params: CityBusArrivalHistoryParams) =>
+    queryOptions({
+      queryKey: busQueryKeys.cityArrivalHistory(params),
+      queryFn: () => getCityBusArrivalHistory(params),
+      staleTime: 60_000,
     }),
 
   shuttleTimetableDetail: (id: string | null) =>
