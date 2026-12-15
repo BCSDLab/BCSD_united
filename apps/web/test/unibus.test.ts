@@ -3,14 +3,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
-import { Hono } from 'hono';
-import { createDatabase } from '@api/db/client';
-import { ApiError, errorResponse } from '@api/errors';
-import type { ApiEnv, Bindings, Principal } from '@api/runtime';
-import { registerUnibus } from './unibus';
+
+import { handleUnibus } from '../src/utils/ssr/unibus';
 
 const UPSTREAM = 'https://koreatech.unibus.kr/api/v1/index.php';
-const env = { JWT_SECRET: 'test-only-signing-secret-with-32-characters' } as Bindings;
+const SECRET = 'test-only-unibus-session-secret-with-32-characters';
+const CSRF = 'csrf-token-1';
 
 interface UpstreamCall {
   action: string;
@@ -19,29 +17,28 @@ interface UpstreamCall {
   body: unknown;
 }
 
+/** D1 대신 쓰는 SQLite. 웹이 쓰는 prepare → bind → first/run만 흉내 낸다. */
+function d1(sqlite: DatabaseSync): D1Database {
+  const prepared = (query: string, values: SQLInputValue[] = []) => ({
+    bind: (...parameters: SQLInputValue[]) => prepared(query, parameters),
+    first: async () => sqlite.prepare(query).get(...values) ?? null,
+    run: async () => {
+      const statement = sqlite.prepare(query);
+      if (statement.columns().length > 0) statement.all(...values);
+      else statement.run(...values);
+
+      return { success: true, meta: {} };
+    },
+  });
+
+  return { prepare: prepared } as unknown as D1Database;
+}
+
 function fixture(t: TestContext, respond: (call: UpstreamCall) => Response | Promise<Response>) {
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(
-    'PRAGMA foreign_keys = ON; CREATE TABLE users (id INTEGER PRIMARY KEY); INSERT INTO users VALUES (7),(8);',
-  );
-  sqlite.exec(readFileSync(join(import.meta.dirname, '../../../drizzle/0005_unibus_session.sql'), 'utf8'));
-  const prepared = (query: string, values: SQLInputValue[] = []) => {
-    const execute = () => {
-      const statement = sqlite.prepare(query);
-      const reads = statement.columns().length > 0;
-      const results = reads ? statement.all(...values) : [];
-      const changes = reads ? 0 : Number(statement.run(...values).changes);
-      return { success: true, results, meta: { changes, last_row_id: 0, duration: 0 } };
-    };
-    return {
-      bind: (...parameters: SQLInputValue[]) => prepared(query, parameters),
-      all: async () => execute(),
-      run: async () => execute(),
-      raw: async () => execute().results.map((row) => Object.values(row)),
-    };
-  };
-  const db = createDatabase({ prepare: prepared } as unknown as D1Database);
+  sqlite.exec(readFileSync(join(import.meta.dirname, '../../api/drizzle/0005_unibus_session.sql'), 'utf8'));
   const calls: UpstreamCall[] = [];
+  const agents: (string | null)[] = [];
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
     assert.equal(`${url.origin}${url.pathname}`, UPSTREAM);
@@ -52,37 +49,53 @@ function fixture(t: TestContext, respond: (call: UpstreamCall) => Response | Pro
       body: typeof init.body === 'string' ? JSON.parse(init.body) : null,
     };
     calls.push(call);
+    agents.push(new Headers(init.headers).get('User-Agent'));
+
     return respond(call);
   });
-  let principal: Principal | null = { id: 7, userType: 'STUDENT' };
-  const app = new Hono<ApiEnv>();
-  app.onError((error) => (error instanceof ApiError ? errorResponse(error) : Response.json({}, { status: 500 })));
-  app.use('*', async (c, next) => {
-    c.set('db', db);
-    c.set('principal', principal);
-    await next();
-  });
-  registerUnibus(app);
+  // KOIN API가 보는 로그인 사용자. null이면 로그인하지 않은 상태다.
+  let userId: number | null = 7;
+  const koinCalls: string[] = [];
   const background: Promise<unknown>[] = [];
-  const executionContext = {
-    waitUntil: (work: Promise<unknown>) => void background.push(work),
-    passThroughOnException: () => undefined,
-  } as unknown as ExecutionContext;
-  const request = (path: string, init: RequestInit = {}) => app.request(path, init, env, executionContext);
+  const deps = {
+    db: d1(sqlite),
+    secret: SECRET,
+    koinApi: async (path: string) => {
+      koinCalls.push(path);
+      if (path === '/v3/users/me') {
+        return userId === null
+          ? Response.json({ code: 'UNAUTHORIZED_USER', message: '인증이 필요합니다.' }, { status: 401 })
+          : Response.json({ id: userId, login_id: 'koin' });
+      }
+      assert.equal(path, '/v2/web/auth/session');
+
+      return Response.json({ authenticated: userId !== null, csrf_token: userId === null ? null : CSRF });
+    },
+    later: (work: Promise<unknown>) => void background.push(work),
+  };
+  const request = (resource: 'session' | 'qrcode', method: string, body?: unknown, csrf: string | null = CSRF) =>
+    handleUnibus(
+      new Request(`https://koreatech.in/api/unibus/${resource}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+      resource,
+      deps,
+    );
+
   return {
     calls,
-    /** 응답 뒤로 미룬 작업이 끝나기를 기다린다. */
-    settle: () => Promise.all(background),
+    agents,
+    koinCalls,
     sqlite,
-    request,
-    as: (next: Principal | null) => (principal = next),
-    link: (body: unknown) =>
-      request('/unibus/session', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
-    rows: () => sqlite.prepare('SELECT user_id, session, expires_at FROM native_unibus_session ORDER BY user_id').all(),
+    deps,
+    as: (next: number | null) => (userId = next),
+    link: (body: unknown, csrf?: string | null) => request('session', 'PUT', body, csrf),
+    qr: () => request('qrcode', 'GET'),
+    unlink: (csrf?: string | null) => request('session', 'DELETE', undefined, csrf),
+    settle: () => Promise.all(background),
+    rows: () => sqlite.prepare('SELECT user_id, session, expires_at FROM unibus_session ORDER BY user_id').all(),
   };
 }
 
@@ -101,21 +114,12 @@ const qr = (headers: HeadersInit = {}) =>
     },
     { headers },
   );
-interface ErrorBody {
-  code: string;
-  message: string;
-}
-const failure = async (response: Response): Promise<ErrorBody> => {
-  const { code, message } = (await response.json()) as ErrorBody;
-  return { code, message };
-};
-const code = async (response: Response) => (await failure(response)).code;
+const body = async (response: Response) => (await response.json()) as { code: string; message: string };
 
 test('연결하면 세션만 암호화해 저장하고, QR은 유니버스 화면과 같은 값을 돌려준다', async (t) => {
   const f = fixture(t, (call) => (call.action === 'Auth/login' ? loggedIn('session.value-1') : qr()));
   const linked = await f.link({ id: ' student ', password: 'pw 1' });
   assert.equal(linked.status, 204);
-  assert.equal(await linked.text(), '');
   const [row] = f.rows();
   assert.equal(row?.user_id, 7);
   assert.doesNotMatch(
@@ -125,7 +129,7 @@ test('연결하면 세션만 암호화해 저장하고, QR은 유니버스 화�
   );
   assert.ok(Math.abs(Number(row?.expires_at) - (Date.now() + 3_600_000)) < 60_000);
 
-  const response = await f.request('/unibus/qrcode');
+  const response = await f.qr();
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(await response.json(), {
@@ -136,27 +140,39 @@ test('연결하면 세션만 암호화해 저장하고, QR은 유니버스 화�
     { action: 'Auth/login', method: 'POST', cookie: null, body: { id: 'student', pass: 'pw 1' } },
     { action: 'QrCode/qrcode', method: 'GET', cookie: 'UNIBUS-KOREATECH-MOBILE=session.value-1', body: null },
   ]);
+  // 유니버스는 User-Agent가 없는 요청을 403으로 막는다.
+  assert.ok(f.agents.every((agent) => agent?.includes('KOIN')));
 });
 
-test('KOIN 로그인 없이는 어떤 경로도 유니버스를 부르지 않는다', async (t) => {
+test('KOIN 로그인이 없으면 KOIN API의 401을 그대로 돌려주고 유니버스를 부르지 않는다', async (t) => {
   const f = fixture(t, () => assert.fail('upstream must not be called'));
   f.as(null);
-  assert.equal((await f.link({ id: 'student', password: 'pw' })).status, 401);
-  assert.equal((await f.request('/unibus/qrcode')).status, 401);
-  assert.equal((await f.request('/unibus/session', { method: 'DELETE' })).status, 401);
+  for (const response of [await f.link({ id: 'student', password: 'pw' }), await f.qr(), await f.unlink()]) {
+    assert.equal(response.status, 401);
+    assert.equal((await body(response)).code, 'UNAUTHORIZED_USER');
+  }
+});
+
+test('상태를 바꾸는 요청은 세션의 CSRF 토큰이 맞아야 한다', async (t) => {
+  const f = fixture(t, () => assert.fail('upstream must not be called'));
+  for (const csrf of [null, 'other']) {
+    const linked = await f.link({ id: 'student', password: 'pw' }, csrf);
+    assert.equal(linked.status, 403);
+    assert.equal((await body(linked)).code, 'INVALID_CSRF_TOKEN');
+    assert.equal((await f.unlink(csrf)).status, 403);
+  }
+  assert.deepEqual(f.rows(), []);
 });
 
 test('연결은 사용자별이다: 다른 사용자는 남의 세션으로 QR을 받지 못하고, 옮겨 붙인 값도 풀리지 않는다', async (t) => {
   const f = fixture(t, (call) => (call.action === 'Auth/login' ? loggedIn('session.value-1') : qr()));
   await f.link({ id: 'student', password: 'pw' });
-  f.as({ id: 8, userType: 'STUDENT' });
-  const other = await f.request('/unibus/qrcode');
+  f.as(8);
+  const other = await f.qr();
   assert.equal(other.status, 404);
-  assert.equal(await code(other), 'UNIBUS_NOT_LINKED');
-  f.sqlite.exec(
-    'INSERT INTO native_unibus_session SELECT 8, session, expires_at, updated_at FROM native_unibus_session',
-  );
-  assert.equal((await f.request('/unibus/qrcode')).status, 404);
+  assert.equal((await body(other)).code, 'UNIBUS_NOT_LINKED');
+  f.sqlite.exec('INSERT INTO unibus_session SELECT 8, session, expires_at, updated_at FROM unibus_session');
+  assert.equal((await f.qr()).status, 404);
   assert.equal(f.calls.filter((call) => call.action === 'QrCode/qrcode').length, 0);
 });
 
@@ -164,7 +180,7 @@ test('틀린 계정은 유니버스 안내 문구와 함께 400이고 저장하�
   const f = fixture(t, () => Response.json({ msg: '아이디 또는 비밀번호를 확인해주세요.' }, { status: 400 }));
   const response = await f.link({ id: 'student', password: 'wrong' });
   assert.equal(response.status, 400);
-  assert.deepEqual(await failure(response), {
+  assert.deepEqual(await body(response), {
     code: 'UNIBUS_LOGIN_FAILED',
     message: '아이디 또는 비밀번호를 확인해주세요.',
   });
@@ -173,8 +189,13 @@ test('틀린 계정은 유니버스 안내 문구와 함께 400이고 저장하�
 
 test('값이 빠진 연결 요청은 유니버스에 보내지 않는다', async (t) => {
   const f = fixture(t, () => assert.fail('upstream must not be called'));
-  for (const body of [{ id: 'student' }, { id: '  ', password: 'pw' }, { id: 'a'.repeat(101), password: 'pw' }, null]) {
-    assert.equal((await f.link(body)).ok, false);
+  for (const value of [
+    { id: 'student' },
+    { id: '  ', password: 'pw' },
+    { id: 'a'.repeat(101), password: 'pw' },
+    null,
+  ]) {
+    assert.equal((await f.link(value)).status, 400);
   }
   assert.deepEqual(f.rows(), []);
 });
@@ -196,6 +217,14 @@ test('유니버스가 세션을 주지 않거나 응답하지 않으면 502이�
   }
 });
 
+test('암호화 키가 없거나 짧으면 유니버스에 로그인하지 않고 503이다', async (t) => {
+  const f = fixture(t, () => assert.fail('upstream must not be called'));
+  f.deps.secret = 'short';
+  const response = await f.link({ id: 'student', password: 'pw' });
+  assert.equal(response.status, 503);
+  assert.equal((await body(response)).code, 'UNIBUS_CONFIGURATION_ERROR');
+});
+
 test('세션 만료가 없거나 120일보다 길면 120일로 자른다', async (t) => {
   for (const attributes of ['', `; Max-Age=${400 * 86_400}`]) {
     const f = fixture(t, () => loggedIn('abc', attributes));
@@ -204,36 +233,6 @@ test('세션 만료가 없거나 120일보다 길면 120일로 자른다', async
     assert.ok(Math.abs(lifetime - 120 * 86_400_000) < 60_000, String(lifetime));
     t.mock.restoreAll();
   }
-});
-
-test('유니버스가 세션을 거부하면 연결을 지우고, 형식이 다른 QR 응답은 값을 지어내지 않는다', async (t) => {
-  let answer: () => Response = () => new Response('{"content":1,"expire":"2"}');
-  const f = fixture(t, (call) => (call.action === 'Auth/login' ? loggedIn('session.value-1') : answer()));
-  await f.link({ id: 'student', password: 'pw' });
-  assert.equal((await f.request('/unibus/qrcode')).status, 502);
-  assert.equal(f.rows().length, 1, '일시 오류로는 연결을 지우지 않는다');
-  answer = () => new Response(null, { status: 401 });
-  const rejected = await f.request('/unibus/qrcode');
-  assert.equal(rejected.status, 404);
-  assert.equal(await code(rejected), 'UNIBUS_NOT_LINKED');
-  assert.deepEqual(f.rows(), []);
-});
-
-test('유니버스가 세션을 갱신하면 새 값으로 다음 요청을 보낸다', async (t) => {
-  let renewed = false;
-  const f = fixture(t, (call) => {
-    if (call.action === 'Auth/login') return loggedIn('first');
-    if (renewed) return qr();
-    renewed = true;
-    return qr({ 'Set-Cookie': 'UNIBUS-KOREATECH-MOBILE=second; Max-Age=3600' });
-  });
-  await f.link({ id: 'student', password: 'pw' });
-  await f.request('/unibus/qrcode');
-  await f.request('/unibus/qrcode');
-  assert.deepEqual(
-    f.calls.slice(1).map(({ cookie }) => cookie),
-    ['UNIBUS-KOREATECH-MOBILE=first', 'UNIBUS-KOREATECH-MOBILE=second'],
-  );
 });
 
 test('Max-Age가 Expires보다 우선하고, Max-Age가 0 이하면 세션을 받지 않는다', async (t) => {
@@ -249,42 +248,72 @@ test('Max-Age가 Expires보다 우선하고, Max-Age가 0 이하면 세션을 �
   assert.deepEqual(ended.rows(), []);
 });
 
+test('만료된 연결은 유니버스를 부르지 않고 없는 것으로 본다', async (t) => {
+  const f = fixture(t, (call) => (call.action === 'Auth/login' ? loggedIn('session.value-1') : assert.fail('expired')));
+  await f.link({ id: 'student', password: 'pw' });
+  f.sqlite.exec('UPDATE unibus_session SET expires_at = 1');
+  assert.equal((await f.qr()).status, 404);
+});
+
+test('유니버스가 세션을 거부하면 연결을 지우고, 형식이 다른 QR 응답은 값을 지어내지 않는다', async (t) => {
+  let answer: () => Response = () => new Response('{"content":1,"expire":"2"}');
+  const f = fixture(t, (call) => (call.action === 'Auth/login' ? loggedIn('session.value-1') : answer()));
+  await f.link({ id: 'student', password: 'pw' });
+  assert.equal((await f.qr()).status, 502);
+  assert.equal(f.rows().length, 1, '일시 오류로는 연결을 지우지 않는다');
+  answer = () => new Response(null, { status: 401 });
+  const rejected = await f.qr();
+  assert.equal(rejected.status, 404);
+  assert.equal((await body(rejected)).code, 'UNIBUS_NOT_LINKED');
+  assert.deepEqual(f.rows(), []);
+});
+
+test('유니버스가 세션을 갱신하면 새 값으로 다음 요청을 보낸다', async (t) => {
+  let renewed = false;
+  const f = fixture(t, (call) => {
+    if (call.action === 'Auth/login') return loggedIn('first');
+    if (renewed) return qr();
+    renewed = true;
+
+    return qr({ 'Set-Cookie': 'UNIBUS-KOREATECH-MOBILE=second; Max-Age=3600' });
+  });
+  await f.link({ id: 'student', password: 'pw' });
+  await f.qr();
+  await f.qr();
+  assert.deepEqual(
+    f.calls.slice(1).map(({ cookie }) => cookie),
+    ['UNIBUS-KOREATECH-MOBILE=first', 'UNIBUS-KOREATECH-MOBILE=second'],
+  );
+});
+
 test('QR 조회 중에 끊거나 다시 연결한 경우, 늦게 온 응답은 지금 연결을 되살리지도 지우지도 덮어쓰지도 않는다', async (t) => {
   let during: () => void = () => {};
   let answer: () => Response = qr;
   const f = fixture(t, (call) => {
     if (call.action === 'Auth/login') return loggedIn('first');
     during();
+
     return answer();
   });
   const renewed = () => qr({ 'Set-Cookie': 'UNIBUS-KOREATECH-MOBILE=renewed; Max-Age=3600' });
 
-  // 조회 중에 연결을 끊었다: 갱신된 세션이 와도 연결은 없는 채로 남는다.
   await f.link({ id: 'student', password: 'pw' });
-  during = () => f.sqlite.exec('DELETE FROM native_unibus_session');
+  during = () => f.sqlite.exec('DELETE FROM unibus_session');
   answer = renewed;
-  assert.equal((await f.request('/unibus/qrcode')).status, 200);
+  assert.equal((await f.qr()).status, 200);
   assert.deepEqual(f.rows(), []);
 
-  // 조회 중에 다른 계정으로 다시 연결했다: 이전 세션의 갱신·거부 응답은 새 연결을 건드리지 않는다.
   for (const late of [renewed, () => new Response(null, { status: 401 })]) {
     during = () => {};
     await f.link({ id: 'student', password: 'pw' });
-    during = () => f.sqlite.exec("UPDATE native_unibus_session SET session = 'relinked'");
+    during = () => f.sqlite.exec("UPDATE unibus_session SET session = 'relinked'");
     answer = late;
-    await f.request('/unibus/qrcode');
+    await f.qr();
     assert.deepEqual(
       f.rows().map(({ session }) => session),
       ['relinked'],
     );
   }
-});
-
-test('만료된 연결은 유니버스를 부르지 않고 없는 것으로 본다', async (t) => {
-  const f = fixture(t, (call) => (call.action === 'Auth/login' ? loggedIn('session.value-1') : assert.fail('expired')));
-  await f.link({ id: 'student', password: 'pw' });
-  f.sqlite.exec('UPDATE native_unibus_session SET expires_at = 1');
-  assert.equal((await f.request('/unibus/qrcode')).status, 404);
 });
 
 test('연결 해제는 유니버스 로그아웃을 기다리지 않고, 로그아웃이 실패해도 저장한 세션을 지운다', async (t) => {
@@ -295,16 +324,16 @@ test('연결 해제는 유니버스 로그아웃을 기다리지 않고, 로그�
     },
   ]) {
     let duringLogout: unknown[] | undefined;
-    // 유니버스가 응답하지 않는 상황: 풀어 주기 전에는 로그아웃이 끝나지 않는다.
     let release = () => {};
     const hung = new Promise<void>((resolve) => (release = resolve));
     const f = fixture(t, (call) => {
       if (call.action === 'Auth/login') return loggedIn('session.value-1');
       duringLogout = f.rows();
+
       return hung.then(logout);
     });
     await f.link({ id: 'student', password: 'pw' });
-    const response = await f.request('/unibus/session', { method: 'DELETE' });
+    const response = await f.unlink();
     assert.equal(response.status, 204, '유니버스 응답 전에 연결 해제가 끝나야 한다');
     assert.deepEqual(duringLogout, [], '로그아웃을 보낼 때 이미 연결이 없어야 한다');
     assert.deepEqual(f.rows(), []);
@@ -318,4 +347,15 @@ test('연결 해제는 유니버스 로그아웃을 기다리지 않고, 로그�
     });
     t.mock.restoreAll();
   }
+});
+
+test('지원하지 않는 메서드는 KOIN API도 부르지 않고 405다', async (t) => {
+  const f = fixture(t, () => assert.fail('upstream must not be called'));
+  const response = await handleUnibus(
+    new Request('https://koreatech.in/api/unibus/qrcode', { method: 'POST' }),
+    'qrcode',
+    f.deps,
+  );
+  assert.equal(response.status, 405);
+  assert.deepEqual(f.koinCalls, []);
 });

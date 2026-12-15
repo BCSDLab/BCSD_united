@@ -35,6 +35,8 @@ import { Route as SettingIndexRouteImport } from './routes/setting.index'
 import { Route as StoreIndexRouteImport } from './routes/store.index'
 import { Route as TeamIndexRouteImport } from './routes/team.index'
 import { Route as TimetableIndexRouteImport } from './routes/timetable.index'
+import { Route as ApiUnibusQrcodeRouteImport } from './routes/api.unibus.qrcode'
+import { Route as ApiUnibusSessionRouteImport } from './routes/api.unibus.session'
 import { Route as ArticlesIdIndexRouteImport } from './routes/articles.$id.index'
 import { Route as ArticlesSearchIndexRouteImport } from './routes/articles.search.index'
 import { Route as AuthFindidIndexRouteImport } from './routes/auth.findid.index'
@@ -238,6 +240,16 @@ const TeamIndexRoute = TeamIndexRouteImport.update({
 const TimetableIndexRoute = TimetableIndexRouteImport.update({
   id: '/timetable/',
   path: '/timetable/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiUnibusQrcodeRoute = ApiUnibusQrcodeRouteImport.update({
+  id: '/api/unibus/qrcode',
+  path: '/api/unibus/qrcode',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiUnibusSessionRoute = ApiUnibusSessionRouteImport.update({
+  id: '/api/unibus/session',
+  path: '/api/unibus/session',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArticlesIdIndexRoute = ArticlesIdIndexRouteImport.update({
@@ -657,6 +669,8 @@ export interface FileRoutesByFullPath {
   '/store/': typeof StoreIndexRoute
   '/team/': typeof TeamIndexRoute
   '/timetable/': typeof TimetableIndexRoute
+  '/api/unibus/qrcode': typeof ApiUnibusQrcodeRoute
+  '/api/unibus/session': typeof ApiUnibusSessionRoute
   '/bus/route/': typeof BusRouteIndexRoute
   '/articles/$id/': typeof ArticlesIdIndexRoute
   '/articles/search/': typeof ArticlesSearchIndexRoute
@@ -759,6 +773,8 @@ export interface FileRoutesByTo {
   '/store': typeof StoreIndexRoute
   '/team': typeof TeamIndexRoute
   '/timetable': typeof TimetableIndexRoute
+  '/api/unibus/qrcode': typeof ApiUnibusQrcodeRoute
+  '/api/unibus/session': typeof ApiUnibusSessionRoute
   '/bus/route': typeof BusRouteIndexRoute
   '/articles/$id': typeof ArticlesIdIndexRoute
   '/articles/search': typeof ArticlesSearchIndexRoute
@@ -862,6 +878,8 @@ export interface FileRoutesById {
   '/store/': typeof StoreIndexRoute
   '/team/': typeof TeamIndexRoute
   '/timetable/': typeof TimetableIndexRoute
+  '/api/unibus/qrcode': typeof ApiUnibusQrcodeRoute
+  '/api/unibus/session': typeof ApiUnibusSessionRoute
   '/bus/route/': typeof BusRouteIndexRoute
   '/articles/$id/': typeof ArticlesIdIndexRoute
   '/articles/search/': typeof ArticlesSearchIndexRoute
@@ -966,6 +984,8 @@ export interface FileRouteTypes {
     | '/store/'
     | '/team/'
     | '/timetable/'
+    | '/api/unibus/qrcode'
+    | '/api/unibus/session'
     | '/bus/route/'
     | '/articles/$id/'
     | '/articles/search/'
@@ -1068,6 +1088,8 @@ export interface FileRouteTypes {
     | '/store'
     | '/team'
     | '/timetable'
+    | '/api/unibus/qrcode'
+    | '/api/unibus/session'
     | '/bus/route'
     | '/articles/$id'
     | '/articles/search'
@@ -1170,6 +1192,8 @@ export interface FileRouteTypes {
     | '/store/'
     | '/team/'
     | '/timetable/'
+    | '/api/unibus/qrcode'
+    | '/api/unibus/session'
     | '/bus/route/'
     | '/articles/$id/'
     | '/articles/search/'
@@ -1273,6 +1297,8 @@ export interface RootRouteChildren {
   StoreIndexRoute: typeof StoreIndexRoute
   TeamIndexRoute: typeof TeamIndexRoute
   TimetableIndexRoute: typeof TimetableIndexRoute
+  ApiUnibusQrcodeRoute: typeof ApiUnibusQrcodeRoute
+  ApiUnibusSessionRoute: typeof ApiUnibusSessionRoute
   BusRouteIndexRoute: typeof BusRouteIndexRoute
   ArticlesIdIndexRoute: typeof ArticlesIdIndexRoute
   ArticlesSearchIndexRoute: typeof ArticlesSearchIndexRoute
@@ -1531,6 +1557,20 @@ declare module '@tanstack/react-router' {
       path: '/timetable'
       fullPath: '/timetable/'
       preLoaderRoute: typeof TimetableIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/unibus/qrcode': {
+      id: '/api/unibus/qrcode'
+      path: '/api/unibus/qrcode'
+      fullPath: '/api/unibus/qrcode'
+      preLoaderRoute: typeof ApiUnibusQrcodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/unibus/session': {
+      id: '/api/unibus/session'
+      path: '/api/unibus/session'
+      fullPath: '/api/unibus/session'
+      preLoaderRoute: typeof ApiUnibusSessionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/articles/$id/': {
@@ -2081,6 +2121,8 @@ const rootRouteChildren: RootRouteChildren = {
   StoreIndexRoute: StoreIndexRoute,
   TeamIndexRoute: TeamIndexRoute,
   TimetableIndexRoute: TimetableIndexRoute,
+  ApiUnibusQrcodeRoute: ApiUnibusQrcodeRoute,
+  ApiUnibusSessionRoute: ApiUnibusSessionRoute,
   BusRouteIndexRoute: BusRouteIndexRoute,
   ArticlesIdIndexRoute: ArticlesIdIndexRoute,
   ArticlesSearchIndexRoute: ArticlesSearchIndexRoute,

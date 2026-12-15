@@ -14,6 +14,15 @@
   "images": {
     "binding": "IMAGES",
   },
+  // koin-api와 같은 D1. 웹은 `/api/unibus/*`에서 `unibus_session` 테이블만 쓴다. 마이그레이션은 koin-api가 관리한다.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "koin-api-import-20261029",
+      "database_id": "d84f0d7c-a82e-4d18-ad07-50b675fa2abf",
+      "migrations_dir": "../api/drizzle",
+    },
+  ],
   "observability": {
     "enabled": true,
     "issues": {
@@ -40,5 +49,13 @@
     "images": {
       "binding": "IMAGES",
     },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "koin-api-test-import-20261029",
+        "database_id": "50b18870-024f-45e9-86a6-18e89159ca70",
+        "migrations_dir": "../api/drizzle",
+      },
+    ],
   },
 }

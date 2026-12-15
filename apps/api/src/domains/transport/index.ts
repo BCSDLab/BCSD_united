@@ -25,7 +25,6 @@ import {
 import { stationNodes, type CityArrival, type ExpressArrival } from '@api/domains/transport/clients';
 import { parseCommutingWorkbook, parseShuttleWorkbook } from '@api/domains/transport/excel';
 import { cacheRead, cityTables, shuttleTables, updateTimetables, version } from '@api/domains/transport/store';
-import { registerUnibus } from '@api/domains/transport/unibus';
 import { getWeather } from '@api/domains/transport/weather';
 
 export { runTransportCron } from '@api/domains/transport/clients';
@@ -227,7 +226,6 @@ function withSeconds(time: string): string {
 }
 
 export function registerTransport(app: Hono<ApiEnv>): void {
-  registerUnibus(app);
   app.get('/weather', async (c) => c.json(await getWeather(c.get('db'), c.env)));
   app.get('/bus', async (c) =>
     c.json(
