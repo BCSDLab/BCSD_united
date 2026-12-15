@@ -36,6 +36,7 @@ const ROUTES = {
   BusCourseExpress: () => '/bus/express',
   BusCourseCity: () => '/bus/city',
   BusShuttleDetail: ({ routeId }: ROUTESParams<'routeId'>) => `/bus/shuttle/${routeId}`,
+  BusQr: () => '/bus/qr',
   Club: () => '/clubs',
   ClubDetail: ({ id, hot }: ROUTESParams<'id' | 'hot'>) => `/clubs/${id}?hot=${hot}`,
   NewClub: () => '/clubs/new',

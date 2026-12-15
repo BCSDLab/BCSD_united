@@ -12,6 +12,8 @@ export interface NativeNotifications {
   navigateBack: [];
   /** 앱의 가게 상세를 연다 */
   goToShopDetail: [orderableShopId: number];
+  /** 이 웹뷰 화면의 밝기를 바꾼다. 0~1은 밝기, -1은 시스템 밝기로 되돌린다(Android `BRIGHTNESS_OVERRIDE_NONE`과 같은 값) */
+  setScreenBrightness: [level: number];
 }
 
 export type NativeMethod = keyof NativeNotifications;
