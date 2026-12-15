@@ -1,0 +1,90 @@
+@use "src/utils/scss/tokens" as tokens;
+
+.radio {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+
+  &--disabled {
+    cursor: not-allowed;
+  }
+
+  &__input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  &__indicator {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 2px solid tokens.$neutral-400;
+    border-radius: tokens.$radius-circle;
+    background-color: tokens.$white;
+
+    &::after {
+      width: 10px;
+      height: 10px;
+      border-radius: tokens.$radius-circle;
+      background-color: currentcolor;
+      content: "";
+      visibility: hidden;
+    }
+  }
+
+  &__label {
+    color: tokens.$neutral-800;
+    font-size: tokens.$font-size-16;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+  }
+
+  &__input:checked + &__indicator {
+    border-color: tokens.$primary-500;
+    color: tokens.$primary-500;
+
+    &::after {
+      visibility: visible;
+    }
+  }
+
+  &:active &__input:checked:not(:disabled) + &__indicator {
+    border-color: tokens.$primary-700;
+    color: tokens.$primary-700;
+  }
+
+  &__input:checked:disabled + &__indicator {
+    border-color: tokens.$neutral-400;
+    color: tokens.$neutral-400;
+  }
+
+  &__input:focus-visible + &__indicator {
+    outline: 2px solid tokens.$primary-300;
+    outline-offset: 2px;
+  }
+}
+
+.radio-group {
+  display: flex;
+  gap: 12px;
+
+  &--vertical {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  &--horizontal {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+}

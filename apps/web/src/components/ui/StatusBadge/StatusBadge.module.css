@@ -1,0 +1,18 @@
+.badge {
+  display: inline-block;
+  padding: 0.125rem 0.25rem;
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.loss {
+  background: #ffa928;
+  color: #252525;
+}
+
+.found {
+  background: #f5f5f5;
+  color: #4b4b4b;
+}

@@ -1,0 +1,63 @@
+@use "src/utils/scss/tokens" as tokens;
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 40px;
+  height: 16px;
+
+  &__input {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+  }
+
+  &__track {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: tokens.$radius-full;
+    background-color: tokens.$neutral-300;
+    transition: background-color 0.2s ease;
+
+    &::before {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 16px;
+      height: 16px;
+      border-radius: tokens.$radius-circle;
+      background-color: tokens.$white;
+      box-shadow: tokens.$shadow-1;
+      content: "";
+      transition: transform 0.2s ease;
+    }
+  }
+
+  &__input:checked + &__track {
+    background-color: tokens.$primary-500;
+
+    &::before {
+      transform: translateX(24px);
+    }
+  }
+
+  &__input:disabled + &__track {
+    opacity: 0.4;
+  }
+
+  &__input:focus-visible + &__track {
+    outline: 2px solid tokens.$primary-300;
+    outline-offset: 2px;
+  }
+}

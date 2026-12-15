@@ -29,6 +29,130 @@
     padding: 12px;
   }
 
+  // 버튼 폭은 내용이 정하고, 행을 채워야 할 때만 fullWidth로 늘린다.
+  &--ds {
+    box-sizing: border-box;
+    border: 0;
+    box-shadow: none;
+    line-height: 1.6;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+  }
+
+  // Button / Primary 크기
+  &--primary-xs,
+  &--primary-s,
+  &--primary-m,
+  &--primary-l,
+  &--primary-xl,
+  &--text-xs,
+  &--text-s,
+  &--text-m,
+  &--text-l,
+  &--text-xl {
+    border-radius: tokens.$radius-16;
+  }
+
+  &--primary-xs,
+  &--text-xs {
+    padding: 0.4em 0.85em;
+    font-size: tokens.$font-size-14;
+  }
+
+  &--primary-s,
+  &--text-s {
+    padding: 0.6em 1.35em;
+  }
+
+  &--primary-m,
+  &--text-m {
+    padding: 0.8em 1.5em;
+  }
+
+  &--primary-l,
+  &--text-l {
+    padding: 0.8em 1.8em;
+  }
+
+  &--primary-xl,
+  &--text-xl {
+    padding: 0.85em clamp(1em, 5%, 2.5em);
+  }
+
+  // Button / Text / Pill 크기
+  &--pill-s,
+  &--pill-m,
+  &--pill-l {
+    border-radius: tokens.$radius-full;
+  }
+
+  &--pill-s {
+    padding: 0.45em 1em;
+    font-size: tokens.$font-size-12;
+  }
+
+  &--pill-m {
+    padding: 0.55em 1em;
+    font-size: tokens.$font-size-14;
+  }
+
+  &--pill-l {
+    padding: 0.65em 1.2em;
+  }
+
+  &--primary-filled,
+  &--text-pill-filled {
+    background-color: tokens.$primary-500;
+    color: tokens.$white;
+
+    &:disabled {
+      background-color: tokens.$neutral-400;
+    }
+  }
+
+  &--primary-filled:not(:disabled):active {
+    background-color: tokens.$primary-600;
+  }
+
+  &--primary-outline,
+  &--text-pill-outline {
+    background-color: tokens.$white;
+    box-shadow: inset 0 0 0 1px tokens.$primary-500;
+    color: tokens.$primary-500;
+
+    &:disabled {
+      box-shadow: inset 0 0 0 1px tokens.$neutral-400;
+      color: tokens.$neutral-400;
+    }
+  }
+
+  &--primary-outline:not(:disabled):active {
+    box-shadow: inset 0 0 0 1px tokens.$primary-600;
+    color: tokens.$primary-600;
+  }
+
+  &--text-plain {
+    background-color: transparent;
+    color: tokens.$primary-500;
+
+    &:disabled {
+      color: tokens.$neutral-400;
+    }
+  }
+
+  &--text-plain-danger {
+    color: tokens.$danger-700;
+  }
+
+  &--text-plain-warning {
+    color: tokens.$warning-600;
+  }
+
   &--full-width {
     width: 100%;
   }

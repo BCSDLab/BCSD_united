@@ -1,0 +1,134 @@
+@use "src/utils/scss/tokens" as tokens;
+
+.sheet {
+  font-family: Pretendard, sans-serif;
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    max-height: 90vh;
+    padding-bottom: env(safe-area-inset-bottom);
+    outline: none;
+  }
+
+  &__header {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    min-height: 66px;
+    padding: 12px 32px;
+  }
+
+  &__title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: tokens.$primary-500;
+    font-size: tokens.$font-size-18;
+    font-weight: tokens.$font-weight-semibold;
+    line-height: 1.6;
+
+    &--regular {
+      font-weight: tokens.$font-weight-regular;
+    }
+  }
+
+  &__close {
+    display: flex;
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: tokens.$neutral-800;
+    cursor: pointer;
+
+    svg {
+      width: 24px;
+      height: 24px;
+    }
+  }
+
+  &__content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  &__description {
+    box-sizing: border-box;
+    margin: 0 clamp(1rem, 6%, 2rem) 2rem;
+    overflow-wrap: anywhere;
+    color: tokens.$neutral-600;
+    font-size: tokens.$font-size-14;
+    font-weight: tokens.$font-weight-regular;
+    line-height: 1.6;
+    white-space: pre-line;
+    word-break: keep-all;
+  }
+
+  &__actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 12px;
+    padding: 12px 32px;
+  }
+
+  &__button {
+    flex: 1;
+    min-width: 0;
+    box-sizing: border-box;
+    min-block-size: 2.75rem;
+    overflow-wrap: anywhere;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: tokens.$radius-20;
+    font-family: inherit;
+    font-size: tokens.$font-size-16;
+    font-weight: tokens.$font-weight-semibold;
+    line-height: 1.6;
+    cursor: pointer;
+
+    &--primary {
+      background-color: tokens.$primary-500;
+      color: tokens.$white;
+
+      &:disabled {
+        background-color: tokens.$neutral-400;
+        cursor: not-allowed;
+      }
+    }
+
+    &--secondary {
+      border-color: tokens.$neutral-400;
+      background-color: tokens.$white;
+      color: tokens.$neutral-600;
+    }
+  }
+
+  &__body--two-v2 &__actions {
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px 32px 12px;
+  }
+
+  &__body--two-v2#{&}__body--with-description &__actions {
+    padding-top: 12px;
+  }
+
+  &__body--two-v2 &__button {
+    flex: none;
+    width: 100%;
+    height: auto;
+    border-radius: tokens.$radius-16;
+    font-size: tokens.$font-size-18;
+    font-weight: tokens.$font-weight-regular;
+  }
+
+  &__body--two-v2 &__button--secondary {
+    border-color: tokens.$neutral-300;
+  }
+}

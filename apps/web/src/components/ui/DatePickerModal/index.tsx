@@ -1,91 +1,69 @@
-import { useState } from 'react';
-import { cn } from '@bcsdlab/utils';
+import { useId, useLayoutEffect, useRef } from 'react';
 
-import ArrowBackIcon from 'assets/svg/Articles/chevron-left.svg';
-import ArrowGoIcon from 'assets/svg/Articles/chevron-right.svg';
-import { DAYS } from 'static/day';
-import { useEscapeKeyDown } from 'utils/hooks/ui/useEscapeKeyDown';
-import { useOutsideClick } from 'utils/hooks/ui/useOutsideClick';
-import { getCalendarDates, isSameDate } from 'utils/ts/calendar';
+import CalendarPanel from 'components/ui/DatePicker/CalendarPanel';
+import { useBodyScrollLock } from 'utils/hooks/ui/useBodyScrollLock';
 
-import styles from './DatePickerModal.module.scss';
+import styles from 'components/ui/DatePicker/DatePicker.module.css';
 
 interface DatePickerModalProps {
-  selectedDate: Date;
+  selectedDate: Date | null;
   onChange: (date: Date) => void;
   onClose: () => void;
 }
 
 export default function DatePickerModal({ selectedDate, onChange, onClose }: DatePickerModalProps) {
-  const [viewDate, setViewDate] = useState(new Date(selectedDate));
+  const dialog = useRef<HTMLDialogElement>(null);
+  const backdropPressed = useRef(false);
+  const titleId = useId();
+  useBodyScrollLock();
 
-  const { backgroundRef } = useOutsideClick({ onOutsideClick: onClose });
-  useEscapeKeyDown({ onEscape: onClose });
-
-  const year = viewDate.getFullYear();
-  const month = viewDate.getMonth();
-
-  const handleSelect = (day: Date) => {
-    onChange(day);
-    onClose();
-  };
+  useLayoutEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal();
+  }, []);
 
   return (
-    <div className={styles['modal-background']} ref={backgroundRef}>
-      <div className={styles.modal}>
-        <div className={styles.picker}>
-          <div className={styles.header}>
-            <button type="button" aria-label="이전 달" onClick={() => setViewDate(new Date(year, month - 1, 1))}>
-              <ArrowBackIcon />
-            </button>
-            <span>{`${year}.${String(month + 1).padStart(2, '0')}`}</span>
-            <button type="button" aria-label="다음 달" onClick={() => setViewDate(new Date(year, month + 1, 1))}>
-              <ArrowGoIcon />
-            </button>
-          </div>
-
-          <table className={styles.calendar}>
-            <thead>
-              <tr>
-                {DAYS.map((d) => (
-                  <th key={d}>{d}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: getCalendarDates(year, month).length / 7 }, (_, weekIdx) => (
-                <tr key={weekIdx}>
-                  {getCalendarDates(year, month)
-                    .slice(weekIdx * 7, weekIdx * 7 + 7)
-                    .map(({ date, currentMonth }, dayIdx) => {
-                      const isSelected = isSameDate(date, selectedDate);
-                      const isSunday = dayIdx === 0;
-                      const isSaturday = dayIdx === 6;
-
-                      return (
-                        <td key={date.toDateString()}>
-                          <button
-                            type="button"
-                            onClick={() => currentMonth && handleSelect(date)}
-                            className={cn({
-                              [styles.button]: true,
-                              [styles.inactive]: !currentMonth,
-                              [styles.sunday]: currentMonth && isSunday,
-                              [styles.saturday]: currentMonth && isSaturday,
-                              [styles.selected]: isSelected,
-                            })}
-                          >
-                            {date.getDate()}
-                          </button>
-                        </td>
-                      );
-                    })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <dialog
+      ref={dialog}
+      className={styles.modal}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onPointerDown={(event) => {
+        backdropPressed.current = event.target === event.currentTarget;
+      }}
+      onPointerUp={(event) => {
+        if (backdropPressed.current && event.target === event.currentTarget) event.currentTarget.close();
+        backdropPressed.current = false;
+      }}
+    >
+      <div className={styles.modal__content}>
+        <div className={styles.modal__header}>
+          <h2 id={titleId}>날짜 선택</h2>
+          <button
+            type="button"
+            className={styles.calendar__arrow}
+            aria-label="달력 닫기"
+            onClick={() => dialog.current?.close()}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
         </div>
+        <CalendarPanel
+          selectedDate={selectedDate}
+          onSelect={(date) => {
+            dialog.current?.close();
+            onChange(date);
+          }}
+        />
       </div>
-    </div>
+    </dialog>
   );
 }
