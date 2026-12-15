@@ -19,7 +19,7 @@ interface UpstreamCall {
   body: unknown;
 }
 
-function fixture(t: TestContext, respond: (call: UpstreamCall) => Response) {
+function fixture(t: TestContext, respond: (call: UpstreamCall) => Response | Promise<Response>) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(
     'PRAGMA foreign_keys = ON; CREATE TABLE users (id INTEGER PRIMARY KEY); INSERT INTO users VALUES (7),(8);',
@@ -63,9 +63,16 @@ function fixture(t: TestContext, respond: (call: UpstreamCall) => Response) {
     await next();
   });
   registerUnibus(app);
-  const request = (path: string, init: RequestInit = {}) => app.request(path, init, env);
+  const background: Promise<unknown>[] = [];
+  const executionContext = {
+    waitUntil: (work: Promise<unknown>) => void background.push(work),
+    passThroughOnException: () => undefined,
+  } as unknown as ExecutionContext;
+  const request = (path: string, init: RequestInit = {}) => app.request(path, init, env, executionContext);
   return {
     calls,
+    /** 응답 뒤로 미룬 작업이 끝나기를 기다린다. */
+    settle: () => Promise.all(background),
     sqlite,
     request,
     as: (next: Principal | null) => (principal = next),
@@ -280,7 +287,7 @@ test('만료된 연결은 유니버스를 부르지 않고 없는 것으로 본�
   assert.equal((await f.request('/unibus/qrcode')).status, 404);
 });
 
-test('연결 해제는 유니버스 로그아웃이 실패해도 저장한 세션을 지운다', async (t) => {
+test('연결 해제는 유니버스 로그아웃을 기다리지 않고, 로그아웃이 실패해도 저장한 세션을 지운다', async (t) => {
   for (const logout of [
     () => new Response('{}'),
     () => {
@@ -288,16 +295,21 @@ test('연결 해제는 유니버스 로그아웃이 실패해도 저장한 세�
     },
   ]) {
     let duringLogout: unknown[] | undefined;
+    // 유니버스가 응답하지 않는 상황: 풀어 주기 전에는 로그아웃이 끝나지 않는다.
+    let release = () => {};
+    const hung = new Promise<void>((resolve) => (release = resolve));
     const f = fixture(t, (call) => {
       if (call.action === 'Auth/login') return loggedIn('session.value-1');
       duringLogout = f.rows();
-      return logout();
+      return hung.then(logout);
     });
     await f.link({ id: 'student', password: 'pw' });
     const response = await f.request('/unibus/session', { method: 'DELETE' });
-    assert.deepEqual(duringLogout, [], '로그아웃을 기다리는 동안 이미 연결이 없어야 한다');
-    assert.equal(response.status, 204);
+    assert.equal(response.status, 204, '유니버스 응답 전에 연결 해제가 끝나야 한다');
+    assert.deepEqual(duringLogout, [], '로그아웃을 보낼 때 이미 연결이 없어야 한다');
     assert.deepEqual(f.rows(), []);
+    release();
+    await f.settle();
     assert.deepEqual(f.calls.at(-1), {
       action: 'Auth/logout',
       method: 'GET',

@@ -179,16 +179,25 @@ export async function readUnibusQr(db: Database, env: Bindings, userId: number, 
   };
 }
 
-/** 연결을 끊는다. 유니버스 쪽 로그아웃이 실패해도 저장한 세션은 지운다. */
-export async function unlinkUnibus(db: Database, env: Bindings, userId: number, now = Date.now()) {
-  // 먼저 지우면서 가져온다. 로그아웃을 기다리는 사이에 들어온 요청이 이 세션을 다시 쓰지 못한다.
+/**
+ * 연결을 끊는다. 저장한 세션을 지우면 끝난 것이고, 유니버스 쪽 로그아웃은 응답을 기다리지 않고 `later`에 맡긴다.
+ * 유니버스가 느리거나 죽어 있어도 연결 해제가 늦어지지 않는다.
+ */
+export async function unlinkUnibus(
+  db: Database,
+  env: Bindings,
+  userId: number,
+  later: (work: Promise<unknown>) => void,
+  now = Date.now(),
+) {
+  // 지우면서 가져온다. 뒤이어 들어온 요청이 이 세션을 다시 쓰지 못한다.
   const rows = await db.all<{ session: string; expires_at: number }>(
     sql`DELETE FROM native_unibus_session WHERE user_id=${userId} RETURNING session, expires_at`,
   );
   const [row] = rows;
   const value = row && row.expires_at > now ? await open(env, userId, row.session) : null;
   if (value) {
-    await upstream('Auth', 'logout', { headers: { Cookie: `${UPSTREAM_COOKIE}=${value}` } }).catch(() => null);
+    later(upstream('Auth', 'logout', { headers: { Cookie: `${UPSTREAM_COOKIE}=${value}` } }).catch(() => null));
   }
 }
 
@@ -206,7 +215,7 @@ export function registerUnibus(app: Hono<ApiEnv>): void {
   });
   app.delete('/unibus/session', async (c) => {
     const principal = requirePrincipal(c);
-    await unlinkUnibus(c.get('db'), c.env, principal.id);
+    await unlinkUnibus(c.get('db'), c.env, principal.id, (work) => c.executionCtx.waitUntil(work));
     c.header('Cache-Control', 'no-store');
     return c.body(null, 204);
   });

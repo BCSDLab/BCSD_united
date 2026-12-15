@@ -101,7 +101,8 @@ function LinkForm() {
         title="아이디"
         value={id}
         onChange={(event) => setId(event.target.value)}
-        autoComplete="username"
+        // 유니버스 계정이다. KOIN 계정을 채워 넣거나 KOIN 계정 위에 덮어 저장하지 않게 한다.
+        autoComplete="off"
         autoCapitalize="none"
         maxLength={100}
         required
@@ -112,7 +113,7 @@ function LinkForm() {
         type="password"
         value={password}
         onChange={(event) => setPassword(event.target.value)}
-        autoComplete="current-password"
+        autoComplete="off"
         maxLength={100}
         state={failure ? 'error' : 'default'}
         feedback={failure}
