@@ -14,7 +14,6 @@ import IndexMobileCafeteria from 'components/IndexComponents/IndexMobileCafeteri
 import StoreCard from 'components/IndexComponents/IndexStore/StoreCard';
 import IconBox from 'components/ui/IconBox';
 import type { LoggingEventName, NamingRuleEventLabel } from 'lib/gtag';
-import { BUS_LINKS } from 'static/bus';
 import { DINING_TYPE_MAP } from 'static/cafeteria';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
@@ -24,7 +23,6 @@ import HomeGreeting from './HomeGreeting';
 import cardStyles from 'components/IndexComponents/IndexStore/StoreCard.module.scss';
 import styles from './MobileHomeRedesign.module.scss';
 
-const unibus = BUS_LINKS[2];
 const mobileStoreLink = `${ROUTES.Store()}?category=1`;
 
 const transportCards = [
@@ -107,11 +105,9 @@ function MobileHomeRedesign() {
 
       <section className={styles.section} aria-labelledby="transport-title">
         <SectionHeader titleId="transport-title" title="교통">
-          <a
-            href={unibus.link}
+          <Link
+            to={ROUTES.BusQr()}
             className={styles['ticket-card']}
-            target="_blank"
-            rel="noreferrer"
             onClick={() => logClick('DA1', 'ticket__main__bus_entry__ticket_entry__click', '셔틀 탑승권')}
           >
             <span className={styles['ticket-card__text']}>
@@ -119,7 +115,7 @@ function MobileHomeRedesign() {
               <span>QR 조회</span>
             </span>
             <QRCodeIcon aria-hidden />
-          </a>
+          </Link>
         </SectionHeader>
 
         <Link
