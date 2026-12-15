@@ -329,8 +329,8 @@ test('location mode records terminus arrivals and origin departures the location
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM arrivals').get()!.n, 3);
 });
 
-test('terminal history is backfilled once from Cheonan station records (±7 minutes, estimated)', async (t) => {
-  mockTago(t);
+test('terminal history is backfilled once per route from Cheonan station records (±7 minutes, estimated)', async (t) => {
+  const tago = mockTago(t);
   const { live, db } = memoryCityBus('location');
   const insert = db.prepare(
     'INSERT INTO arrivals (node_id, arrived_at, route_id, bus_number, vehicle_no, estimated, source) VALUES (?, ?, ?, ?, ?, 0, ?)',
@@ -340,10 +340,20 @@ test('terminal history is backfilled once from Cheonan station records (±7 minu
   insert.run('CAB285000655', past, ROUTES['400N'].routeid, 400, 'N1', 'location');
   // 노선에 없는 정류소 조합(12번은 추적하지 않는다)은 건너뛴다.
   insert.run('CAB285000656', past, ROUTES['12S'].routeid, 12, 'X1', 'location');
+  // 기준은 추정 터미널 시각이다(종점·기점 기록 배포 2026-12-14 13:23 UTC).
+  // 천안방면 13:20 천안역 → 13:27 터미널 도착은 배포 뒤라 직접 기록되므로 소급하지 않는다.
+  insert.run('CAB285000656', Date.parse('2026-12-14T13:20:00Z'), ROUTES['400S'].routeid, 400, 'S9', 'location');
+  // 병천방면 13:25 천안역 → 13:18 터미널 출발은 배포 전이라 소급한다.
+  insert.run('CAB285000655', Date.parse('2026-12-14T13:25:00Z'), ROUTES['400N'].routeid, 400, 'N9', 'location');
+  // 노선 정류소 순번을 못 받으면(종점 순번을 모르면) 소급을 미룬다.
+  tago.failures.set('getRouteAcctoThrghSttnList', new Response('busy', { status: 500 }));
   await live.tick(NOW);
-  // 두 번째 실행은 아무것도 다시 넣지 않는다.
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM arrivals WHERE source = 'backfill'").get()!.n, 0);
+  tago.failures.delete('getRouteAcctoThrghSttnList');
+  await live.tick(NOW + 31 * MINUTE);
+  // 노선마다 한 번이다. 두 번째 실행은 아무것도 다시 넣지 않는다.
   insert.run('CAB285000656', past + MINUTE, ROUTES['400S'].routeid, 400, 'S2', 'location');
-  await live.tick(NOW + MINUTE);
+  await live.tick(NOW + 32 * MINUTE);
   assert.deepEqual(
     rows(
       db,
@@ -351,6 +361,7 @@ test('terminal history is backfilled once from Cheonan station records (±7 minu
     ),
     [
       { node_id: 'CAB285000686', arrived_at: past - 7 * MINUTE, vehicle_no: 'N1', estimated: 1 },
+      { node_id: 'CAB285000686', arrived_at: Date.parse('2026-12-14T13:18:00Z'), vehicle_no: 'N9', estimated: 1 },
       { node_id: 'CAB285000685', arrived_at: past + 7 * MINUTE, vehicle_no: 'S1', estimated: 1 },
     ],
   );
@@ -424,8 +435,9 @@ test('location mode falls back to arrival polling for 30 minutes when the locati
   await live.tick(NOW + 31 * MINUTE);
   assert.equal(count('getRouteAcctoBusLcList'), 12);
   assert.equal(count('getSttnAcctoArvlPrearngeInfoList'), 14);
-  // 경유 노선은 하루 한 번(같은 날 재호출 없음).
-  assert.equal(count('getSttnThrghRouteList'), 7);
+  // 노선 정류소 순번을 못 받은 날은 30분 뒤 경유 노선과 함께 다시 받는다.
+  assert.equal(count('getSttnThrghRouteList'), 14);
+  assert.equal(count('getRouteAcctoThrghSttnList'), 12);
 });
 
 test('daily route refresh retries failures after 30 minutes and keeps the Java default numbers meanwhile', async (t) => {
