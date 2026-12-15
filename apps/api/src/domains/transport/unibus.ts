@@ -46,13 +46,16 @@ function issuedSession(response: Response, now: number): { value: string; expire
     if (index < 0 || pair.slice(0, index).trim() !== UPSTREAM_COOKIE) continue;
     const value = pair.slice(index + 1).trim();
     if (!SESSION_VALUE.test(value)) return null;
-    let lifetime = MAX_AGE_MS;
+    // 브라우저와 같게 Max-Age가 Expires보다 우선한다(RFC 6265). 둘 다 없으면 상한까지 유지한다.
+    let maxAge: number | undefined;
+    let expires: number | undefined;
     for (const attribute of attributes) {
       const [name = '', raw = ''] = attribute.split('=');
       const key = name.trim().toLowerCase();
-      const ms = key === 'max-age' ? Number(raw) * 1000 : key === 'expires' ? Date.parse(raw.trim()) - now : NaN;
-      if (Number.isFinite(ms)) lifetime = Math.min(lifetime, ms);
+      if (key === 'max-age' && /^-?\d+$/.test(raw.trim())) maxAge = Number(raw) * 1000;
+      if (key === 'expires' && Number.isFinite(Date.parse(raw.trim()))) expires = Date.parse(raw.trim()) - now;
     }
+    const lifetime = Math.min(maxAge ?? expires ?? MAX_AGE_MS, MAX_AGE_MS);
     return lifetime > 0 ? { value, expiresAt: now + lifetime } : null;
   }
   return null;
@@ -113,13 +116,19 @@ async function save(
   );
 }
 
-const remove = (db: Database, userId: number) => db.run(sql`DELETE FROM native_unibus_session WHERE user_id=${userId}`);
-
-async function stored(db: Database, env: Bindings, userId: number, now: number): Promise<string | null> {
+/** 저장된 연결. `sealed`는 조회 당시의 행을 가리키는 값으로, 그 뒤의 갱신·삭제 조건에 쓴다. */
+async function stored(
+  db: Database,
+  env: Bindings,
+  userId: number,
+  now: number,
+): Promise<{ sealed: string; value: string } | null> {
   const rows = await db.all<{ session: string }>(
     sql`SELECT session FROM native_unibus_session WHERE user_id=${userId} AND expires_at > ${now}`,
   );
-  return rows[0] ? open(env, userId, rows[0].session) : null;
+  const sealed = rows[0]?.session;
+  const value = sealed === undefined ? null : await open(env, userId, sealed);
+  return sealed !== undefined && value !== null ? { sealed, value } : null;
 }
 
 /** 유니버스에 로그인해 세션을 저장한다. 계정이 틀리면 유니버스 안내 문구를 그대로 전한다. */
@@ -146,17 +155,24 @@ export async function linkUnibus(db: Database, env: Bindings, userId: number, bo
 
 /** 탑승 QR. value는 유니버스 화면이 QR로 그리는 것과 같은 값(응답에서 표시용 필드를 뺀 JSON)이다. */
 export async function readUnibusQr(db: Database, env: Bindings, userId: number, now = Date.now()) {
-  const value = await stored(db, env, userId, now);
-  if (!value) throw notLinked();
-  const response = await upstream('QrCode', 'qrcode', { headers: { Cookie: `${UPSTREAM_COOKIE}=${value}` } });
+  const link = await stored(db, env, userId, now);
+  if (!link) throw notLinked();
+  const response = await upstream('QrCode', 'qrcode', { headers: { Cookie: `${UPSTREAM_COOKIE}=${link.value}` } });
+  // 유니버스를 기다리는 동안 사용자가 연결을 끊거나 다른 계정으로 다시 연결했을 수 있다.
+  // 이 응답은 조회 당시의 행에만 적용한다: 끊은 연결을 되살리지 않고, 새 연결을 지우거나 덮어쓰지 않는다.
   if (response.status === 401 || response.status === 403) {
-    await remove(db, userId);
+    await db.run(sql`DELETE FROM native_unibus_session WHERE user_id=${userId} AND session=${link.sealed}`);
     throw notLinked();
   }
   const qr = response.ok ? qrPayload.safeParse(await response.json().catch(() => null)) : null;
   if (!qr?.success) throw unavailable();
   const renewed = issuedSession(response, now);
-  if (renewed) await save(db, env, userId, renewed, now);
+  if (renewed) {
+    const sealed = await seal(env, userId, renewed.value);
+    await db.run(
+      sql`UPDATE native_unibus_session SET session=${sealed}, expires_at=${renewed.expiresAt}, updated_at=${now} WHERE user_id=${userId} AND session=${link.sealed}`,
+    );
+  }
   return {
     value: JSON.stringify({ content: qr.data.content, expire: qr.data.expire }),
     expires_at: qr.data.expire,
@@ -165,11 +181,15 @@ export async function readUnibusQr(db: Database, env: Bindings, userId: number, 
 
 /** 연결을 끊는다. 유니버스 쪽 로그아웃이 실패해도 저장한 세션은 지운다. */
 export async function unlinkUnibus(db: Database, env: Bindings, userId: number, now = Date.now()) {
-  const value = await stored(db, env, userId, now);
+  // 먼저 지우면서 가져온다. 로그아웃을 기다리는 사이에 들어온 요청이 이 세션을 다시 쓰지 못한다.
+  const rows = await db.all<{ session: string; expires_at: number }>(
+    sql`DELETE FROM native_unibus_session WHERE user_id=${userId} RETURNING session, expires_at`,
+  );
+  const [row] = rows;
+  const value = row && row.expires_at > now ? await open(env, userId, row.session) : null;
   if (value) {
     await upstream('Auth', 'logout', { headers: { Cookie: `${UPSTREAM_COOKIE}=${value}` } }).catch(() => null);
   }
-  await remove(db, userId);
 }
 
 export function registerUnibus(app: Hono<ApiEnv>): void {

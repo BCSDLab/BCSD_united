@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { QRCodeSVG } from 'qrcode.react';
@@ -132,29 +132,90 @@ function LinkForm() {
   );
 }
 
+interface QrCodeProps {
+  value: string;
+  expired: boolean;
+  fetching: boolean;
+  onRetry: () => void;
+  className: string;
+}
+
+/** QR을 그린다. 만료된 QR은 단말기에 보여 주면 안 되므로 그리지 않고 새 QR을 받는 상태를 알린다. */
+function QrCode({ value, expired, fetching, onRetry, className }: QrCodeProps) {
+  if (!expired) {
+    return <QRCodeSVG className={className} value={value} level="H" marginSize={4} title="통학버스 탑승 QR" />;
+  }
+
+  return (
+    <div className={`${className} ${styles.expired}`} role="status">
+      <p className={styles.expired__message}>{fetching ? '새 QR을 받는 중이에요' : 'QR이 만료됐어요'}</p>
+      {!fetching && (
+        <Button kind="primary-outline" size="m" onClick={onRetry}>
+          새 QR 받기
+        </Button>
+      )}
+    </div>
+  );
+}
+
+interface LandscapeQrProps {
+  code: ReactNode;
+  /** 만료됐으면 null. */
+  remainingText: string | null;
+  expiresAt: string;
+  onClose: () => void;
+}
+
+function LandscapeQr({ code, remainingText, expiresAt, onClose }: LandscapeQrProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  // 모달로 열면 브라우저가 포커스를 대화상자 안으로 옮기고 뒤 화면을 비활성화한다. 닫으면 연 버튼으로 포커스가 돌아가고 Esc로도 닫힌다.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  return (
+    <dialog ref={dialogRef} className={styles.landscape} aria-label="가로로 보는 탑승 QR" onClose={onClose}>
+      <div className={styles.landscape__stage}>
+        {code}
+        <div className={styles.landscape__side}>
+          <p className={styles.landscape__remaining}>{remainingText ?? '만료됨'}</p>
+          {remainingText !== null && <p className={styles.landscape__expire}>{expiresAt}까지 사용할 수 있어요</p>}
+          <Button kind="primary-outline" size="l" onClick={() => dialogRef.current?.close()}>
+            세로로 보기
+          </Button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+const EXPIRED_RETRY_MS = 5000;
+
 export default function UnibusQr() {
   const queryClient = useQueryClient();
   const qr = useQuery(unibusQueries.qr());
   const unlink = useMutation(unibusMutations.unlink(queryClient));
   const [landscape, setLandscape] = useState(false);
   const remaining = useRemainingSeconds(qr.data?.expires_at);
+  const expired = remaining !== null && remaining <= 0;
   const { refetch } = qr;
-  useBrightScreen(qr.isSuccess);
+  useBrightScreen(qr.isSuccess && !expired);
 
-  // 만료되면 새 QR을 받는다. 통학버스 예약 서비스 화면도 만료 1초 전에 다시 받는다.
+  // 통학버스 예약 서비스 화면처럼 만료 1초 전에 새 QR을 받는다.
   useEffect(() => {
-    if (remaining !== null && remaining <= 1) refetch({ cancelRefetch: false });
+    if (remaining === 1) refetch({ cancelRefetch: false });
   }, [remaining, refetch]);
 
+  // 새 QR을 받지 못했거나 같은 만료 시각이 다시 온 경우, 만료된 동안에는 계속 다시 받는다.
   useEffect(() => {
-    if (!landscape) return undefined;
-    const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setLandscape(false);
-    };
-    window.addEventListener('keydown', close);
+    if (!expired) return undefined;
+    refetch({ cancelRefetch: false });
+    const timer = setInterval(() => refetch({ cancelRefetch: false }), EXPIRED_RETRY_MS);
 
-    return () => window.removeEventListener('keydown', close);
-  }, [landscape]);
+    return () => clearInterval(timer);
+  }, [expired, refetch]);
 
   if (qr.isPending) {
     return (
@@ -164,9 +225,10 @@ export default function UnibusQr() {
     );
   }
 
-  if (qr.isError) {
-    if (isUnibusNotLinked(qr.error)) return <LinkForm />;
+  // 받아 둔 QR이 있으면 갱신 실패는 만료 안내에서 다시 시도한다. 연결이 끊겼을 때만 연결 화면으로 돌아간다.
+  if (qr.isError && isUnibusNotLinked(qr.error)) return <LinkForm />;
 
+  if (!qr.data) {
     return (
       <div className={styles.state}>
         <p className={styles.state__message}>지금은 탑승 QR을 불러올 수 없어요.</p>
@@ -178,7 +240,16 @@ export default function UnibusQr() {
   }
 
   const expiresAt = dayjs.unix(qr.data.expires_at).format('HH:mm:ss');
-  const remainingText = formatRemaining(remaining ?? 0);
+  const remainingText = expired ? null : formatRemaining(remaining ?? 0);
+  const code = (className: string) => (
+    <QrCode
+      className={className}
+      value={qr.data.value}
+      expired={expired}
+      fetching={qr.isFetching}
+      onRetry={() => refetch()}
+    />
+  );
 
   return (
     <section className={styles.qr} aria-labelledby="unibus-qr-title">
@@ -186,17 +257,15 @@ export default function UnibusQr() {
         탑승 QR
       </h2>
       <p className={styles.qr__description}>버스 단말기에 QR을 보여 주세요.</p>
-      <div className={styles.qr__card}>
-        <QRCodeSVG
-          className={styles.qr__code}
-          value={qr.data.value}
-          level="H"
-          marginSize={4}
-          title="통학버스 탑승 QR"
-        />
-      </div>
-      <p className={styles.qr__expire} aria-live="off">
-        <strong>{remainingText}</strong> 남음 · {expiresAt}까지
+      <div className={styles.qr__card}>{code(styles.qr__code)}</div>
+      <p className={styles.qr__expire}>
+        {remainingText === null ? (
+          '새 QR이 필요해요'
+        ) : (
+          <>
+            <strong>{remainingText}</strong> 남음 · {expiresAt}까지
+          </>
+        )}
       </p>
       <div className={styles.qr__actions}>
         <Button kind="primary-filled" size="l" fullWidth onClick={() => setLandscape(true)}>
@@ -217,24 +286,12 @@ export default function UnibusQr() {
       </button>
 
       {landscape && (
-        <div className={styles.landscape} role="dialog" aria-modal="true" aria-label="가로로 보는 탑승 QR">
-          <div className={styles.landscape__stage}>
-            <QRCodeSVG
-              className={styles.landscape__code}
-              value={qr.data.value}
-              level="H"
-              marginSize={4}
-              title="통학버스 탑승 QR"
-            />
-            <div className={styles.landscape__side}>
-              <p className={styles.landscape__remaining}>{remainingText}</p>
-              <p className={styles.landscape__expire}>{expiresAt}까지 사용할 수 있어요</p>
-              <Button kind="primary-outline" size="l" onClick={() => setLandscape(false)}>
-                세로로 보기
-              </Button>
-            </div>
-          </div>
-        </div>
+        <LandscapeQr
+          code={code(styles.landscape__code)}
+          remainingText={remainingText}
+          expiresAt={expiresAt}
+          onClose={() => setLandscape(false)}
+        />
       )}
     </section>
   );

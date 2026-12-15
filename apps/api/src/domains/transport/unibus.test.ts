@@ -229,6 +229,50 @@ test('유니버스가 세션을 갱신하면 새 값으로 다음 요청을 보�
   );
 });
 
+test('Max-Age가 Expires보다 우선하고, Max-Age가 0 이하면 세션을 받지 않는다', async (t) => {
+  const past = new Date(NOW - 86_400_000).toUTCString();
+  const valid = fixture(t, () => loggedIn('abc', `; Expires=${past}; Max-Age=3600`));
+  assert.equal((await valid.link({ id: 'student', password: 'pw' })).status, 204);
+  const lifetime = Number(valid.rows()[0]?.expires_at) - Date.now();
+  assert.ok(Math.abs(lifetime - 3_600_000) < 60_000, String(lifetime));
+  t.mock.restoreAll();
+  const future = new Date(NOW + 86_400_000).toUTCString();
+  const ended = fixture(t, () => loggedIn('abc', `; Expires=${future}; Max-Age=0`));
+  assert.equal((await ended.link({ id: 'student', password: 'pw' })).status, 502);
+  assert.deepEqual(ended.rows(), []);
+});
+
+test('QR 조회 중에 끊거나 다시 연결한 경우, 늦게 온 응답은 지금 연결을 되살리지도 지우지도 덮어쓰지도 않는다', async (t) => {
+  let during: () => void = () => {};
+  let answer: () => Response = qr;
+  const f = fixture(t, (call) => {
+    if (call.action === 'Auth/login') return loggedIn('first');
+    during();
+    return answer();
+  });
+  const renewed = () => qr({ 'Set-Cookie': 'UNIBUS-KOREATECH-MOBILE=renewed; Max-Age=3600' });
+
+  // 조회 중에 연결을 끊었다: 갱신된 세션이 와도 연결은 없는 채로 남는다.
+  await f.link({ id: 'student', password: 'pw' });
+  during = () => f.sqlite.exec('DELETE FROM native_unibus_session');
+  answer = renewed;
+  assert.equal((await f.request('/unibus/qrcode')).status, 200);
+  assert.deepEqual(f.rows(), []);
+
+  // 조회 중에 다른 계정으로 다시 연결했다: 이전 세션의 갱신·거부 응답은 새 연결을 건드리지 않는다.
+  for (const late of [renewed, () => new Response(null, { status: 401 })]) {
+    during = () => {};
+    await f.link({ id: 'student', password: 'pw' });
+    during = () => f.sqlite.exec("UPDATE native_unibus_session SET session = 'relinked'");
+    answer = late;
+    await f.request('/unibus/qrcode');
+    assert.deepEqual(
+      f.rows().map(({ session }) => session),
+      ['relinked'],
+    );
+  }
+});
+
 test('만료된 연결은 유니버스를 부르지 않고 없는 것으로 본다', async (t) => {
   const f = fixture(t, (call) => (call.action === 'Auth/login' ? loggedIn('session.value-1') : assert.fail('expired')));
   await f.link({ id: 'student', password: 'pw' });
@@ -243,9 +287,15 @@ test('연결 해제는 유니버스 로그아웃이 실패해도 저장한 세�
       throw new Error('down');
     },
   ]) {
-    const f = fixture(t, (call) => (call.action === 'Auth/login' ? loggedIn('session.value-1') : logout()));
+    let duringLogout: unknown[] | undefined;
+    const f = fixture(t, (call) => {
+      if (call.action === 'Auth/login') return loggedIn('session.value-1');
+      duringLogout = f.rows();
+      return logout();
+    });
     await f.link({ id: 'student', password: 'pw' });
     const response = await f.request('/unibus/session', { method: 'DELETE' });
+    assert.deepEqual(duringLogout, [], '로그아웃을 기다리는 동안 이미 연결이 없어야 한다');
     assert.equal(response.status, 204);
     assert.deepEqual(f.rows(), []);
     assert.deepEqual(f.calls.at(-1), {
