@@ -11,6 +11,10 @@ const UPSTREAM_COOKIE = 'UNIBUS-KOREATECH-MOBILE';
 const TIMEOUT_MS = 8000;
 // 유니버스는 User-Agent가 없는 요청을 403으로 막는다. Workers의 fetch는 User-Agent를 붙이지 않는다.
 const USER_AGENT = 'Mozilla/5.0 (compatible; KOIN; +https://koreatech.in)';
+// 유니버스는 X-Forwarded-For의 첫 주소를 IPv4 길이 칸에 기록해서, IPv6면 요청이 PHP 오류로 실패한다.
+// Workers는 IPv6로 나가므로 사용자의 IPv4를 앞에 붙이고, 사용자가 IPv6면 이 자리 표시 주소를 쓴다.
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+const UNKNOWN_IPV4 = '0.0.0.0';
 // 유니버스 세션은 약 120일 유지된다. 응답에 만료가 없거나 더 길면 이 값으로 자른다.
 const MAX_AGE_MS = 120 * 24 * 60 * 60 * 1000;
 // 쿠키 값으로 그대로 실을 수 있는 문자만 받는다(구분자·공백·제어 문자 제외).
@@ -33,6 +37,8 @@ export interface UnibusDependencies {
   koinApi: (path: string) => Promise<Response>;
   /** 응답 뒤에 끝내도 되는 작업. */
   later: (work: Promise<unknown>) => void;
+  /** Cloudflare가 확인한 사용자 IP(`cf-connecting-ip`). */
+  clientIp: string | null;
   now?: number;
 }
 
@@ -54,9 +60,10 @@ const notLinked = () => new UnibusError(404, 'UNIBUS_NOT_LINKED', '통학버스 
 const unauthorized = () => new UnibusError(401, 'UNAUTHORIZED_USER', '인증이 필요합니다.');
 const koinUnavailable = () => new UnibusError(502, 'KOIN_UPSTREAM_UNAVAILABLE', 'API 연결에 실패했습니다.');
 
-function upstream(ctrl: string, action: string, init: RequestInit = {}): Promise<Response> {
+function upstream(deps: UnibusDependencies, ctrl: string, action: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('User-Agent', USER_AGENT);
+  headers.set('X-Forwarded-For', deps.clientIp && IPV4.test(deps.clientIp) ? deps.clientIp : UNKNOWN_IPV4);
 
   return fetch(`${UPSTREAM}?ctrl=${ctrl}&action=${action}`, {
     ...init,
@@ -182,7 +189,7 @@ async function link(deps: UnibusDependencies, userId: number, body: unknown, now
   const parsed = credentials.safeParse(body);
   if (!parsed.success) throw new UnibusError(400, 'INVALID_REQUEST_BODY', '잘못된 요청입니다.');
   await sessionKey(deps.secret);
-  const response = await upstream('Auth', 'login', {
+  const response = await upstream(deps, 'Auth', 'login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: parsed.data.id, pass: parsed.data.password }),
@@ -221,7 +228,9 @@ async function qrcode(deps: UnibusDependencies, userId: number, now: number): Pr
     .first<{ session: string }>();
   const value = row ? await open(deps.secret, userId, row.session) : null;
   if (!row || value === null) throw notLinked();
-  const response = await upstream('QrCode', 'qrcode', { headers: { Cookie: `${UPSTREAM_COOKIE}=${value}` } });
+  const response = await upstream(deps, 'QrCode', 'qrcode', {
+    headers: { Cookie: `${UPSTREAM_COOKIE}=${value}` },
+  });
   // 유니버스를 기다리는 동안 사용자가 연결을 끊거나 다른 계정으로 다시 연결했을 수 있다.
   // 이 응답은 조회 당시의 행에만 적용한다: 끊은 연결을 되살리지 않고, 새 연결을 지우거나 덮어쓰지 않는다.
   if (response.status === 401 || response.status === 403) {
@@ -256,7 +265,9 @@ async function unlink(deps: UnibusDependencies, userId: number, now: number): Pr
     .first<{ session: string; expires_at: number }>();
   const value = row && row.expires_at > now ? await open(deps.secret, userId, row.session) : null;
   if (value) {
-    deps.later(upstream('Auth', 'logout', { headers: { Cookie: `${UPSTREAM_COOKIE}=${value}` } }).catch(() => null));
+    deps.later(
+      upstream(deps, 'Auth', 'logout', { headers: { Cookie: `${UPSTREAM_COOKIE}=${value}` } }).catch(() => null),
+    );
   }
 
   return new Response(null, { status: 204, headers: NO_STORE });

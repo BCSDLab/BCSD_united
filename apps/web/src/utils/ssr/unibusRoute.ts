@@ -18,6 +18,7 @@ export function unibusHandlers(resource: 'session' | 'qrcode') {
           }),
         ),
       later: (work) => waitUntil(work),
+      clientIp: request.headers.get('cf-connecting-ip'),
     });
   };
 

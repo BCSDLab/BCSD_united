@@ -39,6 +39,7 @@ function fixture(t: TestContext, respond: (call: UpstreamCall) => Response | Pro
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../api/drizzle/0005_unibus_session.sql'), 'utf8'));
   const calls: UpstreamCall[] = [];
   const agents: (string | null)[] = [];
+  const forwardedFor: (string | null)[] = [];
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
     assert.equal(`${url.origin}${url.pathname}`, UPSTREAM);
@@ -50,6 +51,7 @@ function fixture(t: TestContext, respond: (call: UpstreamCall) => Response | Pro
     };
     calls.push(call);
     agents.push(new Headers(init.headers).get('User-Agent'));
+    forwardedFor.push(new Headers(init.headers).get('X-Forwarded-For'));
 
     return respond(call);
   });
@@ -72,6 +74,7 @@ function fixture(t: TestContext, respond: (call: UpstreamCall) => Response | Pro
       return Response.json({ authenticated: userId !== null, csrf_token: userId === null ? null : CSRF });
     },
     later: (work: Promise<unknown>) => void background.push(work),
+    clientIp: '211.36.142.10' as string | null,
   };
   const request = (resource: 'session' | 'qrcode', method: string, body?: unknown, csrf: string | null = CSRF) =>
     handleUnibus(
@@ -87,6 +90,7 @@ function fixture(t: TestContext, respond: (call: UpstreamCall) => Response | Pro
   return {
     calls,
     agents,
+    forwardedFor,
     koinCalls,
     sqlite,
     deps,
@@ -142,6 +146,16 @@ test('연결하면 세션만 암호화해 저장하고, QR은 유니버스 화�
   ]);
   // 유니버스는 User-Agent가 없는 요청을 403으로 막는다.
   assert.ok(f.agents.every((agent) => agent?.includes('KOIN')));
+  assert.deepEqual(f.forwardedFor, ['211.36.142.10', '211.36.142.10']);
+});
+
+test('사용자 IP가 IPv6이거나 없으면 유니버스에 IPv4 자리 표시 주소를 넘긴다', async (t) => {
+  const f = fixture(t, (call) => (call.action === 'Auth/login' ? loggedIn('session.value-1') : qr()));
+  f.deps.clientIp = '2001:db8::1';
+  await f.link({ id: 'student', password: 'pw' });
+  f.deps.clientIp = null;
+  await f.qr();
+  assert.deepEqual(f.forwardedFor, ['0.0.0.0', '0.0.0.0']);
 });
 
 test('KOIN 로그인이 없으면 KOIN API의 401을 그대로 돌려주고 유니버스를 부르지 않는다', async (t) => {

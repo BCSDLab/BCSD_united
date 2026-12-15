@@ -7,6 +7,9 @@
   "routes": [{ "pattern": "koreatech.in", "custom_domain": true, "previews_enabled": true }],
   "compatibility_date": "2026-10-26",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // 서울(AWS ap-northeast-2) 근처에서 실행한다. 통학버스 예약 서비스(유니버스)는 한국 밖에서 오는 요청을 막고,
+  // 다른 엣지에서 실행되면 /api/unibus/*가 403이 된다. SSR이 부르는 KOIN API도 서울에 있다.
+  "placement": { "region": "aws:ap-northeast-2" },
   "upload_source_maps": true,
   "assets": {
     "binding": "ASSETS",
