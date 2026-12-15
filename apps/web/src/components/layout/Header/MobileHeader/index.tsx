@@ -10,11 +10,9 @@ import { CATEGORY } from 'static/category';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useGoBack from 'utils/hooks/routing/useGoBack';
-import useParamsHandler from 'utils/hooks/routing/useParamsHandler';
 import useMount from 'utils/hooks/state/useMount';
 import { isomorphicSessionStorage } from 'utils/ts/env';
 import getElapsedSeconds from 'utils/ts/getElapsedSeconds';
-import { closeWebView } from 'utils/ts/nativeCommands';
 import { useMobileSidebar } from 'utils/zustand/mobileSidebar';
 
 import type { LegacyRoute } from './legacyRoute';
@@ -37,8 +35,6 @@ export default function MobileHeader({ openModal, route }: MobileHeaderProps) {
   const logger = useLogger();
   const { id } = routeParams;
 
-  const { params } = useParamsHandler();
-
   const backInDetailPage = () => {
     if (pathname.includes(ROUTES.Store()) && id) {
       logger.actionEventClick({
@@ -52,8 +48,6 @@ export default function MobileHeader({ openModal, route }: MobileHeaderProps) {
 
       return;
     }
-    // 앱 웹뷰의 동아리 화면은 앱으로 돌려보낸다. 앱 웹뷰가 아니거나 보내지 못하면 웹 뒤로가기로 대신한다
-    if ((pathname === ROUTES.Club() || params.hot === 'true') && closeWebView()) return;
     goBack();
   };
 
@@ -61,7 +55,7 @@ export default function MobileHeader({ openModal, route }: MobileHeaderProps) {
     openSidebar();
   };
 
-  const { isMain, isClub: isClubRoute, isLight: useLightHeader } = route;
+  const { isMain, isLight: useLightHeader } = route;
 
   return (
     <>
@@ -90,19 +84,10 @@ export default function MobileHeader({ openModal, route }: MobileHeaderProps) {
         >
           {isMain && <KoinServiceLogo />}
           {!isMain &&
-            !isClubRoute &&
             (CATEGORY.flatMap((c) => c.submenu)
               .filter((s) => pathname.startsWith(s.link))
               .sort((a, b) => b.link.length - a.link.length)[0]?.title ??
               '')}
-          {pathname.startsWith(ROUTES.NewClub()) && '동아리 생성'}
-          {pathname.startsWith('/clubs/edit') && '동아리 수정'}
-          {pathname.startsWith('/clubs/recruitment/edit') && '동아리 모집 수정'}
-          {pathname.startsWith('/clubs/recruitment') &&
-            !pathname.startsWith('/clubs/recruitment/edit') &&
-            '동아리 모집 생성'}
-          {pathname.startsWith('/clubs/event/edit') && '동아리 행사 수정'}
-          {pathname.startsWith('/clubs/event') && !pathname.startsWith('/clubs/event/edit') && '동아리 행사 생성'}
         </span>
         <button
           className={cn({

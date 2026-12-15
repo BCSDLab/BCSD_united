@@ -2,7 +2,6 @@
 /* stylelint-disable scss/load-no-partial-leading-underscore */
 @import "reset-css/sass/_reset";
 /* stylelint-enable scss/load-no-partial-leading-underscore */
-@import "quill/dist/quill.snow.css";
 @import "react-toastify/dist/ReactToastify.css";
 
 body {
@@ -47,39 +46,3 @@ button {
   padding: 0;
   cursor: pointer;
 }
-
-/* stylelint-disable selector-pseudo-class-no-unknown */
-
-.quill {
-  width: 100%;
-}
-
-.ql-container {
-  width: 100%;
-  height: auto;
-}
-
-.ql-editor {
-  width: 100%;
-}
-
-.ql-editor strong {
-  font-weight: 700 !important;
-}
-
-.ql-editor em {
-  font-style: italic !important;
-}
-
-.ql-bubble {
-  width: 100%;
-  border: 1px solid #ccc;
-
-  img {
-    max-width: 100%;
-    height: auto;
-    object-fit: contain;
-  }
-}
-
-/* stylelint-enable selector-pseudo-class-no-unknown */

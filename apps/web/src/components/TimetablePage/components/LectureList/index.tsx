@@ -1,7 +1,7 @@
 import React from 'react';
 
 import type { Lecture, MyLectureInfo, Semester, LectureInfo } from 'api/timetable/entity';
-import SearchIcon from 'assets/svg/Club/search.svg';
+import SearchIcon from 'assets/svg/common/search.svg';
 import LectureTable, { LECTURE_TABLE_HEADER } from 'components/TimetablePage/components/LectureTable';
 import ToggleButton from 'components/TimetablePage/components/ToggleButton';
 import useLectureList from 'components/TimetablePage/hooks/useLectureList';
