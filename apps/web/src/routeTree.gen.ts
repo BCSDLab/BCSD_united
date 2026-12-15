@@ -41,6 +41,7 @@ import { Route as AuthFindidIndexRouteImport } from './routes/auth.findid.index'
 import { Route as AuthModifyinfoIndexRouteImport } from './routes/auth.modifyinfo.index'
 import { Route as BusCityIndexRouteImport } from './routes/bus.city.index'
 import { Route as BusExpressIndexRouteImport } from './routes/bus.express.index'
+import { Route as BusQrIndexRouteImport } from './routes/bus.qr.index'
 import { Route as BusRouteIndexRouteImport } from './routes/bus.route.index'
 import { Route as BusShuttleIndexRouteImport } from './routes/bus.shuttle.index'
 import { Route as CallvanAddIndexRouteImport } from './routes/callvan.add.index'
@@ -267,6 +268,11 @@ const BusCityIndexRoute = BusCityIndexRouteImport.update({
 const BusExpressIndexRoute = BusExpressIndexRouteImport.update({
   id: '/bus/express/',
   path: '/bus/express/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BusQrIndexRoute = BusQrIndexRouteImport.update({
+  id: '/bus/qr/',
+  path: '/bus/qr/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BusRouteIndexRoute = BusRouteIndexRouteImport.update({
@@ -658,6 +664,7 @@ export interface FileRoutesByFullPath {
   '/auth/modifyinfo/': typeof AuthModifyinfoIndexRoute
   '/bus/city/': typeof BusCityIndexRoute
   '/bus/express/': typeof BusExpressIndexRoute
+  '/bus/qr/': typeof BusQrIndexRoute
   '/bus/shuttle/': typeof BusShuttleIndexRoute
   '/callvan/add/': typeof CallvanAddIndexRoute
   '/callvan/notifications/': typeof CallvanNotificationsIndexRoute
@@ -759,6 +766,7 @@ export interface FileRoutesByTo {
   '/auth/modifyinfo': typeof AuthModifyinfoIndexRoute
   '/bus/city': typeof BusCityIndexRoute
   '/bus/express': typeof BusExpressIndexRoute
+  '/bus/qr': typeof BusQrIndexRoute
   '/bus/shuttle': typeof BusShuttleIndexRoute
   '/callvan/add': typeof CallvanAddIndexRoute
   '/callvan/notifications': typeof CallvanNotificationsIndexRoute
@@ -861,6 +869,7 @@ export interface FileRoutesById {
   '/auth/modifyinfo/': typeof AuthModifyinfoIndexRoute
   '/bus/city/': typeof BusCityIndexRoute
   '/bus/express/': typeof BusExpressIndexRoute
+  '/bus/qr/': typeof BusQrIndexRoute
   '/bus/shuttle/': typeof BusShuttleIndexRoute
   '/callvan/add/': typeof CallvanAddIndexRoute
   '/callvan/notifications/': typeof CallvanNotificationsIndexRoute
@@ -964,6 +973,7 @@ export interface FileRouteTypes {
     | '/auth/modifyinfo/'
     | '/bus/city/'
     | '/bus/express/'
+    | '/bus/qr/'
     | '/bus/shuttle/'
     | '/callvan/add/'
     | '/callvan/notifications/'
@@ -1065,6 +1075,7 @@ export interface FileRouteTypes {
     | '/auth/modifyinfo'
     | '/bus/city'
     | '/bus/express'
+    | '/bus/qr'
     | '/bus/shuttle'
     | '/callvan/add'
     | '/callvan/notifications'
@@ -1166,6 +1177,7 @@ export interface FileRouteTypes {
     | '/auth/modifyinfo/'
     | '/bus/city/'
     | '/bus/express/'
+    | '/bus/qr/'
     | '/bus/shuttle/'
     | '/callvan/add/'
     | '/callvan/notifications/'
@@ -1268,6 +1280,7 @@ export interface RootRouteChildren {
   AuthModifyinfoIndexRoute: typeof AuthModifyinfoIndexRoute
   BusCityIndexRoute: typeof BusCityIndexRoute
   BusExpressIndexRoute: typeof BusExpressIndexRoute
+  BusQrIndexRoute: typeof BusQrIndexRoute
   BusShuttleIndexRoute: typeof BusShuttleIndexRoute
   CallvanAddIndexRoute: typeof CallvanAddIndexRoute
   CallvanNotificationsIndexRoute: typeof CallvanNotificationsIndexRoute
@@ -1560,6 +1573,13 @@ declare module '@tanstack/react-router' {
       path: '/bus/express'
       fullPath: '/bus/express/'
       preLoaderRoute: typeof BusExpressIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bus/qr/': {
+      id: '/bus/qr/'
+      path: '/bus/qr'
+      fullPath: '/bus/qr/'
+      preLoaderRoute: typeof BusQrIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/bus/route/': {
@@ -2068,6 +2088,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthModifyinfoIndexRoute: AuthModifyinfoIndexRoute,
   BusCityIndexRoute: BusCityIndexRoute,
   BusExpressIndexRoute: BusExpressIndexRoute,
+  BusQrIndexRoute: BusQrIndexRoute,
   BusShuttleIndexRoute: BusShuttleIndexRoute,
   CallvanAddIndexRoute: CallvanAddIndexRoute,
   CallvanNotificationsIndexRoute: CallvanNotificationsIndexRoute,
