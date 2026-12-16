@@ -24,10 +24,14 @@ test('stage는 Sentry가 코드를 삽입한 최종 위치를 복원하고 원�
   throw new Error('broken');
 }
 new Worker(new URL('./worker.js', import.meta.url));
+import url from './static.js?url&no-inline';
+console.log(url);
 fail();`,
   );
   writeFileSync(join(root, 'worker.js'), "self.postMessage('ready');");
-  mkdirSync(join(root, 'public'));
+  writeFileSync(join(root, 'static.js'), 'console.log(42);');
+  mkdirSync(join(root, 'public', 'tiles.map'), { recursive: true });
+  writeFileSync(join(root, 'public', 'tiles.map', 'data.json'), '{}');
   writeFileSync(join(root, 'public', 'extra.css.map'), '{}');
   await build({
     root,
@@ -48,12 +52,15 @@ fail();`,
   const dist = join(root, 'dist');
   const files = readdirSync(dist, { recursive: true, encoding: 'utf8' });
   assert.deepEqual(
-    files.filter((file) => file.endsWith('.map')),
+    files.filter((file) => file.endsWith('.map') && file !== 'tiles.map'),
     [],
   );
   const script = files.find((file) => basename(file).startsWith('entry-') && file.endsWith('.js'));
   const worker = files.find((file) => basename(file).startsWith('worker-') && file.endsWith('.js'));
   assert.ok(script && worker);
+  assert.equal(readFileSync(join(dist, 'tiles.map', 'data.json'), 'utf8'), '{}');
+  const asset = files.find((file) => basename(file).startsWith('static-') && file.endsWith('.js'));
+  assert.ok(asset && !files.includes(`${asset}.kmap`));
   const code = readFileSync(join(dist, script), 'utf8');
   assert.match(code, /sentry-dbid-/);
   assert.doesNotMatch(code, /sourceMappingURL/);

@@ -37,23 +37,21 @@ export function stageSourceMaps(
         try {
           for (const output of Object.values(bundle)) {
             const { fileName } = output;
-            // 웹 워커도 자바스크립트 자산으로 나온다. 원본이 없는 가상 런타임만 맵을 만들지 않는다.
             if (!fileName.endsWith('.js')) continue;
+            // URL 임포트의 원본 JS와 가상 런타임에는 맵이 없다. 변환한 청크는 맵이 반드시 필요하다.
             if (
-              output.type === 'chunk' &&
               !bundle[`${fileName}.map`] &&
-              output.moduleIds.every((id) => id.startsWith('\0'))
-            ) {
+              (output.type === 'asset' || output.moduleIds.every((id) => id.startsWith('\0')))
+            )
               continue;
-            }
             const path = join(dir, fileName);
             const map = readFileSync(`${path}.map`, 'utf8');
             writeFileSync(`${path}.kmap`, encryptMap(map, publicKey, `${commit}\n/${fileName}`));
           }
         } finally {
           // Sentry 토큰이 없어도 CSS와 public 디렉터리에서 복사한 맵까지 지운다.
-          for (const file of readdirSync(dir, { recursive: true })) {
-            if (file.endsWith('.map')) unlinkSync(join(dir, file));
+          for (const file of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+            if (!file.isDirectory() && file.name.endsWith('.map')) unlinkSync(join(file.parentPath, file.name));
           }
         }
       },
