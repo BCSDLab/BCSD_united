@@ -84,6 +84,8 @@ pnpm build
 
 stage는 검색 색인에서 뺍니다. `KOIN_ENVIRONMENT`가 `main`이 아닌 Worker는 SSR 응답에, stage 빌드는 `_headers`로 정적 자산에 `X-Robots-Tag: noindex, nofollow`를 붙입니다. 크롤러가 이 헤더를 읽어야 기존 색인이 지워지므로 stage `robots.txt`는 크롤링을 허용하고 sitemap은 만들지 않습니다. 봇은 [별도 안내](apps/b-bot/README.md)를 따릅니다.
 
+stage 빌드는 브라우저 JavaScript를 축소하지 않습니다. `SENTRY_AUTH_TOKEN`이 있으면 Sentry에 소스맵을 올립니다. 토큰 유무와 관계없이 배포 전에 평문 소스맵을 지웁니다. 원본이 있는 스크립트는 소스 본문을 뺀 맵을 `apps/web/scripts/stage-maps.pub`로 암호화해 `.js` 옆에 `.js.kmap`으로 둡니다. 복호화에는 실행기가 보관하는 개인 키와 빌드의 `WORKERS_CI_COMMIT_SHA`(소문자 40자리), 해당 스크립트의 `/assets/…js` 경로가 필요합니다.
+
 익명 SSR 페이지는 공개 `Cache-Control`과 `Vary: User-Agent`를 보냅니다. 공유 캐시된 HTML의 렌더 시각은 오래될 수 있으며, 브라우저 화면 이동은 캐시되지 않은 세션 응답의 서버 시각으로 기준을 맞춥니다.
 
 API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접두사는 404로 거부합니다. 게시글·분실물·상점 상세 URL의 ID는 양의 안전한 정수여야 합니다. 없는 분실물이나 다른 게시판 글의 ID는 404로 응답하며, 회원가입·비밀번호 찾기 URL에는 등록된 진행 단계만 허용합니다.
