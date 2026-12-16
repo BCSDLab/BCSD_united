@@ -44,7 +44,7 @@ interface Row extends Record<string, SqlStorageValue> {
 const COMMON = ['version', 'source', 'identity', 'githubRunId', 'githubRunAttempt', 'githubHeadSha'];
 const PHASE_FIELDS: Record<string, string[]> = {
   evidence: ['appVersion', 'sourceSha', 'nativeEventId', 'occurredAt', 'evidenceSha256', 'contextSha256'],
-  publication: ['issueNumber', 'branch', 'baseSha', 'headSha', 'manifestSha256', 'pullRequests'],
+  publication: ['branch', 'baseSha', 'headSha', 'manifestSha256', 'pullRequests'],
   verification: ['status', 'baseSha', 'headSha', 'manifestSha256', 'passedChecks', 'unverifiedChecks'],
   failure: ['code'],
 };
@@ -391,21 +391,31 @@ export class WorkflowJobs extends DurableObject<Env> {
           await this.ctx.storage.sync();
           return { version: 1, status: 'duplicate', runId, phase };
         }
-        if (!(
-          phase === 'verification' &&
-          ((prior.status === 'pending' && data.status !== 'pending') ||
-            Number(data.githubRunAttempt) > Number(prior.githubRunAttempt))
-        ))
+        const completesPending =
+          prior.status === 'pending' &&
+          data.status !== 'pending' &&
+          data.baseSha === prior.baseSha &&
+          data.headSha === prior.headSha &&
+          data.manifestSha256 === prior.manifestSha256;
+        if (
+          phase !== 'verification' ||
+          prior.status === 'passed' ||
+          row.publication ||
+          !(completesPending || Number(data.githubRunAttempt) > Number(prior.githubRunAttempt))
+        )
           throw new WorkflowError(409, 'Immutable callback conflict.');
       }
       if (phase === 'evidence') this.validateEvidence(job, data);
       if (phase === 'publication') {
-        if (!row.evidence) throw new WorkflowError(409, 'Trusted evidence must be recorded before publication.');
-        await validatePublication(this.env, job, data);
+        const proof = row.verification ? object(JSON.parse(row.verification)) : null;
+        if (!row.evidence || proof?.status !== 'passed')
+          throw new WorkflowError(409, 'Trusted evidence and passed verification must be recorded before publication.');
+        await validatePublication(this.env, job, data, proof);
       }
       if (phase === 'verification') {
-        if (!row.publication) throw new WorkflowError(409, 'Publish proposal before independent verification.');
-        this.validateVerification(data, object(JSON.parse(row.publication)));
+        if (!row.evidence || row.publication)
+          throw new WorkflowError(409, 'Record trusted evidence before verification and verify before publication.');
+        this.validateVerification(data);
       }
       if (phase === 'failure' && !/^[a-z][a-z0-9-]{0,79}$/.test(text(data.code, 80)))
         throw new WorkflowError(400, 'Invalid failure code.');
@@ -439,17 +449,22 @@ export class WorkflowJobs extends DurableObject<Env> {
       throw new WorkflowError(400, 'Invalid immutable evidence binding.');
     if (data.occurredAt !== null) iso(data.occurredAt);
   }
-  private validateVerification(data: Json, publication: Json): void {
+  private validateVerification(data: Json): void {
     if (
-      !['pending', 'passed', 'failed', 'unverified'].includes(String(data.status)) ||
-      ['baseSha', 'headSha', 'manifestSha256'].some((k) => data[k] !== publication[k])
+      typeof data.status !== 'string' ||
+      !['pending', 'passed', 'failed', 'unverified'].includes(data.status) ||
+      !SHA.test(text(data.baseSha)) ||
+      !SHA.test(text(data.headSha)) ||
+      data.baseSha === data.headSha ||
+      !HASH.test(text(data.manifestSha256))
     )
-      throw new WorkflowError(409, 'Verification publication binding mismatch.');
+      throw new WorkflowError(400, 'Invalid verification binding.');
     for (const key of ['passedChecks', 'unverifiedChecks']) {
+      const values = data[key];
       if (
-        !Array.isArray(data[key]) ||
-        (data[key] as unknown[]).length > 50 ||
-        (data[key] as unknown[]).some((v) => typeof v !== 'string' || !/^[A-Za-z0-9_.:$<>-]{1,200}$/.test(v))
+        !Array.isArray(values) ||
+        values.some((v) => typeof v !== 'string' || !/^[A-Za-z0-9_$.:/ -]{1,200}$/.test(v)) ||
+        new Set(values).size !== values.length
       )
         throw new WorkflowError(400, 'Invalid scoped verification checks.');
     }

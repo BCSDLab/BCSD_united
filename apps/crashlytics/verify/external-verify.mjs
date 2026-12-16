@@ -18,14 +18,18 @@ import { regressionTask, validateExternalInput, verificationTasks } from './exte
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const childEnv = { PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8', HOME: '/nonexistent' };
+const gitEnv = { ...childEnv, GIT_CONFIG_NOSYSTEM: '1', GIT_NO_LAZY_FETCH: '1' };
 const JUNIT_TEST = /@(?:[A-Za-z_$][\w$]*\.)*(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate|Theory)\b/;
 function command(program, args, options = {}) {
   const result = spawnSync(program, args, { env: childEnv, timeout: 600_000, maxBuffer: 32 * 1024 * 1024, ...options });
   if (result.error || result.signal) throw new Error('Verification tool unavailable or timed out');
   return result;
 }
+function gitCommand(repository, args, options = { env: gitEnv }) {
+  return command('git', ['--no-replace-objects', '-c', 'core.hooksPath=/dev/null', '-C', repository, ...args], options);
+}
 function git(repository, ...args) {
-  const result = command('git', ['--no-replace-objects', '-C', repository, ...args]);
+  const result = gitCommand(repository, args);
   if (result.status !== 0) throw new Error('Immutable source object unavailable');
   return result.stdout;
 }
@@ -52,8 +56,7 @@ function tree(repository, sha) {
 function blob(repository, entry) {
   return git(repository, 'cat-file', 'blob', entry.oid);
 }
-export function inspectExternalSource(input, repository) {
-  const validated = validateExternalInput(input);
+function checkOrigin(input, repository) {
   if (
     git(repository, 'remote', 'get-url', 'origin')
       .toString()
@@ -61,17 +64,11 @@ export function inspectExternalSource(input, repository) {
       .replace(/\.git$/, '') !== `https://github.com/${input.repository}`
   )
     throw new Error('Repository origin mismatch');
-  if (
-    command('git', [
-      '--no-replace-objects',
-      '-C',
-      repository,
-      'merge-base',
-      '--is-ancestor',
-      input.baseSha,
-      input.headSha,
-    ]).status !== 0
-  )
+}
+export function inspectExternalSource(input, repository) {
+  const validated = validateExternalInput(input);
+  checkOrigin(input, repository);
+  if (gitCommand(repository, ['merge-base', '--is-ancestor', input.baseSha, input.headSha]).status !== 0)
     throw new Error('Head is not descended from base');
   const base = tree(repository, input.baseSha);
   const head = tree(repository, input.headSha);
@@ -111,6 +108,71 @@ export function inspectExternalSource(input, repository) {
   }
   return { ...validated, base, head };
 }
+
+export function assembleCandidate(bundle, repository) {
+  if (!bundle || Object.keys(bundle).sort().join(',') !== 'files,request') throw new Error('Invalid candidate handoff');
+  const { request, files } = bundle;
+  const { profile } = validateExternalInput(request, { unassembled: true });
+  repository = realDirectory(repository);
+  checkOrigin(request, repository);
+  if (git(repository, 'rev-parse', 'HEAD').toString().trim() !== request.baseSha)
+    throw new Error('Checkout does not match candidate base');
+  const base = tree(repository, request.baseSha);
+  const remaining = new Map(request.manifest.map(({ path, sha256 }) => [path, sha256]));
+  if (!Array.isArray(files) || files.length !== remaining.size) throw new Error('Invalid candidate file list');
+  for (const file of files) {
+    if (
+      !file ||
+      Object.keys(file).sort().join(',') !== 'content,path' ||
+      !remaining.has(file.path) ||
+      typeof file.content !== 'string' ||
+      !file.content.trim() ||
+      file.content.includes('\0') ||
+      Buffer.byteLength(file.content) > 200_000 ||
+      hash(file.content) !== remaining.get(file.path)
+    )
+      throw new Error('Candidate bytes do not match manifest');
+    remaining.delete(file.path);
+    const existing = base.get(file.path);
+    if (profile.testPath.test(file.path) ? existing : existing?.mode !== '100644')
+      throw new Error('Candidate cannot replace baseline tests or change source modes');
+  }
+
+  // Plumbing writes only objects and a temporary index, without worktree writes or Git filters.
+  const temporary = mkdtempSync(join(tmpdir(), 'koin-candidate-'));
+  try {
+    const env = {
+      ...gitEnv,
+      GIT_INDEX_FILE: join(temporary, 'index'),
+      GIT_AUTHOR_NAME: 'Koin verifier',
+      GIT_AUTHOR_EMAIL: 'verifier@example.invalid',
+      GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z',
+      GIT_COMMITTER_NAME: 'Koin verifier',
+      GIT_COMMITTER_EMAIL: 'verifier@example.invalid',
+      GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z',
+    };
+    const object = (args, input) => {
+      const result = gitCommand(repository, args, { env, input });
+      if (result.status !== 0) throw new Error('Cannot assemble candidate source object');
+      return result.stdout.toString().trim();
+    };
+    object(['read-tree', request.baseSha]);
+    const entries = files.map(
+      ({ path, content }) => `100644 ${object(['hash-object', '-w', '--stdin'], content)}\t${path}\0`,
+    );
+    object(['update-index', '-z', '--index-info'], entries.join(''));
+    const headSha = object(
+      ['commit-tree', '--no-gpg-sign', object(['write-tree']), '-p', request.baseSha],
+      'Independent verification candidate\n',
+    );
+    const input = { ...request, headSha };
+    inspectExternalSource(input, repository);
+    return input;
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
 function snapshot(repository, entries, destination) {
   mkdirSync(destination, { recursive: true });
   for (const [path, entry] of entries) {
@@ -489,13 +551,17 @@ export function prepareExternalVerification(input, options = {}) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const prepare = args[0] === '--prepare';
-  if (prepare) args.shift();
+  const mode = ['--assemble', '--prepare'].includes(args[0]) ? args.shift() : null;
   const inputPath = args[0] === '--input' ? args[1] : args[0];
   const outputPath = args[0] === '--input' && args[2] === '--output' ? args[3] : args[1];
   if (!inputPath || !outputPath || args.length !== (args[0] === '--input' ? 4 : 2))
-    throw new Error('Usage: external-verify.mjs [--prepare] --input FILE --output FILE');
+    throw new Error('Usage: external-verify.mjs [--assemble|--prepare] --input FILE --output FILE');
   const input = JSON.parse(readFileSync(inputPath, 'utf8'));
-  const result = prepare ? prepareExternalVerification(input) : runExternalVerification(input);
+  const result =
+    mode === '--assemble'
+      ? assembleCandidate(input, process.env.KOIN_VERIFY_REPOSITORY_DIR)
+      : mode === '--prepare'
+        ? prepareExternalVerification(input)
+        : runExternalVerification(input);
   writeFileSync(outputPath, `${JSON.stringify(result)}\n`, { mode: 0o600 });
 }
