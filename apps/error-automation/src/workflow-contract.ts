@@ -90,9 +90,11 @@ export function sources(env: Env): WorkflowSource[] {
         !/^[A-Za-z0-9-]+(?:\[bot\])?$/.test(text(c.publisherLogin))
       )
         throw new Error();
+      const workflowPathMatches =
+        (c.workflowRepository === 'BCSDLab/BCSD_united' && c.workflowFile === 'crashlytics-autofix.yml') ||
+        (c.workflowRepository === 'BCSDLab/KOIN_CRASHLYTICS_AUTOFIX' && c.workflowFile === 'autofix.yml');
       if (
-        c.workflowRepository !== 'BCSDLab/BCSD_united' ||
-        c.workflowFile !== 'crashlytics-autofix.yml' ||
+        !workflowPathMatches ||
         c.repository !== 'BCSDLab/KOIN_ANDROID' ||
         c.baseBranch !== 'production' ||
         !Array.isArray(c.targetBranches) ||

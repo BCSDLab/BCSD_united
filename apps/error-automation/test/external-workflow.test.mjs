@@ -126,7 +126,7 @@ function verification(h, overrides = {}) {
     ...overrides,
   };
 }
-function harness(t) {
+function harness(t, config = android) {
   const stores = new Map(),
     dispatches = [],
     reads = [],
@@ -145,7 +145,7 @@ function harness(t) {
   };
   const env = {
     ENVIRONMENT: 'production',
-    EXTERNAL_WORKFLOW_SOURCES: JSON.stringify([android]),
+    EXTERNAL_WORKFLOW_SOURCES: JSON.stringify([config]),
     EXTERNAL_GITHUB_APP_ID: '123',
     EXTERNAL_GITHUB_INSTALLATION_ID: '456',
     EXTERNAL_GITHUB_APP_PRIVATE_KEY: privateKey,
@@ -184,8 +184,9 @@ function harness(t) {
       const request = JSON.parse(options.body),
         repository = request.repositories[0];
       assert.equal(request.repositories.length, 1);
-      assert.ok(['KOIN_ANDROID', 'BCSD_united'].includes(repository));
-      if (repository === 'BCSD_united') assert.deepEqual(request.permissions, { contents: 'read', actions: 'write' });
+      assert.ok([config.repository.split('/')[1], config.workflowRepository.split('/')[1]].includes(repository));
+      if (`BCSDLab/${repository}` === config.workflowRepository)
+        assert.deepEqual(request.permissions, { contents: 'read', actions: 'write' });
       else assert.deepEqual(request.permissions, { contents: 'read', pull_requests: 'read' });
       return Response.json({
         token: 'fixture-only-token',
@@ -212,7 +213,7 @@ function harness(t) {
       return new Response(null, { status: 204 });
     }
     if (href.endsWith('/actions/workflows/11'))
-      return Response.json({ id: 11, path: '.github/workflows/crashlytics-autofix.yml', state: 'active' });
+      return Response.json({ id: 11, path: `.github/workflows/${config.workflowFile}`, state: 'active' });
     if (href.includes('/actions/runs/123'))
       return Response.json({
         id: 123,
@@ -223,8 +224,8 @@ function harness(t) {
         head_sha: sha,
         head_branch: android.workflowRef,
         display_title: h.job.runId,
-        repository: { full_name: android.workflowRepository },
-        head_repository: { full_name: android.workflowRepository },
+        repository: { full_name: config.workflowRepository },
+        head_repository: { full_name: config.workflowRepository },
         created_at: h.job.observedAt,
         ...h.runPatch,
       });
@@ -343,6 +344,32 @@ test('all five native alert fields survive dispatch; version dedup and source re
     assert.equal(serialized.includes(secret), false);
 });
 
+test('standalone host uses the same pinned dispatch and verification gate', async (t) => {
+  const config = { ...android, workflowRepository: 'BCSDLab/KOIN_CRASHLYTICS_AUTOFIX', workflowFile: 'autofix.yml' };
+  const h = harness(t, config);
+  const preflight = await h.call(
+    sign('/webhooks/crashlytics/preflight', null, h.env.CRASHLYTICS_FORWARD_SECRET, 'GET', true),
+  );
+  assert.equal(preflight.status, 200);
+  const binding = await preflight.json();
+  assert.equal(binding.workflowRepository, config.workflowRepository);
+  assert.equal(binding.workflowFile, config.workflowFile);
+  assert.equal(h.dispatches.length, 0);
+  assert.equal((await h.ingress()).status, 202);
+  assert.ok(
+    h.reads.some(
+      ({ href, method }) =>
+        href === `https://api.github.com/repos/${config.workflowRepository}/actions/workflows/11/dispatches` &&
+        method === 'POST',
+    ),
+  );
+  assert.equal((await h.callback('evidence', evidence(h))).status, 200);
+  const pub = publication(h);
+  assert.equal((await h.callback('publication', pub)).status, 409);
+  assert.equal((await h.callback('verification', verification(h))).status, 200);
+  assert.equal((await h.callback('publication', pub)).status, 200);
+});
+
 test('preflight only reads canonical bindings, checks pin and never enqueues', async (t) => {
   const h = harness(t);
   const result = await h.call(
@@ -391,6 +418,10 @@ test('missing/invalid external configuration is explicit and never changes legac
   ]);
   assert.throws(() => sources(h.env));
   h.env.EXTERNAL_WORKFLOW_SOURCES = JSON.stringify([{ ...android, workflowFile: 'autofix.yml' }]);
+  assert.throws(() => sources(h.env));
+  h.env.EXTERNAL_WORKFLOW_SOURCES = JSON.stringify([
+    { ...android, workflowRepository: 'other/automation', workflowFile: 'autofix.yml' },
+  ]);
   assert.throws(() => sources(h.env));
   h.env.EXTERNAL_WORKFLOW_SOURCES = JSON.stringify([android]);
   h.env.HARNESS_CALLBACK_SECRET = h.env.CRASHLYTICS_FORWARD_SECRET;
