@@ -22,7 +22,6 @@ import type { ServerRequestContext } from 'utils/ssr/requestContext';
 import { getRootSnapshot } from 'utils/ssr/rootContext.functions';
 
 import 'pretendard/dist/web/static/pretendard-dynamic-subset.css';
-import 'assets/font/fonts.scss';
 import 'styles/global.scss';
 
 export const Route = createRootRoute({

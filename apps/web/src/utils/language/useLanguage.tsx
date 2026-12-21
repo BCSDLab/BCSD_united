@@ -66,7 +66,7 @@ const LANGUAGE_AWARE_ROOT_KEYS = new Set(['store', 'store-mobile', 'cafeteria', 
 async function syncLanguageWithServer(): Promise<LanguageCode | null> {
   try {
     const { language: serverValue } = await getMyLanguage();
-    const savedLanguage = parseLanguage(serverValue);
+    const savedLanguage = serverValue ? (parseLanguage(serverValue) ?? DEFAULT_LANGUAGE) : null;
     if (savedLanguage) {
       writeLanguageCookie(savedLanguage);
 

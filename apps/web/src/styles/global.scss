@@ -5,6 +5,10 @@
 @import "quill/dist/quill.snow.css";
 @import "react-toastify/dist/ReactToastify.css";
 
+:root {
+  --font-pretendard: "Pretendard";
+}
+
 body {
   /* https://css-tricks.com/snippets/css/system-font-stack/ */
   font-family:
