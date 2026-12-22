@@ -50,11 +50,11 @@ try {
   // Worker 모듈 대체를 먼저 설치해야 하므로 대상 모듈은 정적 import할 수 없다.
   const { getEffectiveLanguage, parseLanguage, readStoredLanguage } = await import(${source('utils/language/language.ts')});
   assert.equal(getEffectiveLanguage(' EN-us '), effective);
-  assert.equal(getEffectiveLanguage('ja-JP'), enabled ? 'ja-JP' : 'ko-KR');
+  assert.equal(getEffectiveLanguage('ja-JP'), 'ko-KR');
   for (const value of [undefined, null, '', 'fr-FR']) {
     assert.equal(getEffectiveLanguage(value), 'ko-KR');
   }
-  assert.equal(parseLanguage(' JA-jp '), 'ja-JP');
+  assert.equal(parseLanguage(' JA-jp '), null);
 
   const { LANGUAGE_COOKIE_KEY } = await import(${source('static/url.ts')});
   const { getRequestLanguage } = await import(${source('utils/language/requestLanguage.ts')});
@@ -122,7 +122,17 @@ try {
   cookie = '';
   assert.equal(getRequestLanguage(), 'ko-KR');
   const withoutCookie = await getClientRootSnapshot(input);
-  assert.equal(withoutCookie.serverRequest.language, enabled ? 'ja-JP' : 'ko-KR');
+  assert.equal(withoutCookie.serverRequest.language, 'ko-KR');
+
+  for (const code of ['zh-Hans', 'mn-MN', 'uz-Latn', 'my-MM', 'ja-JP']) {
+    cookie = LANGUAGE_COOKIE_KEY + '=' + code;
+    assert.equal(readStoredLanguage(), 'ko-KR');
+    assert.equal(getRequestLanguage(), 'ko-KR');
+    const migrated = await getClientRootSnapshot({ ...input, language: 'en-US' });
+    assert.equal(migrated.serverRequest.language, 'ko-KR');
+    const legacyRequest = new Request('https://example.test/store', { headers: { cookie } });
+    assert.equal((await getServerRequestContext(legacyRequest)).language, 'ko-KR');
+  }
   const { queryClient } = await import(${source('utils/ts/queryClient.ts')});
   queryClient.clear();
 } finally {

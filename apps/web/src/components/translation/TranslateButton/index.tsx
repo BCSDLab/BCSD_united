@@ -15,29 +15,14 @@ const LABELS: Record<TranslateButtonState, Record<LanguageCode, string>> = {
   original: {
     'ko-KR': '번역',
     'en-US': 'Translate',
-    'zh-Hans': '翻译',
-    'mn-MN': 'Орчуулах',
-    'uz-Latn': 'Tarjima qilish',
-    'my-MM': 'ဘာသာပြန်ရန်',
-    'ja-JP': '翻訳',
   },
   translating: {
     'ko-KR': '번역 중...',
     'en-US': 'Translating...',
-    'zh-Hans': '翻译中…',
-    'mn-MN': 'Орчуулж байна…',
-    'uz-Latn': 'Tarjima qilinmoqda…',
-    'my-MM': 'ဘာသာပြန်နေသည်…',
-    'ja-JP': '翻訳中…',
   },
   translated: {
     'ko-KR': '원문 보기',
     'en-US': 'Show original',
-    'zh-Hans': '查看原文',
-    'mn-MN': 'Эх хувийг харах',
-    'uz-Latn': 'Asl nusxani ko’rish',
-    'my-MM': 'မူရင်းကြည့်ရန်',
-    'ja-JP': '原文を表示',
   },
 };
 
