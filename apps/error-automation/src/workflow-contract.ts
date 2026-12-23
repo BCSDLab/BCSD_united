@@ -96,7 +96,8 @@ export function sources(env: Env): WorkflowSource[] {
         c.repository !== 'BCSDLab/KOIN_ANDROID' ||
         c.baseBranch !== 'production' ||
         !Array.isArray(c.targetBranches) ||
-        c.targetBranches.join(',') !== 'production,develop'
+        c.targetBranches.length !== 1 ||
+        c.targetBranches[0] !== 'develop'
       )
         throw new Error();
       slug(c.project);

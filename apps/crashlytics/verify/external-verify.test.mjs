@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  assembleCandidate,
   inspectExternalSource,
   junitEvidence,
   prepareExternalVerification,
@@ -86,30 +87,63 @@ function fixture(
     return git(['commit-tree', tree, ...(parent ? ['-p', parent] : [])], 'fixture\n');
   }
   const baseSha = commit();
+  git(['update-ref', 'HEAD', baseSha]);
   files.set(sourceFile, files.get(sourceFile).replace('n == 0 ? 1 : n / 2', 'n / 2'));
   files.set(testFile, testSource);
   if (change) change(files);
   const headSha = commit(baseSha);
   const changed = [...files].filter(([path, value]) => originalFiles.get(path) !== value);
-  const manifest = changed.map(([path, value]) => ({ path, sha256: digest(value) }));
+  const request = {
+    source: 'crashlytics',
+    repository,
+    baseSha,
+    manifest: changed.map(([path, value]) => ({ path, sha256: digest(value) })),
+    regression_tests: [{ path: testFile, className: 'in.koreatech.koin.RegressionTest' }],
+  };
   return {
     directory,
-    input: {
-      source: 'crashlytics',
-      repository,
-      baseSha,
-      headSha,
-      manifest,
-      regressionTests: [
-        {
-          path: testFile,
-          className: 'in.koreatech.koin.RegressionTest',
-          behavior: 'Zero divides to zero; positive division is preserved',
-        },
-      ],
-    },
+    files: changed.map(([path, content]) => ({ path, content })),
+    git,
+    request,
+    input: { ...request, headSha },
   };
 }
+
+test('assembles a deterministic child of the checked-out base without changing the index or worktree', (t) => {
+  const {
+    directory,
+    files,
+    git,
+    request,
+    input: { headSha: priorHead },
+  } = fixture(t);
+  const index = git(['write-tree']);
+  const candidate = assembleCandidate({ files, request }, directory);
+  assert.notEqual(candidate.headSha, priorHead);
+  assert.equal(candidate.headSha, assembleCandidate({ files: [...files].reverse(), request }, directory).headSha);
+  assert.equal(git(['rev-parse', `${candidate.headSha}^`]), request.baseSha);
+  assert.equal(git(['rev-parse', `${candidate.headSha}^{tree}`]), git(['rev-parse', `${priorHead}^{tree}`]));
+  assert.equal(git(['rev-parse', 'HEAD']), request.baseSha);
+  assert.equal(git(['write-tree']), index);
+  assert.throws(() => readFileSync(join(directory, sourcePath)), { code: 'ENOENT' });
+  git(['update-ref', 'HEAD', priorHead]);
+  assert.throws(() => assembleCandidate({ files, request }, directory), /Checkout does not match/);
+});
+
+test('rejects changed bytes and forbidden paths before assembling a candidate', (t) => {
+  const { directory, files, request } = fixture(t);
+  const changed = [{ ...files[0], content: `${files[0].content}\n` }, ...files.slice(1)];
+  assert.throws(() => assembleCandidate({ files: changed, request }, directory), /bytes do not match/);
+  assert.throws(() => assembleCandidate({ files: [files[0], files[0]], request }, directory), /bytes do not match/);
+  const manifest = [
+    { ...request.manifest[0], path: 'domain/src/main/java/../build.gradle' },
+    ...request.manifest.slice(1),
+  ];
+  assert.throws(
+    () => assembleCandidate({ files, request: { ...request, manifest } }, directory),
+    /Forbidden manifest entry/,
+  );
+});
 
 test('binds proof to source objects and exact manifest', (t) => {
   const { directory, input } = fixture(t);
@@ -129,10 +163,9 @@ test('protects configuration and baseline tests', (t) => {
   for (const path of ['build.gradle', preservedPath]) {
     const { directory, input } = fixture(t, { change: (files) => files.set(path, 'mutated') });
     if (path === preservedPath)
-      input.regressionTests.push({
+      input.regression_tests.push({
         path,
         className: 'in.koreatech.koin.PreservedTest',
-        behavior: 'Must not rewrite existing tests',
       });
     assert.throws(() => inspectExternalSource(input, directory), /Forbidden|protected/);
   }
@@ -200,7 +233,8 @@ test(
   'real Android domain base assertion fails, fixed assertion passes, existing behavior remains',
   { skip: !process.env.KOIN_VERIFY_FIXTURE_IMAGE },
   (t) => {
-    const { directory, input } = fixture(t);
+    const { directory, files, request } = fixture(t);
+    const input = assembleCandidate({ files, request }, directory);
     const cache = join(directory, 'cache');
     mkdirSync(cache);
     const options = { repository: directory, image: process.env.KOIN_VERIFY_FIXTURE_IMAGE, cache };

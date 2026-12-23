@@ -5,7 +5,7 @@ import pytest
 from crashfix import avd, handoff, runner
 from crashfix.distribution import ApkUnavailable
 from test_handoff import key
-from test_runner import ALERT, SETTINGS, GitHub, Logging, Model, RUN
+from test_runner import ALERT, SETTINGS, GitHub, Logging
 from test_notifications import ALERT as REPLAY_ALERT, GitHub as PriorityGitHub, evidence as reproduced_evidence
 
 
@@ -16,10 +16,9 @@ def evidence(tmp_path):
     return bundle, sealed
 
 
-def test_unavailable_original_apk_does_not_block_fix_pr_publication(tmp_path, monkeypatch, key):
-    monkeypatch.setenv("CRASHLYTICS_OPENAI_API_KEY", "isolated-api-key")
+def test_unavailable_original_apk_is_inconclusive(tmp_path, monkeypatch, key):
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "outputs"))
-    bundle, sealed = evidence(tmp_path)
+    _, sealed = evidence(tmp_path)
     def unavailable(*args, **kwargs):
         raise ApkUnavailable("No original version/build APK")
     monkeypatch.setattr(avd, "download_apk", unavailable)
@@ -30,8 +29,6 @@ def test_unavailable_original_apk_does_not_block_fix_pr_publication(tmp_path, mo
     assert (tmp_path / "outputs").read_text() == "ready=false\n"
     assert not (work / "plan.json").exists()
     assert handoff.unseal(work / "reproduction.enc", purpose="reproduction")["status"] == "inconclusive"
-    result = runner.run(ALERT, SETTINGS, github=GitHub(), model_session=Model(), evidence=bundle, run_url=RUN)
-    assert set(result["pull_requests"]) == {"production", "develop"}
 
 
 def test_worker_failure_cannot_be_reported_as_reproduced_or_high_priority(tmp_path, key):
