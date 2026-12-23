@@ -13,6 +13,7 @@ import { clearLegacySessionStorage } from 'utils/auth/legacyStorage';
 import { initializeSessionConfirmation } from 'utils/auth/sessionConfirmation';
 import { useSessionState } from 'utils/hooks/auth/useSession';
 import { LanguageProvider } from 'utils/language/useLanguage';
+import { afterPageHydration } from 'utils/routing/afterPageHydration';
 import type { ServerRequestContext } from 'utils/ssr/requestContext';
 import { initializeServerClock } from 'utils/ssr/serverClock';
 import { ServerRequestProvider } from 'utils/ssr/useServerRequest';
@@ -28,13 +29,19 @@ function isPageData(value: unknown): value is PageData {
   return typeof value === 'object' && value !== null && ('serverRequest' in value || 'dehydratedState' in value);
 }
 
-function AuthGuard({ required }: { required: boolean }) {
+function AuthGuard({ required, leafRouteId }: { required: boolean; leafRouteId: string | undefined }) {
   const router = useRouter();
   const { session, resolved } = useSessionState();
 
   useEffect(() => {
-    if (required && resolved && session.status === 'anonymous') router.navigate({ href: ROUTES.Main(), replace: true });
-  }, [required, resolved, session.status, router]);
+    if (!(required && resolved && session.status === 'anonymous')) return undefined;
+    // 이 가드는 페이지보다 먼저 하이드레이션된다. 페이지가 하이드레이션을 마친 뒤 메인으로 보낸다.
+    const route = leafRouteId ? router.routesById[leafRouteId as keyof typeof router.routesById] : undefined;
+
+    return afterPageHydration(route ? router.loadRouteChunk(route) : undefined, () => {
+      void router.navigate({ href: ROUTES.Main(), replace: true });
+    });
+  }, [required, resolved, session.status, router, leafRouteId]);
 
   return null;
 }
@@ -91,7 +98,7 @@ export default function ApplicationProviders({
         <ServerRequestProvider value={data?.serverRequest ?? serverRequest}>
           <LanguageProvider initialLanguage={(data?.serverRequest ?? serverRequest)?.language ?? DEFAULT_LANGUAGE}>
             <PortalProvider>
-              <AuthGuard required={leaf?.staticData.requireAuth ?? false} />
+              <AuthGuard required={leaf?.staticData.requireAuth ?? false} leafRouteId={leaf?.routeId} />
               {!leaf?.staticData.hasPageSeo && <Seo title={pageTitle} />}
               {children}
               <Toast />
