@@ -8,12 +8,17 @@ interface CountdownTimerOptions {
 function useCountdownTimer({ duration, onExpire }: CountdownTimerOptions) {
   const [isRunning, setIsRunning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const [runId, setRunId] = useState(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const remainingRef = useRef(0);
 
   const start = () => {
+    if (duration <= 0) return;
     clearInterval(intervalRef.current!);
+    remainingRef.current = duration;
     setSecondsLeft(duration);
     setIsRunning(true);
+    setRunId((prev) => prev + 1);
   };
 
   const stop = () => {
@@ -23,24 +28,21 @@ function useCountdownTimer({ duration, onExpire }: CountdownTimerOptions) {
   };
 
   useEffect(() => {
-    if (!isRunning || secondsLeft <= 0) return;
+    if (!isRunning) return;
 
     intervalRef.current = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(intervalRef.current!);
-          setIsRunning(false);
-          onExpire?.();
+      remainingRef.current -= 1;
+      setSecondsLeft(remainingRef.current);
 
-          return 0;
-        }
-
-        return prev - 1;
-      });
+      if (remainingRef.current <= 0) {
+        clearInterval(intervalRef.current!);
+        setIsRunning(false);
+        onExpire?.();
+      }
     }, 1000);
 
     return () => clearInterval(intervalRef.current!);
-  }, [isRunning, secondsLeft, onExpire]);
+  }, [isRunning, runId, onExpire]);
 
   return {
     isRunning,
