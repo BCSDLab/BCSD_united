@@ -8,9 +8,9 @@ interface CountdownTimerOptions {
 function useCountdownTimer({ duration, onExpire }: CountdownTimerOptions) {
   const [isRunning, setIsRunning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
-  const [runId, setRunId] = useState(0);
+  const [runId, setRunId] = useState<number>(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  const remainingRef = useRef(0);
+  const remainingRef = useRef<number>(0);
 
   const start = () => {
     if (duration <= 0) return;
