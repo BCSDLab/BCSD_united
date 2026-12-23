@@ -31,10 +31,11 @@ function useCountdownTimer({ duration, onExpire }: CountdownTimerOptions) {
     if (!isRunning) return;
 
     intervalRef.current = setInterval(() => {
-      remainingRef.current -= 1;
-      setSecondsLeft(remainingRef.current);
+      const nextSeconds = Math.max(0, remainingRef.current - 1);
+      remainingRef.current = nextSeconds;
+      setSecondsLeft(nextSeconds);
 
-      if (remainingRef.current <= 0) {
+      if (nextSeconds <= 0) {
         clearInterval(intervalRef.current!);
         setIsRunning(false);
         onExpire?.();
