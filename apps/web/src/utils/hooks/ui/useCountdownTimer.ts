@@ -8,12 +8,18 @@ interface CountdownTimerOptions {
 function useCountdownTimer({ duration, onExpire }: CountdownTimerOptions) {
   const [isRunning, setIsRunning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const [runId, setRunId] = useState<number>(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const endTimeRef = useRef<number>(0);
+  const onExpireRef = useRef(onExpire);
 
   const start = () => {
+    if (duration <= 0) return;
     clearInterval(intervalRef.current!);
+    endTimeRef.current = Date.now() + duration * 1000;
     setSecondsLeft(duration);
     setIsRunning(true);
+    setRunId((prev) => prev + 1);
   };
 
   const stop = () => {
@@ -23,24 +29,25 @@ function useCountdownTimer({ duration, onExpire }: CountdownTimerOptions) {
   };
 
   useEffect(() => {
-    if (!isRunning || secondsLeft <= 0) return;
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
+
+  useEffect(() => {
+    if (!isRunning) return;
 
     intervalRef.current = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(intervalRef.current!);
-          setIsRunning(false);
-          onExpire?.();
+      const nextSeconds = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+      setSecondsLeft(nextSeconds);
 
-          return 0;
-        }
-
-        return prev - 1;
-      });
+      if (nextSeconds <= 0) {
+        clearInterval(intervalRef.current!);
+        setIsRunning(false);
+        onExpireRef.current?.();
+      }
     }, 1000);
 
     return () => clearInterval(intervalRef.current!);
-  }, [isRunning, secondsLeft, onExpire]);
+  }, [isRunning, runId]);
 
   return {
     isRunning,
