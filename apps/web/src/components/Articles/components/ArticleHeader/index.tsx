@@ -34,7 +34,7 @@ export default function ArticleHeader({ boardId, title, registeredAt, author, hi
   return (
     <div className={styles.container}>
       <div className={styles.header}>
-        <div className={styles.title}>
+        <h1 className={styles.title}>
           <span className={styles['title__board-id-desktop']}>{convertArticlesTag(boardId)}</span>
           <span className={styles['title__board-id-mobile']}>{getArticleTagLabel(boardId)}</span>
           <span className={styles.title__content}>{title}</span>
@@ -47,7 +47,7 @@ export default function ArticleHeader({ boardId, title, registeredAt, author, hi
               height={15}
             />
           )}
-        </div>
+        </h1>
         <div className={styles.content}>
           <div className={styles['content__desktop']}>
             <div className={styles.content__author}>{author}</div>
