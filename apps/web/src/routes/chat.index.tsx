@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { cn } from '@bcsdlab/utils';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -26,6 +26,7 @@ import useNetworkStatus from 'utils/hooks/state/useNetworkStatus';
 import { useUser } from 'utils/hooks/state/useUser';
 import { formatChatRoomListTime } from 'utils/ts/chatTime';
 import { hasInAppHistory } from 'utils/ts/inAppNavigation';
+import showToast from 'utils/ts/showToast';
 
 import teamStyles from 'components/Team/components/TeamChatRoom/TeamChatRoom.module.scss';
 import styles from 'pages/lost-item/chat/LostItemChatPage.module.scss';
@@ -68,15 +69,25 @@ function CallvanInboxHeader({ room, onBack }: { room: ChatRoomResponse; onBack?:
   );
 }
 
-function ChatInbox() {
-  const { roomId } = Route.useSearch();
+interface ChatInboxProps {
+  roomId?: string;
+  matchRoom?: (room: ChatRoomResponse) => boolean;
+}
+
+export function ChatInbox({ roomId, matchRoom }: ChatInboxProps) {
+  const hasCheckedLink = useRef(false);
   const navigate = useNavigate();
   const isMobile = useMediaQuery();
   const isOnline = useNetworkStatus();
   const { data: user } = useUser();
   const userId = user?.id ?? null;
   const { logMessageListSelcetClick } = useChatLogger();
-  const { data: rooms = [], isPending } = useQuery({
+  const {
+    data: rooms = [],
+    isPending,
+    isFetchedAfterMount,
+    isError,
+  } = useQuery({
     ...chatQueries.rooms(userId),
     enabled: userId !== null && isOnline,
     refetchInterval: isOnline ? ROOM_LIST_POLLING_INTERVAL_MS : false,
@@ -85,13 +96,27 @@ function ChatInbox() {
 
   const firstRoomId = rooms[0]?.room_id;
   const selectedRoom = rooms.find((room) => room.room_id === roomId);
-  const isLoadingRooms = userId !== null && isOnline && isPending;
+  const isLoadingRooms = userId !== null && isOnline && (isPending || (!!matchRoom && !isFetchedAfterMount));
 
   useEffect(() => {
+    if (matchRoom) {
+      // 기존 링크는 최신 목록에서 방이 하나로 특정될 때만 연다.
+      if (!isFetchedAfterMount || isError || hasCheckedLink.current) return;
+      hasCheckedLink.current = true;
+      const matches = rooms.filter(matchRoom);
+      if (matches.length === 1) {
+        void navigate({ href: ROUTES.Chat({ roomId: matches[0].room_id }), replace: true });
+      } else {
+        showToast('error', '채팅방을 찾을 수 없습니다.');
+      }
+
+      return;
+    }
+
     if (!isMobile && roomId === undefined && firstRoomId) {
       void navigate({ href: ROUTES.Chat({ roomId: firstRoomId }), replace: true });
     }
-  }, [isMobile, roomId, firstRoomId, navigate]);
+  }, [isMobile, roomId, firstRoomId, navigate, matchRoom, rooms, isFetchedAfterMount, isError]);
 
   const items = rooms.map((room) => ({
     key: room.room_id,
@@ -176,6 +201,7 @@ export const Route = createFileRoute('/chat/')({
 
 function RouteComponent() {
   const isLoggedIn = useIsLoggedIn();
+  const { roomId } = Route.useSearch();
 
-  return <Layout mobileHeader="page">{isLoggedIn && <ChatInbox />}</Layout>;
+  return <Layout mobileHeader="page">{isLoggedIn && <ChatInbox roomId={roomId} />}</Layout>;
 }

@@ -6,13 +6,16 @@ import LoadingSpinner from 'components/feedback/LoadingSpinner';
 import Layout from 'components/layout';
 import Seo from 'components/seo/Seo';
 import TeamChatRoom from 'components/Team/components/TeamChatRoom';
+import { ChatInbox } from 'routes/chat.index';
 import ROUTES from 'static/routes';
+import useNetworkStatus from 'utils/hooks/state/useNetworkStatus';
 import { parseQueryId } from 'utils/ts/parseServerSideParams';
 
 import styles from 'pages/team/chat/TeamChatPage.module.scss';
 
 function TeamChatPage() {
   const routeNavigate = useNavigate();
+  const isOnline = useNetworkStatus();
   const routeQuery: Record<string, string | string[] | undefined> = {
     ...useSearch({ strict: false }),
     ...useParams({ strict: false }),
@@ -27,6 +30,19 @@ function TeamChatPage() {
       void routeNavigate({ href: ROUTES.Team(), replace: true });
     }
   }, [routeNavigate, hasValidRoom]);
+
+  if (isOnline && hasValidRoom) {
+    return (
+      <ChatInbox
+        key={`${recruitmentId}-${chatRoomId}`}
+        matchRoom={(room) =>
+          room.domain_type === 'TEAM_RECRUITMENT' &&
+          room.context_id === recruitmentId &&
+          room.chat_room_id === chatRoomId
+        }
+      />
+    );
+  }
 
   return (
     <>

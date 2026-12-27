@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { createFileRoute, useNavigate, useSearch, useParams } from '@tanstack/react-router';
+import { createFileRoute, Navigate, useNavigate, useSearch, useParams } from '@tanstack/react-router';
 
 import DefaultPhotoIcon from 'assets/svg/Articles/default-photo.svg';
 import DefaultPhotoUrl from 'assets/svg/Articles/default-photo.svg?url';
@@ -8,6 +8,7 @@ import LostItemChatView from 'components/Articles/LostItemChatPage';
 import useLostItemChatRooms from 'components/Articles/LostItemChatPage/hooks/useLostItemChatRooms';
 import Layout from 'components/layout';
 import { ChatRoomList } from 'components/ui/Chat';
+import { ChatInbox } from 'routes/chat.index';
 import ROUTES from 'static/routes';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
@@ -93,6 +94,7 @@ function LostItemChatPage({ articleIdParam, chatRoomIdParam }: LostItemChatPageP
 
 function LostItemChatPageWrapper() {
   const isLoggedIn = useIsLoggedIn();
+  const isOnline = useNetworkStatus();
   const routeNavigate = useNavigate();
   const routeQuery: Record<string, string | string[] | undefined> = {
     ...useSearch({ strict: false }),
@@ -113,6 +115,21 @@ function LostItemChatPageWrapper() {
   }, [routeNavigate, hasInvalidParams]);
 
   if (!isLoggedIn || hasInvalidParams) return null;
+
+  if (isOnline) {
+    if (isList) return <Navigate to={ROUTES.Chat()} replace />;
+
+    return (
+      <ChatInbox
+        key={`${articleId}-${chatRoomId}`}
+        matchRoom={(room) =>
+          room.domain_type === 'LOST_ITEM' &&
+          room.chat_room_id === Number(chatRoomId) &&
+          (articleId === undefined || room.context_id === Number(articleId))
+        }
+      />
+    );
+  }
 
   return (
     <LostItemChatPage

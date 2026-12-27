@@ -2,9 +2,13 @@ import { Suspense, useEffect } from 'react';
 import { createFileRoute, useNavigate, useSearch, useParams } from '@tanstack/react-router';
 
 import CallvanChatRoom from 'components/Callvan/components/CallvanChatRoom';
+import Layout from 'components/layout';
+import { ChatInbox } from 'routes/chat.index';
 import ROUTES from 'static/routes';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useMount from 'utils/hooks/state/useMount';
+import useNetworkStatus from 'utils/hooks/state/useNetworkStatus';
+import { parseQueryId } from 'utils/ts/parseServerSideParams';
 
 function CallvanChatPage() {
   const routeNavigate = useNavigate();
@@ -41,5 +45,18 @@ function CallvanChatPage() {
 
 export const Route = createFileRoute('/callvan/chat/$id/')({
   validateSearch: (search: Record<string, unknown>) => search as Record<string, string | string[] | undefined>,
-  component: CallvanChatPage,
+  component: RouteComponent,
 });
+
+function RouteComponent() {
+  const { id } = Route.useParams();
+  const postId = parseQueryId(id);
+  const isOnline = useNetworkStatus();
+  if (!isOnline || postId === null) return <CallvanChatPage />;
+
+  return (
+    <Layout mobileHeader="page">
+      <ChatInbox key={postId} matchRoom={(room) => room.domain_type === 'CALLVAN' && room.context_id === postId} />
+    </Layout>
+  );
+}
