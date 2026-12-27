@@ -12,6 +12,7 @@ import { useChatLogger } from 'components/Articles/hooks/useChatLogger';
 import ChatHeaderMenu from 'components/Articles/LostItemChatPage/components/ChatHeaderMenu';
 import DeleteModal from 'components/Articles/LostItemChatPage/components/DeleteModal';
 import useChatPolling from 'components/Articles/LostItemChatPage/hooks/useChatPolling';
+import useLostItemChatRooms from 'components/Articles/LostItemChatPage/hooks/useLostItemChatRooms';
 import LoadingSpinner from 'components/feedback/LoadingSpinner';
 import Layout from 'components/layout';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
@@ -82,28 +83,26 @@ function LostItemChatPage({ articleIdParam, chatRoomIdParam }: LostItemChatPageP
 
   const requestedDetail = !isMobile || !!chatRoomIdParam;
 
-  const {
-    roomId,
-    chatroomDetail,
-    chatroomList,
-    messages,
-    isLoadingChat,
-    hasPreviousMessages,
-    isLoadingPreviousMessages,
-    loadPreviousMessages,
-    getCachedOldestMessageId,
-    defaultChatroomId: chatroomId,
-    defaultArticleId: articleId,
-    sendMessage: sendChatMessage,
-    sendMessageAsync: sendChatMessageAsync,
-    markVisibleMessagesRead,
-  } = useChatPolling({
+  const { chatroomList, roomId, articleId, chatroomId, isLoadingRooms } = useLostItemChatRooms({
     userId,
     articleId: articleIdParam,
     chatroomId: chatRoomIdParam,
     isOnline,
     autoSelectFirst: requestedDetail,
   });
+  const {
+    chatroomDetail,
+    messages,
+    isLoadingDetail,
+    hasPreviousMessages,
+    isLoadingPreviousMessages,
+    loadPreviousMessages,
+    getCachedOldestMessageId,
+    sendMessage: sendChatMessage,
+    sendMessageAsync: sendChatMessageAsync,
+    markVisibleMessagesRead,
+  } = useChatPolling({ userId, roomId, articleId, chatroomId, isOnline });
+  const isLoadingChat = isLoadingRooms || isLoadingDetail;
   const showDetail = !isMobile || (requestedDetail && (isLoadingChat || (articleId !== null && chatroomId !== null)));
   const showList = !isMobile || !showDetail;
   const isChatroomOpen = showDetail && !!chatroomDetail;
