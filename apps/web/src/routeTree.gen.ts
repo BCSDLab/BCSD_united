@@ -22,6 +22,7 @@ import { Route as CafeteriaIndexRouteImport } from './routes/cafeteria.index'
 import { Route as CallvanIndexRouteImport } from './routes/callvan.index'
 import { Route as CampusinfoIndexRouteImport } from './routes/campusinfo.index'
 import { Route as CategoryIndexRouteImport } from './routes/category.index'
+import { Route as ChatIndexRouteImport } from './routes/chat.index'
 import { Route as ClubsIndexRouteImport } from './routes/clubs.index'
 import { Route as CourseIndexRouteImport } from './routes/course.index'
 import { Route as DepartmentIndexRouteImport } from './routes/department.index'
@@ -175,6 +176,11 @@ const CampusinfoIndexRoute = CampusinfoIndexRouteImport.update({
 const CategoryIndexRoute = CategoryIndexRouteImport.update({
   id: '/category/',
   path: '/category/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatIndexRoute = ChatIndexRouteImport.update({
+  id: '/chat/',
+  path: '/chat/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClubsIndexRoute = ClubsIndexRouteImport.update({
@@ -656,6 +662,7 @@ export interface FileRoutesByFullPath {
   '/callvan/': typeof CallvanIndexRoute
   '/campusinfo/': typeof CampusinfoIndexRoute
   '/category/': typeof CategoryIndexRoute
+  '/chat/': typeof ChatIndexRoute
   '/clubs/': typeof ClubsIndexRoute
   '/course/': typeof CourseIndexRoute
   '/department/': typeof DepartmentIndexRoute
@@ -760,6 +767,7 @@ export interface FileRoutesByTo {
   '/callvan': typeof CallvanIndexRoute
   '/campusinfo': typeof CampusinfoIndexRoute
   '/category': typeof CategoryIndexRoute
+  '/chat': typeof ChatIndexRoute
   '/clubs': typeof ClubsIndexRoute
   '/course': typeof CourseIndexRoute
   '/department': typeof DepartmentIndexRoute
@@ -865,6 +873,7 @@ export interface FileRoutesById {
   '/callvan/': typeof CallvanIndexRoute
   '/campusinfo/': typeof CampusinfoIndexRoute
   '/category/': typeof CategoryIndexRoute
+  '/chat/': typeof ChatIndexRoute
   '/clubs/': typeof ClubsIndexRoute
   '/course/': typeof CourseIndexRoute
   '/department/': typeof DepartmentIndexRoute
@@ -971,6 +980,7 @@ export interface FileRouteTypes {
     | '/callvan/'
     | '/campusinfo/'
     | '/category/'
+    | '/chat/'
     | '/clubs/'
     | '/course/'
     | '/department/'
@@ -1075,6 +1085,7 @@ export interface FileRouteTypes {
     | '/callvan'
     | '/campusinfo'
     | '/category'
+    | '/chat'
     | '/clubs'
     | '/course'
     | '/department'
@@ -1179,6 +1190,7 @@ export interface FileRouteTypes {
     | '/callvan/'
     | '/campusinfo/'
     | '/category/'
+    | '/chat/'
     | '/clubs/'
     | '/course/'
     | '/department/'
@@ -1284,6 +1296,7 @@ export interface RootRouteChildren {
   CallvanIndexRoute: typeof CallvanIndexRoute
   CampusinfoIndexRoute: typeof CampusinfoIndexRoute
   CategoryIndexRoute: typeof CategoryIndexRoute
+  ChatIndexRoute: typeof ChatIndexRoute
   ClubsIndexRoute: typeof ClubsIndexRoute
   CourseIndexRoute: typeof CourseIndexRoute
   DepartmentIndexRoute: typeof DepartmentIndexRoute
@@ -1466,6 +1479,13 @@ declare module '@tanstack/react-router' {
       path: '/category'
       fullPath: '/category/'
       preLoaderRoute: typeof CategoryIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat/': {
+      id: '/chat/'
+      path: '/chat'
+      fullPath: '/chat/'
+      preLoaderRoute: typeof ChatIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/clubs/': {
@@ -2108,6 +2128,7 @@ const rootRouteChildren: RootRouteChildren = {
   CallvanIndexRoute: CallvanIndexRoute,
   CampusinfoIndexRoute: CampusinfoIndexRoute,
   CategoryIndexRoute: CategoryIndexRoute,
+  ChatIndexRoute: ChatIndexRoute,
   ClubsIndexRoute: ClubsIndexRoute,
   CourseIndexRoute: CourseIndexRoute,
   DepartmentIndexRoute: DepartmentIndexRoute,
