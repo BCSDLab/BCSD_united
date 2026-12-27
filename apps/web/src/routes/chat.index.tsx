@@ -7,7 +7,6 @@ import type { ChatRoomResponse } from 'api/chat/entity';
 import { chatQueries } from 'api/chat/queries';
 import DefaultPhotoIcon from 'assets/svg/Articles/default-photo.svg';
 import DefaultPhotoUrl from 'assets/svg/Articles/default-photo.svg?url';
-import CarIcon from 'assets/svg/Callvan/car.svg';
 import PeopleIcon from 'assets/svg/Callvan/people.svg';
 import TeamDefaultPhotoIcon from 'assets/svg/Team/default-photo.svg';
 import { useChatLogger } from 'components/Articles/hooks/useChatLogger';
@@ -34,9 +33,8 @@ import styles from 'pages/lost-item/chat/LostItemChatPage.module.scss';
 const ROOM_LIST_POLLING_INTERVAL_MS = 10_000;
 
 function getRoomAvatar(room: ChatRoomResponse) {
-  if (room.domain_type === 'CALLVAN') return <CarIcon />;
   if (room.domain_type === 'TEAM_RECRUITMENT') return <TeamDefaultPhotoIcon />;
-  if (!room.image_url) return <DefaultPhotoIcon />;
+  if (room.domain_type === 'CALLVAN' || !room.image_url) return <DefaultPhotoIcon />;
 
   return (
     <img
