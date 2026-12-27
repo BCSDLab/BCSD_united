@@ -141,7 +141,7 @@ export const CATEGORY: Category[] = [
       },
       {
         title: '쪽지',
-        link: ROUTES.LostItemChat(),
+        link: ROUTES.Chat(),
         newFlag: false,
         planFlag: false,
         tag: null,
