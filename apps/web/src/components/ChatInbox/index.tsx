@@ -136,7 +136,7 @@ export function ChatInbox({ roomId, matchRoom }: ChatInboxProps) {
     const onBack = hasInAppHistory() ? undefined : () => void navigate({ href: ROUTES.Chat(), replace: true });
 
     return (
-      <div className={styles.container}>
+      <div className={isMobile ? styles['mobile-container'] : styles.container}>
         {!isMobile && <h1 className={styles.title}>쪽지</h1>}
         <ChatLayout
           className={cn({ [styles['chat-container']]: true, [teamStyles.chat]: !isMobile })}
