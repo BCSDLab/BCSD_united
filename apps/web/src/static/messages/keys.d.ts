@@ -98,7 +98,83 @@ export type StringKey =
   | 'dining__main__weekday_wed_short__label'
   | 'dining__shared__changed__label'
   | 'dining__shared__sold_out__label'
-  | 'dining__shared__today_menu__title';
+  | 'dining__shared__today_menu__title'
+  | 'home__category__article__label'
+  | 'home__category__bus_search__label'
+  | 'home__category__bus_timetable__label'
+  | 'home__category__business__label'
+  | 'home__category__callvan__label'
+  | 'home__category__campus__title'
+  | 'home__category__chat__label'
+  | 'home__category__club__label'
+  | 'home__category__department__label'
+  | 'home__category__dining__label'
+  | 'home__category__etc__title'
+  | 'home__category__facility__label'
+  | 'home__category__login_required__toast'
+  | 'home__category__lostitem__description'
+  | 'home__category__lostitem__label'
+  | 'home__category__main_service__title'
+  | 'home__category__recruitment__description'
+  | 'home__category__recruitment__label'
+  | 'home__category__room__label'
+  | 'home__category__store__label'
+  | 'home__category__store_benefit__label'
+  | 'home__category__timetable__label'
+  | 'home__category__transport__title'
+  | 'home__main__article_more__button'
+  | 'home__main__article_section__title'
+  | 'home__main__bus_route_card__title'
+  | 'home__main__bus_search_card__button'
+  | 'home__main__bus_search_card__title'
+  | 'home__main__bus_timetable_card__description'
+  | 'home__main__bus_timetable_card__title'
+  | 'home__main__callvan_card__button'
+  | 'home__main__callvan_card__description'
+  | 'home__main__callvan_card__title'
+  | 'home__main__club_add__description'
+  | 'home__main__club_add__title'
+  | 'home__main__club_add_login_dialog__description'
+  | 'home__main__club_add_login_dialog__title'
+  | 'home__main__club_list__description'
+  | 'home__main__club_list__title'
+  | 'home__main__club_popular__description'
+  | 'home__main__club_popular__title'
+  | 'home__main__club_section__title'
+  | 'home__main__dining_calories__label'
+  | 'home__main__dining_campus2__label'
+  | 'home__main__dining_corner_select__a11y'
+  | 'home__main__dining_empty__label'
+  | 'home__main__dining_list__a11y'
+  | 'home__main__dining_more__button'
+  | 'home__main__dining_open_time__format'
+  | 'home__main__dining_photo_notice__description'
+  | 'home__main__dining_photo_notice__title'
+  | 'home__main__dining_price__format'
+  | 'home__main__dining_section__title'
+  | 'home__main__dining_soldout__label'
+  | 'home__main__dining_tomorrow__title'
+  | 'home__main__dining_tomorrow_list__a11y'
+  | 'home__main__dining_unavailable__description'
+  | 'home__main__greeting__title'
+  | 'home__main__greeting_default_name__label'
+  | 'home__main__greeting_name__format'
+  | 'home__main__notification__a11y'
+  | 'home__main__shop_event_count__label'
+  | 'home__main__shop_loading__label'
+  | 'home__main__shop_more__button'
+  | 'home__main__shop_open__label'
+  | 'home__main__shop_open_count__format'
+  | 'home__main__shop_popular__title'
+  | 'home__main__shop_section__title'
+  | 'home__main__shop_total__format'
+  | 'home__main__shuttle_ticket__title'
+  | 'home__main__shuttle_ticket_qr__button'
+  | 'home__main__timetable_section__title'
+  | 'home__main__transport_section__title'
+  | 'home__main__weather__format'
+  | 'home__main__weather_loading__label'
+  | 'home__main__weather_unavailable__label';
 export interface StringParams {
   common_dialog_cancel: Record<string, never>;
   common_dialog_confirm: Record<string, never>;
@@ -199,5 +275,81 @@ export interface StringParams {
   dining__shared__changed__label: Record<string, never>;
   dining__shared__sold_out__label: Record<string, never>;
   dining__shared__today_menu__title: Record<string, never>;
+  home__category__article__label: Record<string, never>;
+  home__category__bus_search__label: Record<string, never>;
+  home__category__bus_timetable__label: Record<string, never>;
+  home__category__business__label: Record<string, never>;
+  home__category__callvan__label: Record<string, never>;
+  home__category__campus__title: Record<string, never>;
+  home__category__chat__label: Record<string, never>;
+  home__category__club__label: Record<string, never>;
+  home__category__department__label: Record<string, never>;
+  home__category__dining__label: Record<string, never>;
+  home__category__etc__title: Record<string, never>;
+  home__category__facility__label: Record<string, never>;
+  home__category__login_required__toast: Record<string, never>;
+  home__category__lostitem__description: Record<string, never>;
+  home__category__lostitem__label: Record<string, never>;
+  home__category__main_service__title: Record<string, never>;
+  home__category__recruitment__description: Record<string, never>;
+  home__category__recruitment__label: Record<string, never>;
+  home__category__room__label: Record<string, never>;
+  home__category__store__label: Record<string, never>;
+  home__category__store_benefit__label: Record<string, never>;
+  home__category__timetable__label: Record<string, never>;
+  home__category__transport__title: Record<string, never>;
+  home__main__article_more__button: Record<string, never>;
+  home__main__article_section__title: Record<string, never>;
+  home__main__bus_route_card__title: Record<string, never>;
+  home__main__bus_search_card__button: Record<string, never>;
+  home__main__bus_search_card__title: Record<string, never>;
+  home__main__bus_timetable_card__description: Record<string, never>;
+  home__main__bus_timetable_card__title: Record<string, never>;
+  home__main__callvan_card__button: Record<string, never>;
+  home__main__callvan_card__description: Record<string, never>;
+  home__main__callvan_card__title: Record<string, never>;
+  home__main__club_add__description: Record<string, never>;
+  home__main__club_add__title: Record<string, never>;
+  home__main__club_add_login_dialog__description: Record<string, never>;
+  home__main__club_add_login_dialog__title: Record<string, never>;
+  home__main__club_list__description: Record<string, never>;
+  home__main__club_list__title: Record<string, never>;
+  home__main__club_popular__description: Record<string, never>;
+  home__main__club_popular__title: Record<string, never>;
+  home__main__club_section__title: Record<string, never>;
+  home__main__dining_calories__label: { kcal: string };
+  home__main__dining_campus2__label: Record<string, never>;
+  home__main__dining_corner_select__a11y: Record<string, never>;
+  home__main__dining_empty__label: Record<string, never>;
+  home__main__dining_list__a11y: Record<string, never>;
+  home__main__dining_more__button: Record<string, never>;
+  home__main__dining_open_time__format: { end: string; start: string };
+  home__main__dining_photo_notice__description: Record<string, never>;
+  home__main__dining_photo_notice__title: Record<string, never>;
+  home__main__dining_price__format: { price: string };
+  home__main__dining_section__title: Record<string, never>;
+  home__main__dining_soldout__label: Record<string, never>;
+  home__main__dining_tomorrow__title: Record<string, never>;
+  home__main__dining_tomorrow_list__a11y: Record<string, never>;
+  home__main__dining_unavailable__description: Record<string, never>;
+  home__main__greeting__title: Record<string, never>;
+  home__main__greeting_default_name__label: Record<string, never>;
+  home__main__greeting_name__format: { name: string };
+  home__main__notification__a11y: Record<string, never>;
+  home__main__shop_event_count__label: { count: number };
+  home__main__shop_loading__label: Record<string, never>;
+  home__main__shop_more__button: Record<string, never>;
+  home__main__shop_open__label: Record<string, never>;
+  home__main__shop_open_count__format: { count: number };
+  home__main__shop_popular__title: Record<string, never>;
+  home__main__shop_section__title: Record<string, never>;
+  home__main__shop_total__format: { count: number };
+  home__main__shuttle_ticket__title: Record<string, never>;
+  home__main__shuttle_ticket_qr__button: Record<string, never>;
+  home__main__timetable_section__title: Record<string, never>;
+  home__main__transport_section__title: Record<string, never>;
+  home__main__weather__format: { condition: string; temperature: number };
+  home__main__weather_loading__label: Record<string, never>;
+  home__main__weather_unavailable__label: Record<string, never>;
 }
 export type StringResources = Record<StringKey, string>;
