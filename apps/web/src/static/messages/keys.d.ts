@@ -14,6 +14,7 @@ export type StringKey =
   | 'dining__home__today_menu__a11y'
   | 'dining__home__today_menu__title'
   | 'dining__home__tomorrow_menu__a11y'
+  | 'dining__home__tomorrow_menu__empty'
   | 'dining__home__tomorrow_menu__title'
   | 'dining__home__view_all_menus__button'
   | 'dining__info__cafeteria_location__label'
@@ -113,6 +114,7 @@ export interface StringParams {
   dining__home__today_menu__a11y: Record<string, never>;
   dining__home__today_menu__title: Record<string, never>;
   dining__home__tomorrow_menu__a11y: Record<string, never>;
+  dining__home__tomorrow_menu__empty: Record<string, never>;
   dining__home__tomorrow_menu__title: Record<string, never>;
   dining__home__view_all_menus__button: Record<string, never>;
   dining__info__cafeteria_location__label: Record<string, never>;

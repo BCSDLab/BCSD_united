@@ -43,6 +43,15 @@ test('홈 안내의 줄바꿈과 문장 전체를 보존한다', () => {
   assert.equal(english('dining__main__weekday_menu__title', { weekday: 'Wednesday' }), "Wednesday's menu");
 });
 
+test('홈 빈 식단 안내는 한국어와 영어에서 오늘·내일을 구분한다', () => {
+  const korean = createUiText('ko-KR');
+  const english = createUiText('en-US');
+  assert.equal(korean('dining__home__menu__empty'), '오늘은 식단이 없어요');
+  assert.equal(korean('dining__home__tomorrow_menu__empty'), '내일은 식단이 없어요');
+  assert.equal(english('dining__home__menu__empty'), 'No menu available today.');
+  assert.equal(english('dining__home__tomorrow_menu__empty'), 'No menu available tomorrow.');
+});
+
 test('식사·요일 표시만 번역하고 서버 식별자는 그대로 사용한다', () => {
   const korean = createUiText('ko-KR');
   const english = createUiText('en-US');

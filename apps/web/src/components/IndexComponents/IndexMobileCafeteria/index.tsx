@@ -134,6 +134,7 @@ function IndexMobileCafeteria() {
       <div
         ref={carouselRef}
         className={styles['meal-carousel']}
+        role="group"
         aria-label={t(
           diningTime.isTodayDining() ? 'dining__home__today_menu__a11y' : 'dining__home__tomorrow_menu__a11y',
         )}
@@ -156,13 +157,15 @@ function IndexMobileCafeteria() {
             className={`${styles['meal-card']} ${styles['meal-card--empty']}`}
             onClick={handleMealCardClick}
           >
-            <p className={styles['meal-card__empty-text']}>{t('dining__home__menu__empty')}</p>
+            <p className={styles['meal-card__empty-text']}>
+              {t(diningTime.isTodayDining() ? 'dining__home__menu__empty' : 'dining__home__tomorrow_menu__empty')}
+            </p>
           </Link>
         )}
       </div>
 
       {availableDinings.length > 0 && (
-        <div className={styles['meal-tabs']} aria-label={t('dining__home__corner_selection__a11y')}>
+        <div className={styles['meal-tabs']} role="group" aria-label={t('dining__home__corner_selection__a11y')}>
           {availableDinings.map((dining) => (
             <button
               type="button"

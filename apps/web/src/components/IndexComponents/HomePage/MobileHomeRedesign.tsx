@@ -19,6 +19,7 @@ import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useUiText from 'utils/language/useUiText';
 import { parseSearch } from 'utils/routing/search';
+import { useServerNow } from 'utils/ssr/useServerNow';
 
 import HomeGreeting from './HomeGreeting';
 import cardStyles from 'components/IndexComponents/IndexStore/StoreCard.module.scss';
@@ -71,6 +72,7 @@ function SectionHeader({ titleId, title, children }: SectionHeaderProps) {
 function MobileHomeRedesign() {
   const t = useUiText();
   const logger = useLogger();
+  const diningTime = new DiningTime(useServerNow());
   const { data: callvanData } = useSuspenseQuery({
     ...callvanQueries.list({
       statuses: ['RECRUITING'],
@@ -89,7 +91,12 @@ function MobileHomeRedesign() {
       <HomeGreeting />
 
       <section className={styles.section} aria-labelledby="today-menu-title">
-        <SectionHeader titleId="today-menu-title" title={t('dining__home__today_menu__title')}>
+        <SectionHeader
+          titleId="today-menu-title"
+          title={t(
+            diningTime.isTodayDining() ? 'dining__home__today_menu__title' : 'dining__home__tomorrow_menu__title',
+          )}
+        >
           <Link
             to={ROUTES.Cafeteria()}
             className={styles['section-link']}

@@ -204,7 +204,7 @@ export default function DiningCarousel({
   }, [updateCarouselState]);
 
   const placeTabs = (
-    <div className={styles.place} aria-label={t('dining__home__corner_selection__a11y')}>
+    <div className={styles.place} role="group" aria-label={t('dining__home__corner_selection__a11y')}>
       {availableDinings.map(({ place: placeName, display_place: displayPlace }) => (
         <button
           type="button"
@@ -264,7 +264,9 @@ export default function DiningCarousel({
               />
             ))
           ) : (
-            <p className={styles['meal-card__menu']}>{t('dining__home__menu__empty')}</p>
+            <p className={styles['meal-card__menu']}>
+              {t(dayLabel === '오늘' ? 'dining__home__menu__empty' : 'dining__home__tomorrow_menu__empty')}
+            </p>
           )}
         </div>
       </div>

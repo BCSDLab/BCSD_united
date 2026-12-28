@@ -13,6 +13,7 @@
   "dining__home__today_menu__a11y": "오늘의 식단 목록",
   "dining__home__today_menu__title": "오늘의 식단",
   "dining__home__tomorrow_menu__a11y": "내일의 식단 목록",
+  "dining__home__tomorrow_menu__empty": "내일은 식단이 없어요",
   "dining__home__tomorrow_menu__title": "내일 식단",
   "dining__home__view_all_menus__button": "더 보기",
   "dining__info__cafeteria_location__label": "위치",

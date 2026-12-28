@@ -13,6 +13,7 @@
   "dining__home__today_menu__a11y": "Today's menu",
   "dining__home__today_menu__title": "Today's menu",
   "dining__home__tomorrow_menu__a11y": "Tomorrow's menu",
+  "dining__home__tomorrow_menu__empty": "No menu available tomorrow.",
   "dining__home__tomorrow_menu__title": "Tomorrow's menu",
   "dining__home__view_all_menus__button": "View All",
   "dining__info__cafeteria_location__label": "Location",
