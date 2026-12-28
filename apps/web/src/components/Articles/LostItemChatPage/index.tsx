@@ -103,6 +103,7 @@ export default function LostItemChatView({
   const showList = !isMobile || !showDetail;
   const isChatroomOpen = showDetail && !!chatroomDetail;
   const showChatContent = messages !== undefined && (chatroomDetail !== undefined || !isOnline);
+  const inputPlaceholder = isMobile ? '쪽지를 입력해 주세요' : undefined;
 
   const prevMessagesLengthRef = useRef(0);
   const previousRoomKeyRef = useRef<string | null>(null);
@@ -313,16 +314,17 @@ export default function LostItemChatView({
 
   return (
     <>
-      <MobilePageHeader
-        title={isChatroomOpen ? chatroomDetail.article_title : '쪽지'}
-        onBack={
-          listHref && showDetail && !hasInAppHistory()
-            ? () => void navigate({ href: listHref, replace: true })
-            : undefined
-        }
-        rightAction={isChatroomOpen ? <ChatHeaderMenu onBlockClick={openDeleteModal} /> : undefined}
-      />
-      <div className={styles.container}>
+      <div className={isMobile ? styles['mobile-container'] : styles.container}>
+        <MobilePageHeader
+          className={isChatroomOpen ? styles['chat-header'] : undefined}
+          title={isChatroomOpen ? chatroomDetail.article_title : '쪽지'}
+          onBack={
+            listHref && showDetail && !hasInAppHistory()
+              ? () => void navigate({ href: listHref, replace: true })
+              : undefined
+          }
+          rightAction={isChatroomOpen ? <ChatHeaderMenu onBlockClick={openDeleteModal} /> : undefined}
+        />
         {!isMobile && <h1 className={styles.title}>쪽지</h1>}
 
         <ChatLayout
@@ -378,7 +380,15 @@ export default function LostItemChatView({
                       void loadPreviousMessagesOnScroll(event);
                     }}
                   >
-                    <ChatMessageList groups={messageGroups} />
+                    <ChatMessageList
+                      groups={messageGroups}
+                      classNames={{
+                        dateContainer: styles['message-date'],
+                        dateLabel: styles['message-date-label'],
+                        bubbleMine: styles['message-mine'],
+                        bubbleOthers: styles['message-other'],
+                      }}
+                    />
                   </div>
                   <div className={styles['chat-input-container-wrapper']}>
                     {!isOnline && (
@@ -400,7 +410,7 @@ export default function LostItemChatView({
                         void uploadImage();
                       }}
                       disabled={!isOnline}
-                      placeholder={isOnline ? undefined : '오프라인 상태입니다'}
+                      placeholder={isOnline ? inputPlaceholder : '오프라인 상태입니다'}
                       fileInputRef={imgRef}
                       imageInputMultiple
                     />

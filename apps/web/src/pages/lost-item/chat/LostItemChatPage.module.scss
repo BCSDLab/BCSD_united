@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .container {
   width: 1132px;
@@ -29,9 +30,7 @@
 }
 
 .chat-container {
-  display: grid;
   grid-template-columns: 375px 2fr;
-  width: 100%;
   height: calc(100vh - 540px);
 
   @include media.media-breakpoint(mobile) {
@@ -40,21 +39,16 @@
   }
 }
 
-.chat-list {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  height: 100%;
-  max-height: calc(100vh - 540px);
-  overflow-y: auto;
-  border-top: 1px solid #eee;
-  border-bottom: 1px solid #eee;
-  border-left: 1px solid #eee;
+@media (width >= 577px) {
+  .chat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
 
-  @include media.media-breakpoint(mobile) {
-    max-height: 100%;
+  .chat-list,
+  .chat-view {
+    max-height: calc(100vh - 540px);
   }
 }
 
@@ -66,21 +60,6 @@
   font-size: 16px;
   font-weight: 500;
   line-height: 160%;
-}
-
-.chat-view {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  max-height: calc(100vh - 540px);
-  border: 1px solid #eee;
-  background: #fafafa;
-
-  @include media.media-breakpoint(mobile) {
-    max-height: 100%;
-  }
 }
 
 .chat-list--item {
@@ -110,10 +89,15 @@
 }
 
 .chat-list--item-image {
-  width: auto;
-  height: auto;
   max-height: 48px;
   border-radius: 12px;
+
+  @include media.media-breakpoint(mobile) {
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+  }
 }
 
 .chat-list--item-content {
@@ -243,52 +227,50 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 16px 12px;
-  border: 1px solid #eee;
   background: #f5f5f5;
+
+  @media (width >= 577px) {
+    padding: 16px 12px;
+    border: 1px solid tokens.$neutral-150;
+  }
+
+  @include media.media-breakpoint(mobile) {
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+  }
 }
 
 .chat-input-container {
-  width: 100%;
-  box-sizing: border-box;
-  display: flex;
-  min-height: 50px;
   max-height: 158px;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
+  gap: 16px;
 
-  @include media.media-breakpoint(mobile) {
-    border: none;
-    padding-top: 0;
+  @media (width >= 577px) {
+    min-height: 50px;
+    gap: 10px;
   }
 }
 
 .chat-input {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 11.5px 16px;
-  border: none;
-  border-radius: 12px;
-  background: #fff;
-  font-size: 14px;
-  font-style: normal;
-  font-weight: 400;
-  line-height: 160%; /* 22.4px */
-  resize: none;
-  height: 45px;
   max-height: calc(45px * 4);
-  overflow-y: auto;
   scrollbar-width: none;
 
   &::-webkit-scrollbar {
     display: none;
   }
 
-  &::placeholder {
-    color: #727272;
+  @media (width >= 577px) {
+    height: 45px;
+    padding: 11.5px 16px;
+    font-size: tokens.$font-size-14;
+  }
+
+  @include media.media-breakpoint(mobile) {
+    min-height: 32px;
+    padding: 6px 16px;
+    font-size: tokens.$font-size-12;
+
+    &:focus-visible {
+      outline: none;
+    }
   }
 }
 
@@ -303,12 +285,12 @@
 }
 
 .message-container {
-  flex-grow: 1;
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  padding: 0 24px 8px;
+  flex: 1;
   overflow-y: auto;
+
+  @media (width >= 577px) {
+    padding: 0 24px 8px;
+  }
 }
 
 .message-date-header {
@@ -353,6 +335,7 @@
   background: #175c8e;
 
   @include media.media-breakpoint(mobile) {
+    box-sizing: border-box;
     background-color: #b611f5;
   }
 }
@@ -437,6 +420,64 @@
 }
 
 @include media.media-breakpoint(mobile) {
+  .mobile-container {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+
+    .chat-container {
+      flex: 1;
+      min-height: 0;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    }
+  }
+
+  .chat-header > h1 {
+    font-size: tokens.$font-size-14;
+  }
+
+  .message-date {
+    padding: 12px 24px;
+  }
+
+  .message-date-label {
+    background: tokens.$neutral-100;
+    font-size: tokens.$font-size-12;
+    font-weight: tokens.$font-weight-regular;
+  }
+
+  .message-mine,
+  .message-other {
+    box-sizing: border-box;
+    max-width: 249px;
+    overflow-wrap: anywhere;
+  }
+
+  .message-mine {
+    background: tokens.$neutral-100;
+    opacity: 0.8;
+  }
+
+  .message-other {
+    background: tokens.$primary-50;
+  }
+
+  .image-button,
+  .send-button {
+    width: 32px;
+    height: 32px;
+  }
+
+  .image-button svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .send-button svg {
+    width: 18px;
+    height: 16px;
+  }
+
   button.image-button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
