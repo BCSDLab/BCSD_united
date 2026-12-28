@@ -12,11 +12,18 @@ const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : us
 interface PageHeaderProps {
   title: ReactNode;
   onBack?: () => void;
+  backButtonLabel?: string;
   rightAction?: ReactNode;
   className?: string;
 }
 
-export default function PageHeader({ title, onBack, rightAction, className }: PageHeaderProps) {
+export default function PageHeader({
+  title,
+  onBack,
+  backButtonLabel = '뒤로가기',
+  rightAction,
+  className,
+}: PageHeaderProps) {
   const goBack = useGoBack();
   const headerRef = useRef<HTMLDivElement>(null);
   const backButtonRef = useRef<HTMLButtonElement>(null);
@@ -52,7 +59,7 @@ export default function PageHeader({ title, onBack, rightAction, className }: Pa
         type="button"
         className={styles['header__back-button']}
         onClick={onBack ?? (() => goBack())}
-        aria-label="뒤로가기"
+        aria-label={backButtonLabel}
       >
         <ArrowBackIcon />
       </button>
