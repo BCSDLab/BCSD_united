@@ -50,6 +50,7 @@ const ROUTES = {
   Articles: () => '/articles',
   ArticlesSearch: () => '/articles/search',
   ArticlesDetail: ({ id }: ROUTESParams<'id'>) => `/articles/${id}`,
+  Chat: (params?: { roomId: string }) => (params ? `/chat?roomId=${encodeURIComponent(params.roomId)}` : '/chat'),
   LostItems: () => '/lost-item',
   LostItemRedirect: () => '/lost-item',
   LostItemDetail: ({ id }: ROUTESParams<'id'>) => `/lost-item/${id}`,
@@ -118,6 +119,7 @@ type RouteFn = (params: any) => string;
 
 // 로그인 없이 URL 직접 접근이 불가능해야 하는 라우트
 export const PROTECTED_ROUTES: RouteFn[] = [
+  ROUTES.Chat,
   ROUTES.TeamRecruitmentNew,
   ROUTES.TeamRecruitmentEdit,
   ROUTES.TeamRecruitmentApply,
