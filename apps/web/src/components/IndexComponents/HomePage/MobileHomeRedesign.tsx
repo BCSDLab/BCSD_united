@@ -17,6 +17,7 @@ import type { LoggingEventName, NamingRuleEventLabel } from 'lib/gtag';
 import { DINING_TYPE_MAP } from 'static/cafeteria';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
+import useUiText from 'utils/language/useUiText';
 import { parseSearch } from 'utils/routing/search';
 
 import HomeGreeting from './HomeGreeting';
@@ -68,6 +69,7 @@ function SectionHeader({ titleId, title, children }: SectionHeaderProps) {
 }
 
 function MobileHomeRedesign() {
+  const t = useUiText();
   const logger = useLogger();
   const { data: callvanData } = useSuspenseQuery({
     ...callvanQueries.list({
@@ -87,7 +89,7 @@ function MobileHomeRedesign() {
       <HomeGreeting />
 
       <section className={styles.section} aria-labelledby="today-menu-title">
-        <SectionHeader titleId="today-menu-title" title="오늘의 식단">
+        <SectionHeader titleId="today-menu-title" title={t('dining__home__today_menu__title')}>
           <Link
             to={ROUTES.Cafeteria()}
             className={styles['section-link']}
@@ -95,7 +97,7 @@ function MobileHomeRedesign() {
               logClick('DA2', 'main__main__meal__click', `${DINING_TYPE_MAP[new DiningTime().getType()]}_전체보기`)
             }
           >
-            <span>전체보기</span>
+            <span>{t('dining__home__view_all_menus__button')}</span>
             <ArrowRightIcon aria-hidden />
           </Link>
         </SectionHeader>

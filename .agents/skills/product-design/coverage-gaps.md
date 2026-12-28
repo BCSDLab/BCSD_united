@@ -17,7 +17,7 @@
 - **디자인 규칙 린트.** 있는 것은 클래스 이름 패턴과 `apps/web/src/components/ui` 안의 hex 색 금지 두 가지다([references/styling.md](./references/styling.md)). `className`으로 공용 컴포넌트의 시각 속성을 덮어쓰는지, 그 폴더 밖에서 값을 직접 쓰는지는 린트가 잡지 않는다.
 - **결정자.** `apps/web/src/components/ui`와 `apps/web/src/utils/scss`는 [CODEOWNERS](../../../.github/CODEOWNERS)에 없다. 새 공통 컴포넌트·토큰은 작업에 지정된 플랫폼 리뷰어가 결정한다.
 - **Figma.** 프레임을 둘 파일·페이지가 정해지지 않았고, 코드 토큰을 Figma로 내보내는 도구와 프레임을 자동으로 만드는 연결이 없다. 에이전트는 Figma 프레임·버전을 만들 수 없다.
-- **문구.** 화면 문구의 용어·어조 기준 문서가 없다. 웹은 `KOIN_STRINGS`를 참조하지 않으며, 문구를 바꿀 때 그쪽에 반영할지와 결정자가 정해지지 않았다.
+- **문구.** 식단은 `KOIN_STRINGS`의 승인된 문구를 사용한다. 그 밖의 화면에 대한 용어·어조 기준과 문구를 결정하는 사람은 정해지지 않았다.
 
 ## 저장소에서 확인한 것
 
@@ -45,7 +45,7 @@
 ### 상태
 
 - 로그인 필요, 로딩, 빈 상태, 조회 오류를 어떤 모양과 문구로 보여 줄지의 기준이 없다. 구현 예는 [references/states.md](./references/states.md)에 있다.
-- 화면에 직접 적힌 고정 문구를 다국어로 내는 수단이 없다. `apps/web/package.json`에 번역 라이브러리가 없고, 번역되는 값은 조회 API가 내려주는 `display_*` 필드다(`apps/web/src/utils/language/requestLanguage.ts`).
+- 식단의 고정 문구는 `utils/language/useUiText.ts`로 조회한다. 서버 값 번역은 조회 API의 `display_*` 필드와 `useServerMessage`가 맡는다. 그 밖의 화면에는 하드코딩 문구가 남아 있다.
 
 ### 검증
 

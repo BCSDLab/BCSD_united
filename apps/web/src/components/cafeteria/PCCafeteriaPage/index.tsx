@@ -6,12 +6,14 @@ import ArrowBackNewIcon from 'assets/svg/arrow-back-new.svg';
 import StoreCtaIcon from 'assets/svg/Store/store-cta-icon.svg';
 import { useCafeteriaLiveNow } from 'components/cafeteria/hooks/useCafeteriaLiveNow';
 import { useCafeteriaParams } from 'components/cafeteria/hooks/useCafeteriaParams';
+import { DINING_MEAL_KEYS, DINING_WEEKDAY_FULL_KEYS } from 'components/cafeteria/utils/messages';
 import Suspense from 'components/ssr/SSRSuspense';
-import { DAYS, DINING_TYPES, DINING_TYPE_MAP } from 'static/cafeteria';
+import { DINING_TYPES, DINING_TYPE_MAP } from 'static/cafeteria';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import { useSessionLogger } from 'utils/hooks/analytics/useSessionLogger';
 import useScrollToTop from 'utils/hooks/ui/useScrollToTop';
+import useUiText from 'utils/language/useUiText';
 import { kstDateKey, kstDayOfWeek } from 'utils/ts/calendar';
 
 import DateNavigator from './components/DateNavigator';
@@ -26,6 +28,7 @@ const getWeekAgo = (now: Date) => {
 };
 
 function PCCafeteriaComponent() {
+  const t = useUiText();
   const { date, diningType, setDiningType } = useCafeteriaParams();
   const today = useCafeteriaLiveNow();
   const logger = useLogger();
@@ -57,14 +60,16 @@ function PCCafeteriaComponent() {
 
   const formatDiningDate = () => {
     if (date.checkToday(date.current())) {
-      return '오늘';
+      return t('dining__shared__today_menu__title');
     }
 
     if (date.checkTomorrow(date.current())) {
-      return '내일';
+      return t('dining__main__tomorrow_menu__title');
     }
 
-    return DAYS[kstDayOfWeek(date.current())];
+    return t('dining__main__weekday_menu__title', {
+      weekday: t(DINING_WEEKDAY_FULL_KEYS[kstDayOfWeek(date.current())]),
+    });
   };
 
   useScrollToTop();
@@ -72,8 +77,8 @@ function PCCafeteriaComponent() {
   return (
     <div className={styles.container}>
       <div className={styles['type-selector']}>
-        <h1>{formatDiningDate()}의 식단</h1>
-        <div className={styles['meal-tabs']} role="group" aria-label="끼니 선택">
+        <h1>{formatDiningDate()}</h1>
+        <div className={styles['meal-tabs']} role="group" aria-label={t('dining__main__meal_selection__a11y')}>
           {DINING_TYPES.map((type: DiningType) => (
             <button
               key={type}
@@ -85,7 +90,7 @@ function PCCafeteriaComponent() {
               aria-pressed={diningType === type}
               onClick={() => handleDiningTypeChange(type)}
             >
-              {DINING_TYPE_MAP[type]}
+              {t(DINING_MEAL_KEYS[type])}
             </button>
           ))}
         </div>
@@ -98,10 +103,10 @@ function PCCafeteriaComponent() {
         <button type="button" className={styles['recommend-banner']} onClick={handleDiningToStore}>
           <div className={styles['recommend-banner__left']}>
             <StoreCtaIcon />
-            <p className={styles['recommend-banner__text-left']}>오늘의 학식이 별로라면?</p>
+            <p className={styles['recommend-banner__text-left']}>{t('dining__main__nearby_restaurants__title')}</p>
           </div>
           <div className={styles['recommend-banner__right']}>
-            <p className={styles['recommend-banner__text-right']}>내 주변 음식점 보기</p>
+            <p className={styles['recommend-banner__text-right']}>{t('dining__main__nearby_restaurants__button')}</p>
             <ArrowBackNewIcon className={styles['recommend-banner__arrow']} />
           </div>
         </button>
@@ -110,7 +115,9 @@ function PCCafeteriaComponent() {
         <Suspense fallback={<div />}>
           <PCDiningBlocks diningType={diningType} isThisWeek={isThisWeek} />
         </Suspense>
-        <span className={styles['pc-menu-blocks__caution']}>식단 정보는 운영 상황에 따라 변동될 수 있습니다.</span>
+        <span className={styles['pc-menu-blocks__caution']}>
+          {t('dining__main__menu_operation_changes__description')}
+        </span>
       </div>
     </div>
   );

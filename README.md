@@ -56,6 +56,18 @@ pnpm dev
 
 다국어는 웹 빌드 변수 `NEXT_PUBLIC_I18N_ENABLED`가 정확히 `true`일 때만 켜집니다. 미설정·그 외 값은 한국어 전용입니다. Cloudflare의 `koin-web` Workers Builds 빌드 변수는 `false`로 유지하고, 로컬에서 다국어를 개발할 때만 `apps/web/.env.local`에 `true`를 설정합니다. 로컬은 개발 서버 재시작, Cloudflare는 재빌드가 필요하며, 기존 공유 캐시 HTML이 남아 있으면 만료 또는 무효화가 필요합니다. 꺼져 있을 때 일반 설정·약관 화면은 유지하고, 언어 메뉴·번역 버튼과 관련 요청은 차단합니다. 사용자의 기존 언어 쿠키·서버 선호 언어는 보존합니다.
 
+### 식단 UI 문구
+
+식단의 고정 문구는 `KOIN_STRINGS`에서 생성한 `apps/web/src/static/messages/`의 한국어·영어 JSON과 타입을 사용합니다. 컴포넌트는 기존 언어 상태를 읽는 `useUiText()`로 문구를 조회하고, 변수는 키별 타입에 맞춰 넘깁니다. 서버의 메뉴명·식당명과 분석 로그 값은 이 리소스에서 번역하지 않습니다.
+
+생성물은 직접 수정하지 않습니다. 두 저장소를 나란히 둔 환경에서 `KOIN_STRINGS/strings/dining.yaml`을 수정한 뒤 이 저장소 루트에서 다시 생성합니다.
+
+```sh
+node ../KOIN_STRINGS/generator/web/web.mjs --input ../KOIN_STRINGS/strings --output apps/web/src/static/messages
+```
+
+웹 생성물 자동 PR은 연결하지 않았습니다.
+
 ## 검증
 
 ```sh

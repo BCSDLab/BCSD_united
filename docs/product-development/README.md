@@ -61,7 +61,7 @@ KOIN 웹·Android·iOS의 기능 개발, 화면 개편, 오류 수정 절차다.
 | 웹      | `apps/web/src/utils/scss`             | `tokens.scss` 토큰, 기존 `order-palette`, `media`의 576px 모바일 분기 |
 | Android | `KOIN_ANDROID`의 `core/designsystem`  | 디자인 시스템 모듈. 별도 저장소와의 관계는 미정                       |
 | iOS     | `KOIN_iOS`의 `Koin/Core/DesignSystem` | ColorSystem, Typography, RadioButton, Toast                           |
-| 문구    | `KOIN_STRINGS`                        | 공용 문구·용어집·생성기. 웹은 참조하지 않음                           |
+| 문구    | `KOIN_STRINGS`                        | 공용 문구·용어집·생성기. 웹 식단은 생성한 한국어·영어 문구를 사용     |
 
 ### 규칙
 
@@ -149,7 +149,7 @@ DA가 시작·종료 시점과 집계 방법을 정한다.
 - Android·iOS 날짜 변경, Android 끼니 전환 결과 검사
 - iOS 식단 외 사용 순서 검사와 Android 공통 홈 진입 실패 해결
 - 모바일 기준 커밋의 실패 재현 프로필
-- 웹의 `KOIN_STRINGS` 연결
+- 식단 외 웹 화면의 `KOIN_STRINGS` 연결
 - 리뷰어를 원장의 PR head에서 다시 실행해 `gate` 후보를 만드는 도구
 
 ## 참고한 운영 방식

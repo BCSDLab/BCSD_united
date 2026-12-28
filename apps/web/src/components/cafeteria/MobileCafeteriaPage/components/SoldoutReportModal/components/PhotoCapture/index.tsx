@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 
 import CameraAddIcon from 'assets/svg/cafeteria/soldout-report-camera-icon.svg';
+import useUiText from 'utils/language/useUiText';
 
 import styles from './PhotoCapture.module.css';
 
@@ -10,6 +11,7 @@ interface PhotoCaptureProps {
 }
 
 export default function PhotoCapture({ previewUrl, onCapture }: PhotoCaptureProps) {
+  const t = useUiText();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleBoxClick = () => {
@@ -25,13 +27,22 @@ export default function PhotoCapture({ previewUrl, onCapture }: PhotoCaptureProp
 
   return (
     <>
-      <button type="button" className={styles['camera-box']} aria-label="품절 사진 촬영하기" onClick={handleBoxClick}>
+      <button
+        type="button"
+        className={styles['camera-box']}
+        aria-label={t('dining__main__report_photo_capture__a11y')}
+        onClick={handleBoxClick}
+      >
         {previewUrl ? (
-          <img src={previewUrl} alt="품절 사진 미리보기" className={styles['preview-image']} />
+          <img
+            src={previewUrl}
+            alt={t('dining__main__report_photo_preview__a11y')}
+            className={styles['preview-image']}
+          />
         ) : (
           <>
             <CameraAddIcon />
-            <span className={styles['camera-text']}>사진 촬영하기</span>
+            <span className={styles['camera-text']}>{t('dining__main__report_photo_capture__button')}</span>
           </>
         )}
       </button>

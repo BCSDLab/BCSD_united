@@ -5,8 +5,10 @@ import InformationIcon from 'assets/svg/common/information/information-icon-grey
 import useCafeteriaInfoParam from 'components/cafeteria/hooks/useCafeteriaInfoParam';
 import HeaderIconButton from 'components/ui/PageHeader/HeaderIconButton';
 import useLogger from 'utils/hooks/analytics/useLogger';
+import useUiText from 'utils/language/useUiText';
 
 export default function CafeteriaInfoButton() {
+  const t = useUiText();
   const { data: cafeteriaInfo } = useQuery(coopshopQueries.cafeteriaInfo());
   const { open } = useCafeteriaInfoParam();
   const logger = useLogger();
@@ -16,7 +18,7 @@ export default function CafeteriaInfoButton() {
 
   return (
     <HeaderIconButton
-      aria-label="학생식당 운영 정보 안내"
+      aria-label={t('dining__main__cafeteria_info__a11y')}
       onClick={() => {
         logger.actionEventClick({
           event_name: 'DA1',

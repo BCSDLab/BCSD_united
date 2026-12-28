@@ -2,14 +2,23 @@ import { cn } from '@bcsdlab/utils';
 
 import { useCafeteriaLiveNow } from 'components/cafeteria/hooks/useCafeteriaLiveNow';
 import { useCafeteriaParams } from 'components/cafeteria/hooks/useCafeteriaParams';
+import { DINING_WEEKDAY_SHORT_KEYS } from 'components/cafeteria/utils/messages';
+import { useLanguage } from 'utils/language/useLanguage';
+import useUiText from 'utils/language/useUiText';
 import { kstDateKey, kstDayOfWeek } from 'utils/ts/calendar';
 
 import styles from './WeeklyDatePicker.module.css';
 
-const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
-
 export default function WeeklyDatePicker() {
+  const t = useUiText();
+  const { language } = useLanguage();
   const { date } = useCafeteriaParams();
+  const dateFormatter = new Intl.DateTimeFormat(language, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'Asia/Seoul',
+  });
   const today = useCafeteriaLiveNow();
 
   const thisWeek = Array.from({ length: 7 }, (_, index) => new Date(today.getTime() + (index - 3) * 86400000));
@@ -27,7 +36,7 @@ export default function WeeklyDatePicker() {
               })}
               key={dateFormat(day)}
             >
-              {WEEK[kstDayOfWeek(day)]}
+              {t(DINING_WEEKDAY_SHORT_KEYS[kstDayOfWeek(day)])}
               <button
                 className={cn({
                   [styles.picker__button]: true,
@@ -36,7 +45,10 @@ export default function WeeklyDatePicker() {
                   [styles['picker__button--today']]: dateFormat(day) === dateFormat(),
                 })}
                 type="button"
-                aria-label={`${dateFormat(day)} ${WEEK[kstDayOfWeek(day)]}요일`}
+                aria-label={t('dining__main__calendar_date__a11y', {
+                  date: dateFormatter.format(day),
+                  weekday: t(DINING_WEEKDAY_SHORT_KEYS[kstDayOfWeek(day)]),
+                })}
                 aria-pressed={dateFormat(day) === dateFormat(date.current())}
                 aria-current={dateFormat(day) === dateFormat() ? 'date' : undefined}
                 onClick={() => date.set(day)}
