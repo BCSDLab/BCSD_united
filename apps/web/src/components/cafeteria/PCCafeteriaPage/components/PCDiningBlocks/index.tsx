@@ -8,7 +8,7 @@ import type { Portal } from 'components/modal/Modal/PortalProvider';
 import { DINING_TYPE_MAP } from 'static/cafeteria';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
-import useServerMessage from 'utils/language/useServerMessage';
+import useUiText from 'utils/language/useUiText';
 
 import styles from './PCDiningBlocks.module.css';
 
@@ -18,7 +18,7 @@ interface PCDiningBlocksProps {
 }
 
 export default function PCDiningBlocks({ diningType, isThisWeek }: PCDiningBlocksProps) {
-  const message = useServerMessage();
+  const t = useUiText();
   const logger = useLogger();
   const portalManager = useModalPortal();
   const { date } = useCafeteriaParams();
@@ -44,17 +44,24 @@ export default function PCDiningBlocks({ diningType, isThisWeek }: PCDiningBlock
           <div className={styles.header}>
             <div className={styles.header__place}>{dining.display_place ?? dining.place}</div>
             <div className={styles.header__detail}>
-              {!!dining.kcal && `${dining.kcal}kcal`}
+              {!!dining.kcal && t('dining__main__calories__label', { kcal: String(dining.kcal) })}
               {!!dining.kcal && !!dining.price_card && !!dining.price_cash && '•'}
-              {!!dining.price_card && !!dining.price_cash && `${dining.price_card}원/${dining.price_cash}원`}
+              {!!dining.price_card &&
+                !!dining.price_cash &&
+                t('dining__main__photo_card_cash_price__label', {
+                  card_price: dining.price_card,
+                  cash_price: dining.price_cash,
+                })}
             </div>
             {dining.soldout_at && (
               <span className={`${styles.header__chip} ${styles['header__chip--sold-out']}`}>
-                {message('status', 'SOLD_OUT', '품절')}
+                {t('dining__shared__sold_out__label')}
               </span>
             )}
             {!dining.soldout_at && dining.changed_at && (
-              <span className={`${styles.header__chip} ${styles['header__chip--changed']}`}>변경됨</span>
+              <span className={`${styles.header__chip} ${styles['header__chip--changed']}`}>
+                {t('dining__shared__changed__label')}
+              </span>
             )}
           </div>
 

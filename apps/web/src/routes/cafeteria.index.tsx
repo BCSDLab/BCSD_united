@@ -19,7 +19,7 @@ import showMobileToast from 'components/feedback/Toast/showMobileToast';
 import Layout from 'components/layout';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
 import type { Portal } from 'components/modal/Modal/PortalProvider';
-import useRequireLogin from 'components/ui/InducingLoginModal/useRequireLogin';
+import InducingLoginModal from 'components/ui/InducingLoginModal';
 import HeaderIconButton from 'components/ui/PageHeader/HeaderIconButton';
 import { DINING_TYPE_MAP } from 'static/cafeteria';
 import { useABTestViewWithStatus } from 'utils/hooks/abTest/useABTestView';
@@ -28,6 +28,7 @@ import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
 import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
 import useScrollToTop from 'utils/hooks/ui/useScrollToTop';
+import useUiText from 'utils/language/useUiText';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
 import { createPageLoader, definePageLoad } from 'utils/ssr/pageLoader';
 import { kstDayOfWeek, kstTimeOn } from 'utils/ts/calendar';
@@ -68,13 +69,13 @@ function isWithinOperatingHours(opens: Opens[], viewedDate: Date, diningType: Di
 }
 
 function Cafeteria() {
+  const t = useUiText();
   const isMobile = useMediaQuery();
   const { date, diningType } = useCafeteriaParams();
   const { data: cafeteriaInfo } = useSuspenseQuery(coopshopQueries.cafeteriaInfo());
   const logger = useLogger();
   const portalManager = useModalPortal();
   const isLoggedIn = useIsLoggedIn();
-  const handleRequireLogin = useRequireLogin();
   const { variant: soldoutReportView, isPending: isSoldoutReportPending } = useABTestViewWithStatus(
     SOLDOUT_REPORT_AB_TEST_VARIABLE,
   );
@@ -99,19 +100,28 @@ function Cafeteria() {
 
   const openSoldoutReportModal = (initialPlace?: DiningPlace) => {
     if (!window.matchMedia('(pointer: coarse)').matches) {
-      showMobileToast('info', '모바일에서만 지원하는 기능입니다. 모바일을 이용해주세요.');
+      showMobileToast('info', t('dining__main__report_mobile_only__error'));
 
       return;
     }
 
     if (!isWithinOperatingHours(cafeteriaInfo.opens, date.current(), diningType, new Date())) {
-      showMobileToast('info', '지금 운영 중인 식단만 제보할 수 있어요.');
+      showMobileToast('info', t('dining__main__report_outside_operating_hours__error'));
 
       return;
     }
 
     if (!isLoggedIn) {
-      handleRequireLogin('품절 제보');
+      portalManager.open((portalOption: Portal) => (
+        <InducingLoginModal
+          actionTitle={t('dining__main__report_feature__label')}
+          title={t('dining__main__report_login_required__title')}
+          detailExplanation={t('dining__main__report_login_required__description')}
+          cancelLabel={t('dining__main__report_login_cancel__button')}
+          loginLabel={t('dining__main__report_login_confirm__button')}
+          onClose={portalOption.close}
+        />
+      ));
 
       return;
     }
@@ -135,11 +145,11 @@ function Cafeteria() {
   return (
     <>
       <MobilePageHeader
-        title="식단"
+        title={t('dining__main__menu__title')}
         rightAction={
           <>
             {isSoldoutReportHeaderReady && (
-              <HeaderIconButton aria-label="품절 제보하기" onClick={() => openSoldoutReportModal()}>
+              <HeaderIconButton aria-label={t('dining__main__report__a11y')} onClick={() => openSoldoutReportModal()}>
                 <SoldoutReportIcon />
               </HeaderIconButton>
             )}

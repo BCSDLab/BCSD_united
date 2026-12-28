@@ -11,6 +11,8 @@ import { DiningTime } from 'components/cafeteria/utils/time';
 import { DINING_TYPE_MAP } from 'static/cafeteria';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
+import { useLanguage } from 'utils/language/useLanguage';
+import useUiText from 'utils/language/useUiText';
 import { parseSearch } from 'utils/routing/search';
 import { useServerNow } from 'utils/ssr/useServerNow';
 import { kstDateKey, kstDayOfWeek } from 'utils/ts/calendar';
@@ -38,6 +40,7 @@ interface MealCardProps {
 }
 
 function MealCard({ dining, diningLabel, href, onClick }: MealCardProps) {
+  const { language } = useLanguage();
   const menu = dining.menu.map((menuItem) => menuItem.name).join(' · ');
 
   return (
@@ -50,7 +53,7 @@ function MealCard({ dining, diningLabel, href, onClick }: MealCardProps) {
       <div className={styles['meal-card__meta']}>
         <span>{diningLabel}</span>
         <span>
-          {dining.price_cash && `₩${dining.price_cash.toLocaleString()} · `}
+          {dining.price_cash && `₩${dining.price_cash.toLocaleString(language)} · `}
           <strong>{dining.kcal}kcal</strong>
         </span>
       </div>
@@ -61,6 +64,7 @@ function MealCard({ dining, diningLabel, href, onClick }: MealCardProps) {
 }
 
 function IndexMobileCafeteria() {
+  const t = useUiText();
   const logger = useLogger();
   const diningTime = new DiningTime(useServerNow());
   const diningDate = diningTime.generateDiningDate();
@@ -78,7 +82,7 @@ function IndexMobileCafeteria() {
     .filter((dining): dining is Dining => Boolean(dining));
   const diningLabel = cafeteriaInfo
     ? getDiningTimeLabel(cafeteriaInfo, diningDate, currentDiningType)
-    : '운영시간 정보 제공 불가';
+    : t('dining__home__operating_hours_unavailable__label');
   const cafeteriaLink = ROUTES.Cafeteria({ date: kstDateKey(diningDate), type: currentDiningType });
   const activePlace = availableDinings.some((dining) => dining.place === selectedPlace)
     ? selectedPlace
@@ -130,7 +134,10 @@ function IndexMobileCafeteria() {
       <div
         ref={carouselRef}
         className={styles['meal-carousel']}
-        aria-label="오늘의 식단 목록"
+        role="group"
+        aria-label={t(
+          diningTime.isTodayDining() ? 'dining__home__today_menu__a11y' : 'dining__home__tomorrow_menu__a11y',
+        )}
         onScroll={handleCarouselScroll}
       >
         {availableDinings.length > 0 ? (
@@ -150,13 +157,15 @@ function IndexMobileCafeteria() {
             className={`${styles['meal-card']} ${styles['meal-card--empty']}`}
             onClick={handleMealCardClick}
           >
-            <p className={styles['meal-card__empty-text']}>오늘은 식단이 없어요</p>
+            <p className={styles['meal-card__empty-text']}>
+              {t(diningTime.isTodayDining() ? 'dining__home__menu__empty' : 'dining__home__tomorrow_menu__empty')}
+            </p>
           </Link>
         )}
       </div>
 
       {availableDinings.length > 0 && (
-        <div className={styles['meal-tabs']} aria-label="식당 코너 선택">
+        <div className={styles['meal-tabs']} role="group" aria-label={t('dining__home__corner_selection__a11y')}>
           {availableDinings.map((dining) => (
             <button
               type="button"

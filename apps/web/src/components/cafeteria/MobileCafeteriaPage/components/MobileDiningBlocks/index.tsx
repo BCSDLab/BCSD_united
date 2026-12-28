@@ -9,7 +9,7 @@ import type { Portal } from 'components/modal/Modal/PortalProvider';
 import { DINING_TYPE_MAP, SOLDOUT_REPORT_PLACES } from 'static/cafeteria';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
-import useServerMessage from 'utils/language/useServerMessage';
+import useUiText from 'utils/language/useUiText';
 
 import styles from './MobileDiningBlocks.module.css';
 
@@ -19,7 +19,7 @@ interface MobileDiningBlocksProps {
 }
 
 export default function MobileDiningBlocks({ diningType, onReportSoldout }: MobileDiningBlocksProps) {
-  const message = useServerMessage();
+  const t = useUiText();
   const logger = useLogger();
   const portalManager = useModalPortal();
   const { date } = useCafeteriaParams();
@@ -52,27 +52,39 @@ export default function MobileDiningBlocks({ diningType, onReportSoldout }: Mobi
                   <button
                     type="button"
                     className={styles['category__report-button']}
-                    aria-label={`${dining.display_place ?? dining.place} 품절 제보하기`}
+                    aria-label={t('dining__main__corner_report__a11y', {
+                      corner_name: dining.display_place ?? dining.place,
+                    })}
                     onClick={() => onReportSoldout(dining.place)}
                   >
                     <SoldoutReportIcon />
                   </button>
                 )}
                 {dining.soldout_at && (
-                  <span className={styles['category__block--sold-out']}>{message('status', 'SOLD_OUT', '품절')}</span>
+                  <span className={styles['category__block--sold-out']}>{t('dining__shared__sold_out__label')}</span>
                 )}
                 {!dining.soldout_at && dining.changed_at && (
-                  <span className={styles['category__block--changed']}>변경됨</span>
+                  <span className={styles['category__block--changed']}>{t('dining__shared__changed__label')}</span>
                 )}
               </div>
               <div className={styles.category__details}>
                 <div className={styles.category__calorie}>
-                  {!!dining.kcal && `${dining.kcal}Kcal`}
+                  {!!dining.kcal && t('dining__main__calories__label', { kcal: String(dining.kcal) })}
                   {!!dining.kcal && !!dining.price_card && !!dining.price_cash && ' • '}
                 </div>
                 <div className={styles.category__price}>
-                  {!!dining.price_cash && `${dining.price_cash}원/`}
-                  {!!dining.price_card && ` ${dining.price_card}원`}
+                  {!!dining.price_cash &&
+                    !!dining.price_card &&
+                    t('dining__main__cash_card_price__label', {
+                      cash_price: dining.price_cash,
+                      card_price: dining.price_card,
+                    })}
+                  {!!dining.price_cash &&
+                    !dining.price_card &&
+                    t('dining__main__price__label', { price: dining.price_cash })}
+                  {!dining.price_cash &&
+                    !!dining.price_card &&
+                    t('dining__main__price__label', { price: dining.price_card })}
                 </div>
               </div>
             </div>
