@@ -2,8 +2,8 @@ import { Suspense, useEffect } from 'react';
 import { createFileRoute, useNavigate, useSearch, useParams } from '@tanstack/react-router';
 
 import CallvanChatRoom from 'components/Callvan/components/CallvanChatRoom';
+import { ChatInbox } from 'components/ChatInbox';
 import Layout from 'components/layout';
-import { ChatInbox } from 'routes/chat.index';
 import ROUTES from 'static/routes';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useMount from 'utils/hooks/state/useMount';

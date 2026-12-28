@@ -2,11 +2,11 @@ import { Suspense, useEffect } from 'react';
 import { createFileRoute, useNavigate, useSearch, useParams } from '@tanstack/react-router';
 
 import ErrorBoundary from 'components/boundary/ErrorBoundary';
+import { ChatInbox } from 'components/ChatInbox';
 import LoadingSpinner from 'components/feedback/LoadingSpinner';
 import Layout from 'components/layout';
 import Seo from 'components/seo/Seo';
 import TeamChatRoom from 'components/Team/components/TeamChatRoom';
-import { ChatInbox } from 'routes/chat.index';
 import ROUTES from 'static/routes';
 import useNetworkStatus from 'utils/hooks/state/useNetworkStatus';
 import { parseQueryId } from 'utils/ts/parseServerSideParams';
