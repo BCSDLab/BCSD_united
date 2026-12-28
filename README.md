@@ -60,19 +60,15 @@ pnpm dev
 
 식단의 고정 문구는 `KOIN_STRINGS`에서 생성한 `apps/web/src/static/messages/`의 한국어·영어 JSON과 타입을 사용합니다. 컴포넌트는 기존 언어 상태를 읽는 `useUiText()`로 문구를 조회하고, 변수는 키별 타입에 맞춰 넘깁니다. 서버의 메뉴명·식당명과 분석 로그 값은 이 리소스에서 번역하지 않습니다.
 
-생성물은 직접 수정하지 않습니다. 두 저장소를 나란히 둔 환경에서 `KOIN_STRINGS/strings/dining.yaml`을 수정한 뒤 이 저장소 루트에서 다시 생성합니다. 식단 범위만 생성하도록 `common.yaml`과 `dining.yaml`만 임시 디렉터리에 복사합니다.
+생성물은 직접 수정하지 않습니다. `KOIN_STRINGS`의 `main`에 문자열이나 웹 생성기 변경이 반영되면 `publish-web.yml` 워크플로가 `strings/` 전체 기준으로 `apps/web/src/static/messages/`를 다시 생성해 `bot/koin-strings-web` → `develop` PR을 자동으로 생성합니다(`BCSD_UNITED_PR_TOKEN` 시크릿 설정 시).
+
+로컬에서 직접 다시 생성할 때는 두 저장소를 나란히 둔 환경에서 이 저장소 루트에서 다음 명령을 실행합니다.
 
 ```sh
-(
-  input_dir=$(mktemp -d)
-  trap 'rm -rf "$input_dir"' EXIT
-  cp ../KOIN_STRINGS/strings/common.yaml ../KOIN_STRINGS/strings/dining.yaml "$input_dir/"
-  node ../KOIN_STRINGS/generator/web/web.mjs --input "$input_dir" --output apps/web/src/static/messages
-  pnpm exec oxfmt --write apps/web/src/static/messages
-)
+rm -rf apps/web/src/static/messages
+node ../KOIN_STRINGS/generator/web/web.mjs --input ../KOIN_STRINGS/strings --output apps/web/src/static/messages
+pnpm exec oxfmt --write apps/web/src/static/messages
 ```
-
-웹 생성물 자동 PR은 연결하지 않았습니다.
 
 ## 검증
 
