@@ -871,10 +871,15 @@ async function executorRequest(request: Request, env: Env, url: URL): Promise<Re
     ) {
       return Response.json(await stub.listIssues(data.after), { headers: { 'Cache-Control': 'no-store' } });
     }
+    if (typeof data.receiptId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(data.receiptId))
+      throw new RequestError(400, 'Invalid issue receipt.');
+    if (keys === 'action,executorId,receiptId,version' && data.action === 'suppress') {
+      if (!(await stub.suppressIssue(data.receiptId)))
+        throw new RequestError(409, 'Unknown or ineligible issue receipt.');
+      return reply(200, { status: 'suppressed', receiptId: data.receiptId });
+    }
     if (
       keys !== 'executorId,issueUrl,receiptId,version' ||
-      typeof data.receiptId !== 'string' ||
-      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(data.receiptId) ||
       typeof data.issueUrl !== 'string' ||
       !/^https:\/\/github\.com\/BCSDLab\/BCSD_united\/issues\/[1-9]\d{0,8}$/.test(data.issueUrl)
     )

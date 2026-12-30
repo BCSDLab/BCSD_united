@@ -169,13 +169,44 @@ export async function nextIssue(env: Env, storage: DurableObjectStorage) {
   return ready;
 }
 
+/** Acknowledge a matching live replay without inventing a GitHub URL. Keep the receipt for lost replies. */
+export async function suppressIssue(storage: DurableObjectStorage, receiptId: string) {
+  const sql = storage.sql;
+  const accepted = storage.transactionSync(() => {
+    const rows = sql
+      .exec<{ identity_key: string; draft: string | null; outcome: string }>(
+        `SELECT r.identity_key,r.draft,j.outcome FROM issue_reports r JOIN jobs j USING(identity_key)
+         WHERE r.receipt_id=? AND r.issue_url IS NULL`,
+        receiptId,
+      )
+      .toArray();
+    if (rows.length !== 1) return false;
+    const row = rows[0];
+    if (row.outcome === 'issue-suppressed') return true;
+    if (row.outcome !== 'issue-awaiting-receipt' || !row.draft || JSON.parse(row.draft).notFoundCandidate !== true)
+      return false;
+    sql.exec('UPDATE issue_reports SET draft=NULL,retry_at=NULL WHERE identity_key=?', row.identity_key);
+    sql.exec("UPDATE jobs SET status='completed',outcome='issue-suppressed' WHERE identity_key=?", row.identity_key);
+    return true;
+  });
+  if (accepted) await storage.sync();
+  return accepted;
+}
+
 export async function confirmIssue(storage: DurableObjectStorage, receiptId: string, issueUrl: string) {
   const sql = storage.sql;
   const accepted = storage.transactionSync(() => {
     const rows = sql
-      .exec<{ issue_url: string | null }>('SELECT issue_url FROM issue_reports WHERE receipt_id=?', receiptId)
+      .exec<{ issue_url: string | null; outcome: string | null }>(
+        'SELECT r.issue_url,j.outcome FROM issue_reports r LEFT JOIN jobs j USING(identity_key) WHERE r.receipt_id=?',
+        receiptId,
+      )
       .toArray();
-    if (!rows.length || rows.some((row) => row.issue_url && row.issue_url !== issueUrl)) return false;
+    if (
+      !rows.length ||
+      rows.some((row) => row.outcome === 'issue-suppressed' || (row.issue_url && row.issue_url !== issueUrl))
+    )
+      return false;
     sql.exec(
       'UPDATE issue_reports SET issue_url=?,draft=NULL,retry_at=NULL WHERE receipt_id=? AND issue_url IS NULL',
       issueUrl,

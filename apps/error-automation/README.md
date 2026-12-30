@@ -4,6 +4,8 @@ Sentry와 Cloudflare Issues는 **GitHub 이슈부터 등록**한다. 미해결 �
 
 운영값 `ERROR_DELIVERY=github-issue`는 일반 `/executor/claim`에서 제공자 오류를 제외한다. 설정 누락도 이슈 전용으로 처리한다. `/executor/issues`는 별도 `ISSUE_EXECUTOR_TOKEN`으로만 이슈 초안과 게시 영수증을 주고받으며 코드 수정 권한은 없다. 제출 응답을 잃어버리면 같은 영수증의 이슈를 찾아 연결하고 다시 생성하지 않는다. 기존 보류·실패 건은 재등록하지 않으며 대기 중이던 미처리 건만 현재 상태를 확인한다. Slack 수정 요청·PR 리뷰·Android Crashlytics 경로에는 이 대기 기간을 적용하지 않는다.
 
+상점·게시글 상세 조회에서 없는 항목을 알리는 정상 404는 등록하지 않는다. 원래 요청과 운영 문서·API의 상태, 항목 번호와 오류 원문이 모두 일치해야 한다. 다른 오류가 섞이거나 증거가 부족하면 정상으로 단정하지 않는다.
+
 ## 백엔드·Android 연동을 구현하려면
 
 다른 팀의 구현 접수는 [오류 출처·검증 프로필 등록 이슈](https://github.com/BCSDLab/BCSD_united/issues/new?template=NEW_ERROR_SOURCE.md)로 받습니다. `BCSD_united/apps/api`, `KOIN_API_V2`, `KOIN_ANDROID` 중 대상을 적고 담당자와 출처·검증 환경을 정하세요. 이슈 작성은 실행 권한이나 운영 활성화가 아닙니다.

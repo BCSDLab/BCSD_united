@@ -386,6 +386,7 @@ test('Cloudflare keeps a public shop 404 and exact source while stripping signed
     },
   });
   const shop = await buildIssueDraft(env, cloudflare, observed);
+  assert.equal(shop.notFoundCandidate, true);
   assert.deepEqual(shop.evidence, {
     path: '/store/164',
     method: 'GET',
@@ -424,6 +425,42 @@ test('Cloudflare keeps a public shop 404 and exact source while stripping signed
   );
   assert.match(article.body, /HTTP 500/);
   assert.doesNotMatch(JSON.stringify(article), /signed|token=private|cdn.invalid/);
+});
+
+test('only matching web detail GETs can be suppressed, and a real failure wins over a newer expected response', async (t) => {
+  const message = '존재하지 않는 상점입니다. shopId: 133';
+  const row = {
+    timestamp: observed,
+    worker: { scriptName: 'koin-web' },
+    invocation: { method: 'GET', path: '/store/133', statusCode: 404 },
+    error: { message },
+  };
+  const draft = async (result, title = message) => {
+    t.mock.restoreAll();
+    fixtures(t, {
+      [cfEndpoint]: {
+        success: true,
+        result: { issue: { id: '01234567-89ab-cdef-0123-456789abcdef', service: 'koin-web', status: 'active', title } },
+      },
+      [`${cfEndpoint}/occurrences?per_page=20`]: { success: true, result },
+    });
+    return buildIssueDraft(env, cloudflare, observed);
+  };
+  for (const change of [{ path: '/store/13' }, { path: '/store/133/info' }, { method: 'POST' }, { statusCode: 500 }]) {
+    const other = { ...row, timestamp: observed - 10, invocation: { ...row.invocation, ...change } };
+    const mixed = await draft([row, other]);
+    assert.notEqual(mixed.notFoundCandidate, true);
+    assert.equal(mixed.evidence.at, other.timestamp);
+  }
+  assert.notEqual((await draft([])).notFoundCandidate, true);
+  assert.notEqual((await draft([row], 'Unrelated error')).notFoundCandidate, true);
+  const unknown = { ...row, error: { message: '라우팅 오류' } };
+  assert.notEqual((await draft([unknown], '라우팅 오류')).notFoundCandidate, true);
+  const article = '게시글이 존재하지 않습니다. articleId: 13532';
+  const event = { ...row, invocation: { ...row.invocation, path: '/articles/13532' }, error: { message: article } };
+  assert.equal((await draft([event], article)).notFoundCandidate, true);
+  assert.notEqual((await draft([row, event], 'HttpServerError · HTTP 404')).notFoundCandidate, true);
+  assert.notEqual((await draft([row], article)).notFoundCandidate, true);
 });
 
 test('Sentry falls back to metadata value and reviewed transaction or URL tag without a method', async (t) => {

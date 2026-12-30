@@ -28,6 +28,7 @@ export type IssueDraft = {
   cached: boolean;
   trace?: Trace;
   evidence: IssueEvidence;
+  notFoundCandidate?: true;
 };
 
 const CF_ACCOUNT = 'abe06b869950de952decf9df29c6f1a3';
@@ -407,6 +408,19 @@ function publicTrace(sample: Occurrence, project: 'koin-web' | 'koin-api', failu
   };
 }
 
+// Only these detail loaders translate the corresponding domain error into notFound.
+// An expired occurrence, a generic 404, or a different resource ID is not proof.
+function missingDetail(row: Occurrence): boolean {
+  if (row.method !== 'GET' || row.status !== 404 || !row.path) return false;
+  const match = /^\/(store|articles)\/([1-9]\d{0,7})$/.exec(row.path);
+  if (!match) return false;
+  const [, kind, id] = match;
+  return (
+    row.message ===
+    (kind === 'store' ? `존재하지 않는 상점입니다. shopId: ${id}` : `게시글이 존재하지 않습니다. articleId: ${id}`)
+  );
+}
+
 async function cloudflareDraft(
   env: Env,
   identity: Extract<Identity, { source: 'cloudflare' }>,
@@ -463,9 +477,17 @@ async function cloudflareDraft(
     .sort((a, b) => b.at - a.at);
   const canonicalMessage = safeMessage(title);
   const saved = await storedEvidence(env, identity);
-  const sample = http
-    ? rows.find((row) => row.status === Number(http[1]))
-    : (rows.find((row) => row.matchesTitle) ?? rows.find((row) => row.path && (!saved || row.path === saved.path)));
+  const matchesGroup = (row: Occurrence) => (http ? row.status === Number(http[1]) : row.matchesTitle);
+  let sample =
+    rows.find(matchesGroup) ?? (http ? undefined : rows.find((row) => row.path && (!saved || row.path === saved.path)));
+  let notFoundCandidate = false;
+  if (project === 'koin-web' && sample && matchesGroup(sample) && missingDetail(sample)) {
+    // A newer normal response must not hide an actionable failure in the same group.
+    const detailPath = sample.path;
+    const failure = rows.find((row) => matchesGroup(row) && !missingDetail(row));
+    if (failure) sample = failure;
+    else notFoundCandidate = rows.every((row) => row.path === detailPath && missingDetail(row));
+  }
   const path = sample?.path ?? (!http || !rows.length ? saved?.path : null) ?? null;
   const method = sample?.path ? sample.method : path && saved ? saved.method : (sample?.method ?? null);
   const frames = [...(sample?.frames ?? [])];
@@ -530,6 +552,7 @@ async function cloudflareDraft(
     profile,
     cached,
     evidence,
+    ...(notFoundCandidate ? { notFoundCandidate: true } : {}),
     ...(sample?.path ? { trace: publicTrace(sample, project, failure) } : {}),
   };
 }

@@ -433,6 +433,7 @@ test('only the dedicated issue executor can request drafts, list published issue
     issueEvidence: async (number) =>
       number === 91 ? { status: 'evidence', number, draft: null, nextAfter: null } : { status: 'not-found' },
     confirmIssue: async (receipt, url) => receipt === receiptId && url === issueUrl,
+    suppressIssue: async (receipt) => receipt === receiptId,
   });
   assert.equal((await request({}, h.env.AUTOFIX_EXECUTOR_TOKEN)).status, 401);
   assert.equal((await h.send(executor('/executor/claim', token, { ...base, claimNonce: 'f'.repeat(64) }))).status, 401);
@@ -442,6 +443,12 @@ test('only the dedicated issue executor can request drafts, list published issue
   assert.equal((await request({ action: 'evidence', number: 91, after: 0, sourceId: '123' })).status, 400);
   assert.equal((await request({ action: 'evidence', number: 90, after: 0 })).status, 404);
   assert.equal((await request({ action: 'evidence', number: 91, after: 0 })).status, 200);
+  const skip = { action: 'suppress', receiptId };
+  assert.equal((await request(skip, h.env.AUTOFIX_EXECUTOR_TOKEN)).status, 401);
+  assert.equal((await request({ ...skip, issueUrl })).status, 400);
+  assert.equal((await request({ ...skip, receiptId: 'bad' })).status, 400);
+  assert.equal((await request({ ...skip, receiptId: crypto.randomUUID() })).status, 409);
+  assert.deepEqual(await (await request(skip)).json(), { status: 'suppressed', receiptId });
   assert.equal((await request({ receiptId, issueUrl: 'https://github.com/other/repo/issues/91' })).status, 400);
   assert.equal((await request({ receiptId: crypto.randomUUID(), issueUrl })).status, 409);
   assert.deepEqual(await (await request({ receiptId, issueUrl })).json(), { status: 'published', issueUrl });

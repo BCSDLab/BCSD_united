@@ -178,6 +178,7 @@ test('issue-only registration cannot lease an immediate fix and persists an idem
   const restarted = new AutofixQueue(h.queue.ctx, h.queue.env);
   assert.equal((await restarted.nextIssue()).status, 'idle');
   assert.equal((await restarted.errorStatus(key)).outcome, 'issue-awaiting-receipt');
+  assert.equal(await restarted.suppressIssue(draft.receiptId), false);
   h.db.exec('UPDATE issue_reports SET retry_at=0');
   assert.deepEqual(await restarted.nextIssue(), draft);
   assert.equal((await restarted.nextIssue()).status, 'idle');
@@ -202,6 +203,56 @@ test('issue-only registration cannot lease an immediate fix and persists an idem
     nextAfter: null,
   });
   assert.deepEqual(h.writes, []);
+});
+
+test('confirmed missing resources survive lost suppression replies without new drafts, GitHub URLs or fix jobs', async (t) => {
+  const { queue, db } = harness(t);
+  const scope = { accountId: 'abe06b869950de952decf9df29c6f1a3', policyId: 'b'.repeat(32), workerName: 'koin-web' };
+  const event = { source: 'cloudflare', sourceId: 'c'.repeat(32), project: 'koin-web', app: 'web', scope };
+  const original = `cloudflare/${scope.accountId}/${scope.policyId}/koin-web/${event.sourceId}`;
+  queue.env.ERROR_DELIVERY = 'github-issue';
+  queue.env.CLOUDFLARE_SOURCES = JSON.stringify([{ ...scope, app: 'web' }]);
+  queue.env.CLOUDFLARE_DIAGNOSTICS_TOKEN = 'test-read-token-at-least-32-characters';
+  queue.env.ERROR_SOURCE_BRANCHES = JSON.stringify({
+    'sentry:koin-united-prod': 'main',
+    'cloudflare:koin-web': 'main',
+  });
+  const message = '존재하지 않는 상점입니다. shopId: 133';
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    Response.json({
+      success: true,
+      result: new URL(url).pathname.endsWith('/occurrences')
+        ? [
+            {
+              timestamp: Date.now(),
+              worker: { scriptName: event.project },
+              invocation: { method: 'GET', path: '/store/133', statusCode: 404 },
+              error: { message },
+            },
+          ]
+        : {
+            issue: {
+              id: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
+              service: event.project,
+              status: 'active',
+              title: message,
+            },
+          },
+    }),
+  );
+  await queue.enqueue(event, original);
+  const { receiptId } = await queue.nextIssue();
+  assert.equal(await queue.suppressIssue(crypto.randomUUID()), false);
+  assert.equal(await queue.suppressIssue(receiptId), true);
+  const restarted = new AutofixQueue(queue.ctx, queue.env);
+  assert.equal(await restarted.suppressIssue(receiptId), true);
+  assert.equal(await restarted.confirmIssue(receiptId, 'https://github.com/BCSDLab/BCSD_united/issues/42'), false);
+  assert.equal((await restarted.errorStatus(original)).outcome, 'issue-suppressed');
+  assert.equal(await restarted.enqueue(event, original), 'duplicate');
+  db.exec('UPDATE issue_reports SET retry_at=0');
+  assert.equal((await restarted.nextIssue()).status, 'idle');
+  assert.deepEqual(restarted.listIssues(0).issues, []);
+  assert.equal(await restarted.claim('e'.repeat(64)), null);
 });
 
 test('a policy rotation never invalidates confirmed issues or strands pending deliveries', async (t) => {
