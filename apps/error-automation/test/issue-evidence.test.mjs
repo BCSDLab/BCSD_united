@@ -32,6 +32,16 @@ test('keeps the JS property and public path while masking secrets and personal p
     /private|alice|secret|person@/,
   );
 });
+test('module failures keep real filenames and public routes but never signed query strings', () => {
+  const syntax = "The requested module './StorePage-B6eaYs0y.js' does not provide an export named 't'";
+  assert.equal(safeMessage(syntax), syntax);
+  assert.equal(
+    safeMessage('Unable to preload CSS for https://koreatech.in/assets/Login-Zg10zz2g.css?sig=private'),
+    'Unable to preload CSS for /assets/Login-Zg10zz2g.css',
+  );
+  assert.equal(safeMessage('failed https://evil.invalid/assets/Login-Zg10zz2g.css?sig=private'), 'failed [주소]');
+  assert.equal(safePath('/clubs/26'), '/clubs/26');
+});
 const observed = Date.now() - 30_000;
 const env = {
   SENTRY_ORGANIZATION: 'bcsd',

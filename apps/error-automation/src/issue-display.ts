@@ -3,7 +3,7 @@ import type { App } from './types';
 
 // Display public resource IDs, but not account, payment, conversation or applicant identifiers.
 const RESOURCE =
-  /^\/(?:store\/[1-9]\d{0,7}(?:\/(?:info|reviews|events))?|(?:articles|room)\/[1-9]\d{0,7}|api\/(?:v2\/)?(?:store|articles|room|lands|shops)\/[1-9]\d{0,7}(?:\/(?:info|menus|reviews|events|summary))?)$/;
+  /^\/(?:store\/[1-9]\d{0,7}(?:\/(?:info|reviews|events))?|(?:articles|room|clubs)\/[1-9]\d{0,7}|api\/(?:v2\/)?(?:store|articles|room|lands|shops)\/[1-9]\d{0,7}(?:\/(?:info|menus|reviews|events|summary))?)$/;
 const ROUTE_SEGMENTS = new Set(
   (
     '404 api v2 v3 abtest assign add agree applicants apply articles auth benefitstore bus cafeteria callvan campusinfo ' +
@@ -57,13 +57,28 @@ export function safeFrame(value: unknown, app: App): string | null {
   return `${path}:${line}${column === undefined || column === null ? '' : `:${column}`}`;
 }
 
+// Preserve public bundle filenames referenced by a loader error, but never signed asset URLs.
+const ASSET = /^(?:\/assets\/|\.\/|assets\/)[A-Za-z0-9_.$-]{1,140}\.(?:m?js|css)$/;
+function assetName(input: string) {
+  try {
+    const url = new URL(input);
+    return url.protocol === 'https:' &&
+      ['koreatech.in', 'stage.koreatech.in'].includes(url.hostname) &&
+      ASSET.test(url.pathname)
+      ? url.pathname
+      : '[주소]';
+  } catch {
+    return '[주소]';
+  }
+}
+
 /** Keep provider wording while removing values that could identify people, sessions or credentials. */
 export function safeMessage(value: unknown): string {
   if (typeof value !== 'string') return '';
   return (
     value
       .slice(0, 4000)
-      .replace(/https?:\/\/[^\s<>"'`]+/gi, '[주소]')
+      .replace(/https?:\/\/[^\s<>"'`]+/gi, assetName)
       .replace(/\b(?:Bearer|Basic)\s+[^\s,;]+/gi, '[인증 정보]')
       .replace(/\b(?:authorization|set-cookie|cookie)\s*[:=]\s*[^\r\n]+/gi, '[인증 정보]')
       .replace(
@@ -79,7 +94,9 @@ export function safeMessage(value: unknown): string {
       )
       .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[식별자]')
       .replace(/\b[0-9a-f]{24,}\b/gi, '[식별자]')
-      .replace(/\b(?=[a-zA-Z0-9_.+=-]{32,}\b)(?=[\w.+=-]*\d)[a-zA-Z0-9_.+=-]+/g, '[식별자]')
+      .replace(/\b(?=[a-zA-Z0-9_.+=-]{32,}\b)(?=[\w.+=-]*\d)[a-zA-Z0-9_.+=-]+/g, (part) =>
+        ASSET.test(`./${part}`) ? part : '[식별자]',
+      )
       .replace(
         /\b(?:userId|paymentId|orderId|customerId|accountId|sessionId|requestId)\s*[:=]\s*[^\s,;]+/gi,
         '[식별자]',
@@ -87,7 +104,10 @@ export function safeMessage(value: unknown): string {
       .replace(/\b(?:shopId|roomId|articleId)\s*[:=]\s*(?![1-9][0-9]*\b)[^\s,;]+/gi, '[식별자]')
       .replace(/\b[0-9]{7,}\b/g, '[식별자]')
       .replace(/(?:\+?82[- ]?)?0?1[016789][- ]?\d{3,4}[- ]?\d{4}/g, '[전화번호]')
-      .replace(/\/[A-Za-z0-9_/:.-]+(?:\?[^\s,;)}]+)?/g, (path) => safePath(path) ?? '[경로]')
+      .replace(/(?:\.|assets)?\/[A-Za-z0-9_$/:.-]+(?:\?[^\s,;)}'"]+)?/g, (path) => {
+        const file = path.split('?', 1)[0];
+        return ASSET.test(file) ? file : (safePath(path) ?? '[경로]');
+      })
       .replace(/<[^>]*>/g, '[표시 내용]')
       .replaceAll('<', '‹')
       .replaceAll('>', '›')
