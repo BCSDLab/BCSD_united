@@ -30,7 +30,7 @@ export const DESKTOP_NAVIGATION: DesktopCategory[] = [
   },
   {
     title: '커뮤니티',
-    submenu: getSubmenus(['공지사항', '팀원 모집', '동아리', '쪽지']),
+    submenu: getSubmenus(['공지사항', '팀원 모집', '쪽지']),
   },
   {
     title: '교통',
