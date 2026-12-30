@@ -22,6 +22,7 @@ import { parseSearch } from 'utils/routing/search';
 import { useServerNow } from 'utils/ssr/useServerNow';
 
 import HomeGreeting from './HomeGreeting';
+import TodayNews from './TodayNews';
 import cardStyles from 'components/IndexComponents/IndexStore/StoreCard.module.scss';
 import styles from './MobileHomeRedesign.module.scss';
 
@@ -111,6 +112,8 @@ function MobileHomeRedesign() {
 
         <IndexMobileCafeteria />
       </section>
+
+      <TodayNews />
 
       <section className={styles.section} aria-labelledby="transport-title">
         <SectionHeader titleId="transport-title" title="교통">

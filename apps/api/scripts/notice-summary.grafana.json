@@ -1,0 +1,371 @@
+{
+  "uid": "koin-notice-summary",
+  "title": "KOIN · 공지 요약 사용량",
+  "tags": ["koin", "notice-summary"],
+  "timezone": "Asia/Seoul",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "GPT-6 Luna 표준 단가",
+      "type": "link",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+      "targetBlank": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "오늘 요약 완료",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "secprom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koin_notice_today_summaries{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "오늘 요약 완료",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미확인",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "오늘 측정 토큰",
+      "description": "입력에는 캐시 읽기 토큰이 포함됩니다. 사용량 정보가 없는 호출은 제외합니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "secprom"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koin_notice_today_input{job=\"node\",host=\"rocky-desktop\"} + koin_notice_today_output{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "오늘 측정 토큰",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미확인",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "오늘 API 환산액 · 추정",
+      "description": "GPT-6 Luna 표준 단가(입력 $0.10, 캐시 입력 $0.01, 출력 $0.50 / 100만 토큰). Codex 실청구액이 아닙니다. 사용량 정보가 불완전하면 표시하지 않습니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "secprom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koin_notice_today_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "오늘 API 환산액 · 추정",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 6,
+          "noValue": "미확인",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "마지막 공지 동기화 이후",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "secprom"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - koin_notice_sync_timestamp_seconds{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "마지막 공지 동기화 이후",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "noValue": "미확인",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "하루 누적 토큰 · 캐시 입력은 전체 입력의 일부",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "secprom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koin_notice_today_input{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "입력"
+        },
+        {
+          "refId": "B",
+          "expr": "koin_notice_today_cached{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "캐시 입력"
+        },
+        {
+          "refId": "C",
+          "expr": "koin_notice_today_output{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "출력"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 8,
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "요약 시도 및 모델 호출 · 한국 시간 자정 기준",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "secprom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koin_notice_today_summaries{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "완료"
+        },
+        {
+          "refId": "B",
+          "expr": "koin_notice_today_failures{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "실패"
+        },
+        {
+          "refId": "C",
+          "expr": "koin_notice_today_skipped{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "본문 없음"
+        },
+        {
+          "refId": "D",
+          "expr": "koin_notice_today_calls{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "모델 호출"
+        },
+        {
+          "refId": "E",
+          "expr": "koin_notice_today_unmetered{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "토큰 미확인 호출"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 8,
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "하루 누적 API 환산액 · 실청구액 아님",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "secprom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koin_notice_today_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "추정 USD"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 6,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 8,
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { listNotices, readNoticeSource, type Notice } from './feed';
+
+const notice: Notice = {
+  id: 22184,
+  boardId: 5,
+  title: '장학금 안내',
+  registeredAt: '2026-12-30',
+  updatedAt: '2026-12-30 20:22:55',
+  hit: 45,
+};
+const row = (changes: Record<string, unknown> = {}) => ({
+  id: notice.id,
+  board_id: notice.boardId,
+  title: notice.title,
+  hit: notice.hit,
+  registered_at: notice.registeredAt,
+  updated_at: notice.updatedAt,
+  is_reported: false,
+  ...changes,
+});
+const page = (rows: unknown[], changes: Record<string, unknown> = {}) => ({
+  articles: rows,
+  total_count: 51,
+  current_count: rows.length,
+  total_page: 2,
+  current_page: 1,
+  ...changes,
+});
+const detail = (changes: Record<string, unknown> = {}) => ({
+  id: notice.id,
+  board_id: notice.boardId,
+  title: notice.title,
+  registered_at: notice.registeredAt,
+  updated_at: notice.updatedAt,
+  author: '취창업지원팀',
+  content:
+    '<html><head><title>일반공지사항</title><script>base64Payload()</script></head><div class="bc-s-post-ctnt-area"><p>신청 기간: 1월 4일 ~ 2월 5일</p><p>장학금 10만 원</p></div></html>',
+  hit: 46,
+  ai_summary: { items: [{ text: '오래된 요약' }] },
+  url: 'https://evil.test/other-page',
+  attachments: [{ url: 'https://evil.test/attachment.pdf' }],
+  ...changes,
+});
+const reply = (value: unknown, status = 200) =>
+  new Response(JSON.stringify(value), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+const reader = (value: unknown) => (async () => reply(value)) as typeof fetch;
+
+test('aggregate list keeps observed public boards, hit and page boundary, not private or malformed rows', async () => {
+  const rows = [
+    row(),
+    row({ id: 22167, board_id: 6 }),
+    row({ id: 22000, board_id: 7 }),
+    row({ id: 19000, board_id: 8 }),
+    row({ id: 18000, board_id: 9 }),
+    row({ id: 21000, board_id: 12 }),
+    row({ id: 2, board_id: 14 }),
+    row({ id: 3, board_id: 1 }),
+    row({ id: -1 }),
+    row({ id: 5, hit: -3 }),
+    row({ id: 6, is_reported: true }),
+    row({ id: 7, title: ' ' }),
+    row({ id: 8, registered_at: 'bad' }),
+  ];
+  let requested = '';
+  const read = (async (url: string | URL | Request, init?: RequestInit & { credentials?: string }) => {
+    requested = String(url);
+    assert.equal(init?.redirect, 'error');
+    assert.equal(init?.credentials, 'omit');
+    return reply(page(rows));
+  }) as typeof fetch;
+  const first = await listNotices(1, read);
+  assert.equal(requested, 'https://api.koreatech.in/articles?boardId=4&page=1&limit=50');
+  assert.deepEqual(
+    first.notices.map((item) => item.boardId),
+    [5, 6, 7, 8, 9, 12],
+  );
+  assert.deepEqual(first.notices[0], notice);
+  assert.equal(first.hasMore, true);
+  const last = await listNotices(2, reader(page([row()], { current_page: 2, total_count: 51 })));
+  assert.equal(last.hasMore, false);
+  const beyond = await listNotices(3, reader(page([], { current_page: 3, current_count: 0 })));
+  assert.equal(beyond.hasMore, false);
+});
+
+test('pagination and business failures do not masquerade as an empty terminal page', async () => {
+  await assert.rejects(listNotices(0, reader(page([]))), /Invalid notice page/);
+  await assert.rejects(listNotices(1.5, reader(page([]))), /Invalid notice page/);
+  await assert.rejects(
+    listNotices(1, reader({ articles: [], total_page: '2', current_page: 1 })),
+    /invalid pagination/,
+  );
+  await assert.rejects(listNotices(1, reader(page([row()], { current_page: 2 }))), /invalid pagination/);
+  await assert.rejects(listNotices(1, reader({ code: 'UNAUTHORIZED', message: 'secret' })), /invalid pagination/);
+  await assert.rejects(listNotices(1, (async () => reply({ message: 'private' }, 403)) as typeof fetch), /unavailable/);
+});
+
+test('detail extracts actual Korean notice region, ignoring portal head, scripts, summary and attachments', async () => {
+  const source = await readNoticeSource(notice, reader(detail()));
+  assert.equal(source.articleId, notice.id);
+  assert.equal(source.contentText, '신청 기간: 1월 4일 ~ 2월 5일 장학금 10만 원');
+  assert.equal(source.content, source.contentText);
+  assert.equal(source.title, notice.title);
+  assert.deepEqual(source.attachments, []);
+  assert.deepEqual(source.attachmentTexts, []);
+  assert.equal(source.hasTemporaryAttachmentFailure, false);
+  assert.match(source.fingerprint, /^[0-9a-f]{64}$/);
+});
+
+test('detail identity mismatch, private board, or failed detail cannot be accepted', async () => {
+  await assert.rejects(readNoticeSource({ ...notice, id: -1 }, reader(detail())), /Invalid notice identity/);
+  await assert.rejects(readNoticeSource({ ...notice, boardId: 14 }, reader(detail())), /Invalid notice identity/);
+  await assert.rejects(readNoticeSource(notice, reader(detail({ id: 99 }))), /identity or content changed/);
+  await assert.rejects(readNoticeSource(notice, reader(detail({ board_id: 14 }))), /identity or content changed/);
+  await assert.rejects(readNoticeSource(notice, reader(detail({ content: null }))), /identity or content changed/);
+  await assert.rejects(readNoticeSource(notice, reader({ code: 'AUTH_REQUIRED' })), /identity or content changed/);
+  assert.equal(
+    (await readNoticeSource(notice, reader(detail({ content: '<script>no notice</script>' })))).contentText,
+    '',
+  );
+});
+
+test('fingerprint tracks edited title and body but not read counters, metadata or markup churn', async () => {
+  const first = await readNoticeSource(notice, reader(detail()));
+  const counters = await readNoticeSource(
+    notice,
+    reader(
+      detail({
+        hit: 1000,
+        updated_at: '2026-12-31 00:00:01',
+        ai_summary: { text: 'different' },
+        content:
+          '<html><head><script>var changed = "base64";</script></head><div class="bc-s-post-ctnt-area">신청 기간: 1월 4일 ~ 2월 5일 <span>장학금 10만 원</span></div></html>',
+      }),
+    ),
+  );
+  assert.equal(counters.fingerprint, first.fingerprint);
+  assert.notEqual(
+    (await readNoticeSource(notice, reader(detail({ title: '장학금 안내 수정' })))).fingerprint,
+    first.fingerprint,
+  );
+  assert.notEqual(
+    (await readNoticeSource(notice, reader(detail({ content: '<p>신청 기간: 1월 5일 ~ 2월 5일</p>' })))).fingerprint,
+    first.fingerprint,
+  );
+});
+
+test('Unicode entities and canonically equivalent text hash identically', async () => {
+  const a = await readNoticeSource(
+    notice,
+    reader(detail({ title: 'Café 장학금', content: '<p>신청&nbsp;안내 &amp; Café</p>' })),
+  );
+  const b = await readNoticeSource(
+    notice,
+    reader(detail({ title: 'Café 장학금', content: '<p>신청 안내 &amp; Café</p>' })),
+  );
+  assert.equal(a.contentText, '신청 안내 & Café');
+  assert.equal(a.fingerprint, b.fingerprint);
+});
+
+test('standalone content URL follows only static KOIN domain policy and never article links or attachments', async () => {
+  const urls: string[] = [];
+  const read = (async (url: string | URL | Request) => {
+    urls.push(String(url));
+    if (urls.length === 1)
+      return reply(detail({ content: 'https://static.koreatech.in/articles/content/board_5/22184.txt' }));
+    return new Response('<p>추가 모집: 12월 30일</p>', { headers: { 'content-type': 'text/html' } });
+  }) as typeof fetch;
+  const source = await readNoticeSource(notice, read);
+  assert.deepEqual(urls, [
+    'https://api.koreatech.in/v2/articles/22184',
+    'https://static.koreatech.in/articles/content/board_5/22184.txt',
+  ]);
+  assert.equal(source.contentText, '추가 모집: 12월 30일');
+  for (const content of [
+    'https://static.koreatech.in.evil.test/page',
+    'https://static.koreatech.in@evil.test/page',
+    'http://static.koreatech.in/page',
+    'https://user:password@static.koreatech.in/page',
+    'https://evil.test/page',
+    'https://static.koreatech.in/other-page',
+    'https://admin.koreatech.in/articles/content/board_5/test.txt',
+    'https://static.koreatech.in/articles/content/board_5/foo.txt?secret=test',
+    'data:text/html;base64,SGVsbG8=',
+  ]) {
+    let calls = 0;
+    await assert.rejects(
+      readNoticeSource(notice, (async () => {
+        calls++;
+        return reply(detail({ content }));
+      }) as typeof fetch),
+      /not allowed/,
+    );
+    assert.equal(calls, 1);
+  }
+});
+
+test('bounded responses reject redirects, unexpected media, oversize streams, and sanitize provider errors', async () => {
+  const redirect = (async () =>
+    new Response(null, { status: 302, headers: { location: 'https://evil.test' } })) as typeof fetch;
+  await assert.rejects(readNoticeSource(notice, redirect), /unavailable/);
+  const spoofed = (async () => {
+    const response = reply(detail());
+    Object.defineProperty(response, 'url', { value: 'https://evil.test/captured' });
+    return response;
+  }) as typeof fetch;
+  await assert.rejects(readNoticeSource(notice, spoofed), /unavailable/);
+  const media = (async () =>
+    new Response('<h1>Login</h1>', { headers: { 'content-type': 'text/html' } })) as typeof fetch;
+  await assert.rejects(readNoticeSource(notice, media), /unexpected media type/);
+  const hugeHeader = (async () =>
+    new Response('{}', {
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(17 * 1024 * 1024),
+      },
+    })) as typeof fetch;
+  await assert.rejects(readNoticeSource(notice, hugeHeader), /size limit/);
+  const streaming = (async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(17 * 1024 * 1024));
+          controller.close();
+        },
+      }),
+      { headers: { 'content-type': 'application/json' } },
+    )) as typeof fetch;
+  await assert.rejects(readNoticeSource(notice, streaming), /within limits/);
+  await assert.rejects(
+    readNoticeSource(notice, (async () => {
+      throw new Error('private token secret');
+    }) as typeof fetch),
+    (error: Error) => !error.message.includes('secret') && /request failed/.test(error.message),
+  );
+});
+
+test('large legacy portal scripts do not enter prompt text or fingerprint', async () => {
+  const html = `<html><head><script>${'A'.repeat(4_200_000)}</script></head><div class="bc-s-post-ctnt-area"><p>대상: 재학생</p></div></html>`;
+  const source = await readNoticeSource(notice, reader(detail({ content: html })));
+  assert.equal(source.contentText, '대상: 재학생');
+  assert.equal(source.content?.length, 7);
+});

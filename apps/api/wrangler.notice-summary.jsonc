@@ -1,0 +1,19 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "koin-notice-summary",
+  "main": "src/notice-summary/worker.ts",
+  "compatibility_date": "2026-12-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "secrets": { "required": ["NOTICE_EXECUTOR_TOKEN"] },
+  "observability": { "enabled": true, "logs": { "invocation_logs": false }, "traces": { "enabled": true } },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "koin-api-import-20261029",
+      "database_id": "d84f0d7c-a82e-4d18-ad07-50b675fa2abf",
+      "migrations_dir": "drizzle",
+    },
+  ],
+}
