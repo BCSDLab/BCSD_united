@@ -221,6 +221,27 @@ test('a remaining Korean term is translated once without altering deadlines or t
   );
 });
 
+test('a voucher amount cannot turn into a number of recipients; real headcounts and date commas are valid', async () => {
+  const plan = prepareEnglish(
+    'Awards',
+    '<p>설문 참여 학생 중 추첨을 통해 10,000원권을 지급합니다.</p><p>학생 25명을 선발합니다.</p><p>2026년 12월 9일부터 신청하세요.</p>',
+    [],
+  );
+  const guesses = [
+    'Ten students will receive 10,000-won vouchers.',
+    'Twenty-five students will be selected.',
+    'Starting December 9, 2026, applicants may register.',
+  ];
+  assert.throws(() => finishEnglish(plan, [JSON.stringify(guesses)]), /invalid: headcount/);
+  const result = await translateEnglish(plan, async (prompt) => {
+    if (JSON.parse(prompt.user).texts.length === 3) return JSON.stringify(guesses);
+    return JSON.stringify(['Survey participants will be entered into a drawing for a 10,000-won voucher.']);
+  });
+  assert.match(result.content, /drawing for a 10,000-won voucher/);
+  assert.match(result.content, /Twenty-five students/);
+  assert.doesNotMatch(result.content, /Ten students/);
+});
+
 test('whole JSON fences are accepted, but model markup and injection text stay inert', () => {
   const plan = prepareEnglish('제목', '<p>내용</p>', []);
   const translated = JSON.stringify(['Title <script>alert(1)</script>', 'Content </p><script>alert(1)</script>']);
