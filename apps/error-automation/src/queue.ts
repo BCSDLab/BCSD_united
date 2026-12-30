@@ -24,6 +24,9 @@ import {
   validateReview,
   publishPullRequest,
   reviewComment,
+  publishReviewComment,
+  isPublisherComment,
+  reviewMarker,
 } from './pull-request';
 import type {
   Env,
@@ -1005,7 +1008,7 @@ export class AutofixQueue extends DurableObject<Env> {
       await this.scheduleAlarm();
       await this.ctx.storage.sync();
       try {
-        await github(this.env, token, `/issues/${job.pullNumber}/comments`, 'POST', { body: safe });
+        await publishReviewComment(this.env, token, job.pullNumber, safe);
         const current = this.ctx.storage.sql
           .exec<{ status: Status }>('SELECT status FROM jobs WHERE run_id = ?', runId)
           .toArray()[0];
@@ -1121,41 +1124,29 @@ export class AutofixQueue extends DurableObject<Env> {
       outcome = { status: 'pending-checks', reason: 'GitHub 응답을 확인할 수 없어 제한 시간 내에 재확인합니다.' };
     }
     const id = /#issuecomment-([1-9][0-9]*)$/.exec(published.commentUrl)?.[1];
-    const marker = `<!-- pr-auto-merge:${job.pullNumber}:${job.headSha}:${job.baseSha}:${proof.manifestSha256} -->`;
     const report = `### 자동 merge\n\n- ${outcome.status}: ${outcome.reason}\n`;
-    let updated = false;
-    if (id) {
-      try {
-        const token = await installationToken(this.env, 'publish');
-        await github(this.env, token, `/issues/comments/${id}`, 'PATCH', {
-          body: `${reviewComment(job, review, manifest, proof, published.publishedHeadSha)}\n${report}`,
-        });
-        updated = true;
-      } catch {
-        // A follow-up marker comment is the fallback if GitHub refuses to edit the review comment.
-      }
-    }
-    if (!updated) {
-      try {
-        const token = await installationToken(this.env, 'publish');
-        const comments = await github<
-          { body?: string; user?: { login?: string; type?: string }; performed_via_github_app?: { id?: number } }[]
-        >(this.env, token, `/issues/${job.pullNumber}/comments?per_page=100`);
-        if (
-          !comments.some(
-            (comment) =>
-              comment.body?.includes(marker) &&
-              comment.user?.login === 'bcsd-united-error-publisher[bot]' &&
-              comment.user.type === 'Bot' &&
-              comment.performed_via_github_app?.id === 5522353,
-          )
-        )
-          await github(this.env, token, `/issues/${job.pullNumber}/comments`, 'POST', {
-            body: `${marker}\n\n${report}`,
-          });
-      } catch {
-        // The authenticated durable receipt remains available when GitHub comments are unavailable.
-      }
+    if (!id) return { ...outcome, reason: `${outcome.reason} 기존 리뷰 댓글 ID를 확인할 수 없습니다.` };
+    try {
+      const token = await installationToken(this.env, 'publish');
+      const comment = await github<{
+        body?: unknown;
+        user?: { login?: unknown; type?: unknown };
+        performed_via_github_app?: { id?: unknown } | null;
+      }>(this.env, token, `/issues/comments/${id}`);
+      if (
+        !isPublisherComment(comment) ||
+        typeof comment.body !== 'string' ||
+        !comment.body.startsWith(reviewMarker(job, proof))
+      )
+        return outcome;
+      await github(this.env, token, `/issues/comments/${id}`, 'PATCH', {
+        body: `${reviewComment(job, review, manifest, proof, published.publishedHeadSha)}\n${report}`,
+      });
+    } catch {
+      return {
+        ...outcome,
+        reason: `${outcome.reason} 기존 리뷰 댓글 갱신에 실패했으며 새 댓글은 생성하지 않았습니다.`,
+      };
     }
     return outcome;
   }
