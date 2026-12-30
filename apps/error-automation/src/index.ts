@@ -847,6 +847,22 @@ async function executorRequest(request: Request, env: Env, url: URL): Promise<Re
       return Response.json(await stub.nextIssue(), { headers: { 'Cache-Control': 'no-store' } });
     }
     if (
+      keys === 'action,after,executorId,number,version' &&
+      data.action === 'evidence' &&
+      typeof data.number === 'number' &&
+      Number.isSafeInteger(data.number) &&
+      data.number > 0 &&
+      typeof data.after === 'number' &&
+      Number.isSafeInteger(data.after) &&
+      data.after >= 0
+    ) {
+      const result = await stub.issueEvidence(data.number, data.after);
+      return Response.json(result, {
+        status: result.status === 'not-found' ? 404 : 200,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+    if (
       keys === 'action,after,executorId,version' &&
       data.action === 'list' &&
       typeof data.after === 'number' &&

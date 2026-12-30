@@ -1,6 +1,6 @@
 import { configuration, identityKey, validateIdentity } from './index';
 import { buildIssueDraft } from './issue-evidence';
-import type { App, Env } from './types';
+import type { App, Env, Identity } from './types';
 
 const ISSUE_PREFIX = 'https://github.com/BCSDLab/BCSD_united/issues/';
 const PAGE_SIZE = 50;
@@ -24,6 +24,65 @@ export function initializeIssueReports(sql: SqlStorage) {
   if (!columns.has('retry_at')) sql.exec('ALTER TABLE issue_reports ADD COLUMN retry_at INTEGER');
   // A single GitHub report may represent multiple provider groups from the same request.
   sql.exec('CREATE INDEX IF NOT EXISTS issue_receipts ON issue_reports(receipt_id)');
+}
+
+// Only previously authenticated rows may use their original policy after rotation.
+// The account, Worker, application and complete immutable key must still match.
+function storedIdentity(env: Env, key: string, raw: string | null): Identity {
+  const config = configuration(env);
+  const [source, account, policy, worker, sourceId] = key.split('/');
+  const candidate = raw ? JSON.parse(raw) : null;
+  if (source !== 'cloudflare') {
+    const identity = validateIdentity(candidate, config);
+    if (identityKey(identity) !== key) throw new Error('Unexpected issue identity');
+    return identity;
+  }
+  const registered = config.cloudflare.find((s) => s.accountId === account && s.workerName === worker);
+  if (!registered || !/^[0-9a-f]{32}$/.test(policy)) throw new Error('Cloudflare source no longer registered');
+  // Historical grouped reports predate the jobs table entry for the same identity.
+  const identity = validateIdentity(
+    candidate ?? {
+      source,
+      sourceId,
+      project: worker,
+      app: registered.app,
+      scope: { accountId: account, policyId: policy, workerName: worker },
+    },
+    { ...config, cloudflare: [{ ...registered, policyId: policy }] },
+  );
+  if (identityKey(identity) !== key) throw new Error('Unexpected issue identity');
+  return identity;
+}
+
+/** One confirmed report at a time. The caller can neither supply a provider URL nor enumerate unreported errors. */
+export async function issueEvidence(env: Env, sql: SqlStorage, number: number, after: number) {
+  const rows = sql
+    .exec<{
+      cursor: number;
+      identity_key: string;
+      identity: string | null;
+      observed: number;
+      receipt_id: string;
+    }>(
+      `SELECT r.rowid AS cursor,r.identity_key,j.identity,coalesce(j.enqueued_at,r.started_at) AS observed,r.receipt_id
+      FROM issue_reports r LEFT JOIN jobs j USING(identity_key)
+      WHERE r.issue_url=? AND r.rowid>? AND r.receipt_id IS NOT NULL ORDER BY r.rowid LIMIT 2`,
+      `${ISSUE_PREFIX}${number}`,
+      after,
+    )
+    .toArray();
+  const row = rows[0];
+  if (!row) return { status: 'not-found' };
+  const identity = storedIdentity(env, row.identity_key, row.identity);
+  const draft = await buildIssueDraft(env, identity, row.observed);
+  const marker = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(row.receipt_id)));
+  return {
+    status: 'evidence',
+    number,
+    marker: Array.from(marker, (b) => b.toString(16).padStart(2, '0')).join(''),
+    draft,
+    nextAfter: rows.length > 1 ? row.cursor : null,
+  };
 }
 
 /** One durable reservation before handing a sanitized draft to the separate GitHub writer. */
@@ -65,8 +124,7 @@ export async function nextIssue(env: Env, storage: DurableObjectStorage) {
     .toArray()[0];
   if (!row) return { status: 'idle' };
   const key = row.identity_key;
-  const identity = validateIdentity(JSON.parse(row.identity), configuration(env));
-  if (identityKey(identity) !== key) throw new Error('Unexpected issue identity');
+  const identity = storedIdentity(env, key, row.identity);
   const finish = (outcome: 'issue-ambiguous' | 'issue-published' | 'issue-suppressed') => {
     sql.exec(
       "UPDATE jobs SET status=?, outcome=?, deadline_at=NULL WHERE identity_key=? AND status='queued'",

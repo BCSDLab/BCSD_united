@@ -430,12 +430,18 @@ test('only the dedicated issue executor can request drafts, list published issue
   h.env.AUTOFIX_QUEUE.getByName = () => ({
     nextIssue: async () => ({ status: 'idle' }),
     listIssues: async (after) => ({ status: 'published-issues', issues: [], nextAfter: null, after }),
+    issueEvidence: async (number) =>
+      number === 91 ? { status: 'evidence', number, draft: null, nextAfter: null } : { status: 'not-found' },
     confirmIssue: async (receipt, url) => receipt === receiptId && url === issueUrl,
   });
   assert.equal((await request({}, h.env.AUTOFIX_EXECUTOR_TOKEN)).status, 401);
   assert.equal((await h.send(executor('/executor/claim', token, { ...base, claimNonce: 'f'.repeat(64) }))).status, 401);
   assert.equal((await request({ report: { ids: ['untrusted'] } })).status, 400);
   assert.equal((await request({ action: 'list', after: -1 })).status, 400);
+  assert.equal((await request({ action: 'evidence', number: 91, after: 0 }, h.env.AUTOFIX_EXECUTOR_TOKEN)).status, 401);
+  assert.equal((await request({ action: 'evidence', number: 91, after: 0, sourceId: '123' })).status, 400);
+  assert.equal((await request({ action: 'evidence', number: 90, after: 0 })).status, 404);
+  assert.equal((await request({ action: 'evidence', number: 91, after: 0 })).status, 200);
   assert.equal((await request({ receiptId, issueUrl: 'https://github.com/other/repo/issues/91' })).status, 400);
   assert.equal((await request({ receiptId: crypto.randomUUID(), issueUrl })).status, 409);
   assert.deepEqual(await (await request({ receiptId, issueUrl })).json(), { status: 'published', issueUrl });

@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { parseErrorMonitorSnapshot, type ErrorMonitorSnapshot } from '@koin/telemetry/monitor';
 import { autoMergePullRequest, type AutoMergeOutcome } from './auto-merge';
 import { prepare } from './prepare';
-import { confirmIssue, initializeIssueReports, listIssues, nextIssue } from './issue-publisher';
+import { confirmIssue, initializeIssueReports, issueEvidence, listIssues, nextIssue } from './issue-publisher';
 import { prepareRequest, requestKey, validateRequest, validateRequestVerification } from './request';
 import { classifyFailure, failureMarker, storedFailureCode } from './failure';
 import { redact } from './index';
@@ -532,6 +532,10 @@ export class AutofixQueue extends DurableObject<Env> {
 
   listIssues(after: number) {
     return listIssues(this.env, this.ctx.storage.sql, after);
+  }
+
+  issueEvidence(number: number, after: number) {
+    return issueEvidence(this.env, this.ctx.storage.sql, number, after);
   }
 
   async alarm(): Promise<void> {

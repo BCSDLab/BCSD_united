@@ -188,6 +188,12 @@ test('issue-only registration cannot lease an immediate fix and persists an idem
   assert.equal((await restarted.errorStatus(key)).issueUrl, url);
   assert.equal(h.db.prepare('SELECT draft FROM issue_reports').get().draft, null);
   assert.equal((await restarted.errorStatus(key)).outcome, 'issue-published');
+  const details = await restarted.issueEvidence(42, 0);
+  assert.match(details.marker, /^[a-f0-9]{64}$/);
+  assert.equal(details.nextAfter, null);
+  assert.equal(details.draft.evidence.frames[0].includes('apps/web/src/bug.ts:42'), true);
+  assert.equal(JSON.stringify(details).includes(draft.receiptId), false);
+  assert.deepEqual(await restarted.issueEvidence(43, 0), { status: 'not-found' });
   assert.equal(await restarted.enqueue(identity, key), 'duplicate');
   assert.equal(await restarted.claim('d'.repeat(64)), null);
   assert.deepEqual(restarted.listIssues(0), {
@@ -226,6 +232,38 @@ test('a policy rotation never invalidates confirmed issues or strands pending de
     { number: 42, source: 'sentry', app: 'web', project: identity.project },
     { number: 43, source: 'cloudflare', app: 'web', project: 'koin-web' },
   ]);
+});
+
+test('queued Cloudflare alerts survive policy rotation but never cross the registered account or worker', async (t) => {
+  const { queue, db } = harness(t);
+  const accountId = 'abe06b869950de952decf9df29c6f1a3',
+    policyId = 'b'.repeat(32);
+  const project = 'koin-web';
+  const id = 'c'.repeat(32);
+  const scope = { accountId, policyId, workerName: project };
+  const event = { source: 'cloudflare', sourceId: id, project, app: 'web', scope };
+  const original = `cloudflare/${accountId}/${policyId}/${project}/${id}`;
+  queue.env.ERROR_DELIVERY = 'github-issue';
+  queue.env.CLOUDFLARE_SOURCES = JSON.stringify([{ ...scope, policyId: 'f'.repeat(32), app: 'web' }]);
+  queue.env.CLOUDFLARE_DIAGNOSTICS_TOKEN = 'test-read-token-at-least-32-characters';
+  queue.env.ERROR_SOURCE_BRANCHES = JSON.stringify({
+    'sentry:koin-united-prod': 'main',
+    'cloudflare:koin-web': 'main',
+  });
+  await queue.enqueue(event, original);
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(new URL(url).hostname, 'api.cloudflare.com');
+    return Response.json({
+      success: true,
+      result: { issue: { id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', service: project, status: 'resolved' } },
+    });
+  });
+  assert.equal((await queue.nextIssue()).status, 'suppressed');
+  assert.equal((await queue.errorStatus(original)).outcome, 'issue-suppressed');
+  const foreign = original.replace(accountId, '9'.repeat(32));
+  await queue.enqueue({ ...event, scope: { ...scope, accountId: '9'.repeat(32) } }, foreign);
+  await assert.rejects(queue.nextIssue(), /no longer registered/);
+  assert.equal(db.prepare('SELECT count(*) n FROM issue_reports').get().n, 0);
 });
 
 test('cutover recovers only unclaimed alerts, not held or failed jobs, and honors prior manual issue receipts', async (t) => {

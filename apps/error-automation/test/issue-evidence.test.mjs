@@ -14,6 +14,24 @@ registerHooks({
   },
 });
 const { buildIssueDraft } = await import('../src/issue-evidence.ts');
+const { safeMessage, safePath } = await import('../src/issue-display.ts');
+
+test('keeps the JS property and public path while masking secrets and personal path parameters', () => {
+  assert.equal(
+    safeMessage("Cannot read properties of undefined (reading 'map')"),
+    "Cannot read properties of undefined (reading 'map')",
+  );
+  assert.equal(safePath('/store/21/reviews?email=secret@example.test'), '/store/21/reviews');
+  assert.equal(safePath('/api/v2/shops/164'), '/api/v2/shops/164');
+  assert.equal(safePath('/auth/modifyinfo'), '/auth/modifyinfo');
+  assert.equal(safePath('/callvan/111/report/456'), '/callvan/:id/report/:id');
+  assert.equal(safePath('/order/cancel/very-sensitive'), '/order/cancel/:paymentId');
+  assert.equal(safePath('/chat?roomId=private'), '/chat');
+  assert.doesNotMatch(
+    safeMessage('실패 access_token=private 이메일 person@example.org Cookie: user=alice; foo=secret'),
+    /private|alice|secret|person@/,
+  );
+});
 const observed = Date.now() - 30_000;
 const env = {
   SENTRY_ORGANIZATION: 'bcsd',
@@ -63,14 +81,22 @@ const sentryEvent = {
   sdk: { name: 'sentry.javascript.react' },
   groupID: '123',
   eventID: 'f'.repeat(32),
+  dateCreated: new Date(observed).toISOString(),
   entries: [
-    { type: 'request', data: { method: 'GET', url: 'https://koreatech.in/api/image?user=secret@example.com' } },
+    {
+      type: 'request',
+      data: {
+        url: 'https://koreatech.in/store/164/info?user=secret@example.com',
+        response: { status_code: '404' },
+      },
+    },
     {
       type: 'exception',
       data: {
         values: [
           {
-            value: 'user secret@example.com <script>',
+            type: 'Error',
+            value: '존재하지 않는 상점입니다. shopId: 164 secret@example.com <script>',
             stacktrace: {
               frames: [
                 { filename: 'src/components/Image.tsx', lineNo: 42, inApp: true, context_line: 'private-token' },
@@ -84,7 +110,7 @@ const sentryEvent = {
   ],
 };
 
-test('Sentry draft retains reviewed route and known source line but no provider prose or identifiers', async (t) => {
+test('Sentry retains an actual public pathname without inventing a method and redacts exception values', async (t) => {
   const seen = fixtures(t, {
     [sentryEndpoint]: {
       id: 123,
@@ -92,6 +118,9 @@ test('Sentry draft retains reviewed route and known source line but no provider 
       status: 'unresolved',
       title: 'private title @secret@example.com',
       metadata: { type: 'TypeError' },
+      firstSeen: new Date(observed - 86_400_000).toISOString(),
+      lastSeen: new Date(observed).toISOString(),
+      count: '30',
     },
     [`${sentryEndpoint}events/latest/`]: sentryEvent,
   });
@@ -100,10 +129,22 @@ test('Sentry draft retains reviewed route and known source line but no provider 
   assert.equal(draft.cached, false);
   assert.equal(draft.trace, undefined);
   assert.match(draft.body, /^## Sentry · koin-united-prod\n/);
-  assert.match(draft.title, /GET \/api\/image 브라우저 TypeError/);
+  assert.deepEqual(draft.evidence, {
+    path: '/store/164/info',
+    method: null,
+    status: 404,
+    message: '존재하지 않는 상점입니다. shopId: 164 [이메일] [표시 내용]',
+    frames: ['apps/web/src/components/Image.tsx:42'],
+    at: observed,
+  });
+  assert.match(draft.title, /\/store\/164\/info 존재하지 않는 상점입니다\. shopId: 164/);
   assert.match(draft.body, /apps\/web\/src\/components\/Image\.tsx:42/);
-  assert.match(draft.body, /GET \/api\/image/);
-  assert.doesNotMatch(draft.title + draft.body, /123|private|secret|https?:|@|[<>]|context_line|private-token/);
+  assert.match(draft.body, /```text\n존재하지 않는 상점입니다\. shopId: 164 \[이메일\]/);
+  assert.match(draft.body, /응답 상태: HTTP 404/);
+  assert.match(draft.body, /누적 발생: 30건/);
+  assert.match(draft.body, /최초 발생: .* KST/);
+  assert.match(draft.body, /최근 발생: .* KST/);
+  assert.doesNotMatch(draft.title + draft.body, /GET \/store|private|secret|https?:|@|[<>]|context_line|private-token/);
   assert.deepEqual(seen, [sentryEndpoint, `${sentryEndpoint}events/latest/`]);
 });
 
@@ -116,6 +157,14 @@ test('a confirmed unresolved Sentry issue still gets a report when the event has
   assert.match(draft.body, /## Sentry · koin-united-prod/);
   assert.match(draft.body, /확인된 앱 소스 위치: 없음/);
   assert.match(draft.body, /확인된 요청 경로: 없음/);
+  assert.deepEqual(draft.evidence, {
+    path: null,
+    method: null,
+    status: null,
+    message: '브라우저 오류',
+    frames: [],
+    at: null,
+  });
 });
 
 test('Sentry withholds unreviewed URLs and paths', async (t) => {
@@ -147,6 +196,8 @@ test('Sentry withholds unreviewed URLs and paths', async (t) => {
   const draft = await buildIssueDraft(env, sentry, observed);
   assert.match(draft.body, /요청 경로: 없음/);
   assert.match(draft.body, /소스 위치: 없음/);
+  assert.deepEqual(draft.evidence.path, null);
+  assert.deepEqual(draft.evidence.frames, []);
   assert.doesNotMatch(draft.title + draft.body, /evil|private|@|https?:|[<>]/);
 });
 
@@ -194,6 +245,10 @@ test('Cloudflare filters foreign samples and projects only numeric trace events'
           timestamp: observed,
           worker: { scriptName: 'koin-web', scriptVersion: { id: 'private-provider-id' } },
           invocation: { method: 'GET', path: '/api/image', statusCode: 502, id: 'private-request' },
+          error: {
+            message: '이미지를 불러올 수 없습니다.',
+            stack: 'at image (apps/web/src/utils/ts/apiClient.ts:337:12)',
+          },
           trail,
         },
         {
@@ -207,6 +262,14 @@ test('Cloudflare filters foreign samples and projects only numeric trace events'
   const draft = await buildIssueDraft(env, cloudflare, observed);
   assert.equal(draft.profile, 'image');
   assert.equal(draft.cached, true);
+  assert.deepEqual(draft.evidence, {
+    path: '/api/image',
+    method: 'GET',
+    status: 502,
+    message: '이미지를 불러올 수 없습니다.',
+    frames: ['apps/web/src/utils/ts/apiClient.ts:337:12'],
+    at: observed,
+  });
   assert.match(draft.body, /^## Cloudflare Workers Issues · koin-web\n/);
   assert.match(draft.body, /GET \/api\/image · HTTP 502/);
   assert.equal(draft.trace.worker, 'koin-web');
@@ -247,9 +310,17 @@ test('Cloudflare does not infer route or reproduction profile from a different H
   assert.equal(draft.cached, false);
   assert.equal(draft.trace, undefined);
   assert.doesNotMatch(draft.title, /api\/image/);
+  assert.deepEqual(draft.evidence, {
+    path: null,
+    method: null,
+    status: null,
+    message: 'HttpServerError · HTTP 502',
+    frames: [],
+    at: null,
+  });
 });
 
-test('Cloudflare unknown path is classified privately and missing samples never imply route or profile', async (t) => {
+test('Cloudflare projects unknown private route but preserves canonical provider title', async (t) => {
   fixtures(t, {
     [cfEndpoint]: {
       success: true,
@@ -275,9 +346,246 @@ test('Cloudflare unknown path is classified privately and missing samples never 
   });
   const draft = await buildIssueDraft(env, cloudflare, observed);
   assert.equal(draft.profile, 'other');
-  assert.equal(draft.trace.route, 'GET 웹 경로 (비공개)');
-  assert.match(draft.title, /GET 웹 경로 \(비공개\) Worker 오류/);
+  assert.equal(draft.trace, undefined);
+  assert.equal(draft.evidence.path, null);
+  assert.equal(draft.evidence.message, 'Provider title with [주소] and [멘션]');
+  assert.match(draft.title, /Provider title with \[주소\] and \[멘션\]/);
   assert.doesNotMatch(JSON.stringify(draft), /secret|https?:|@|[<>]/);
+});
+
+test('Cloudflare keeps a public shop 404 and exact source while stripping signed URLs from article errors', async (t) => {
+  const issue = (title) => ({
+    success: true,
+    result: { issue: { id: '01234567-89ab-cdef-0123-456789abcdef', service: 'koin-web', status: 'active', title } },
+  });
+  fixtures(t, {
+    [cfEndpoint]: issue('HttpServerError · HTTP 404'),
+    [`${cfEndpoint}/occurrences?per_page=20`]: {
+      success: true,
+      result: [
+        {
+          timestamp: observed,
+          worker: { scriptName: 'koin-web' },
+          invocation: { method: 'GET', path: '/store/164?token=private', statusCode: 404 },
+          error: {
+            message: '존재하지 않는 상점입니다. shopId: 164',
+            stack: 'Error: shop 164\\n at APIClient.createKoinError (apps/web/src/utils/ts/apiClient.ts:337:4)',
+          },
+        },
+      ],
+    },
+  });
+  const shop = await buildIssueDraft(env, cloudflare, observed);
+  assert.deepEqual(shop.evidence, {
+    path: '/store/164',
+    method: 'GET',
+    status: 404,
+    message: '존재하지 않는 상점입니다. shopId: 164',
+    frames: ['apps/web/src/utils/ts/apiClient.ts:337:4'],
+    at: observed,
+  });
+  assert.match(shop.title, /GET \/store\/164 존재하지 않는 상점입니다\. shopId: 164/);
+  assert.match(shop.body, /```text\n존재하지 않는 상점입니다\. shopId: 164\n```/);
+  assert.doesNotMatch(JSON.stringify(shop), /token=private|Error: shop/);
+
+  t.mock.restoreAll();
+  fixtures(t, {
+    [cfEndpoint]: issue('HttpServerError · HTTP 500'),
+    [`${cfEndpoint}/occurrences?per_page=20`]: {
+      success: true,
+      result: [
+        {
+          timestamp: observed,
+          worker: { scriptName: 'koin-web' },
+          invocation: { method: 'GET', path: '/articles/13532', statusCode: 500 },
+          error: {
+            message:
+              'URL로 부터 데이터를 불러오던 중 문제가 발생했습니다. 200 OK from GET https://cdn.invalid/signed?token=private null',
+          },
+        },
+      ],
+    },
+  });
+  const article = await buildIssueDraft(env, cloudflare, observed);
+  assert.equal(article.evidence.path, '/articles/13532');
+  assert.equal(
+    article.evidence.message,
+    'URL로 부터 데이터를 불러오던 중 문제가 발생했습니다. 200 OK from GET [주소] null',
+  );
+  assert.match(article.body, /HTTP 500/);
+  assert.doesNotMatch(JSON.stringify(article), /signed|token=private|cdn.invalid/);
+});
+
+test('Sentry falls back to metadata value and reviewed transaction or URL tag without a method', async (t) => {
+  fixtures(t, {
+    [sentryEndpoint]: {
+      id: 123,
+      project: { slug: sentry.project },
+      status: 'unresolved',
+      metadata: { type: 'Error', value: '게시글을 불러올 수 없습니다.' },
+    },
+    [`${sentryEndpoint}events/latest/`]: {
+      platform: 'javascript',
+      sdk: { name: 'sentry.javascript.react' },
+      groupID: '123',
+      transaction: '/articles/13532',
+      entries: [{ type: 'request', data: { url: 'https://evil.invalid/store/164' } }],
+    },
+  });
+  const transaction = await buildIssueDraft(env, sentry, observed);
+  assert.equal(transaction.evidence.path, '/articles/13532');
+  assert.equal(transaction.evidence.method, null);
+  assert.equal(transaction.evidence.message, '게시글을 불러올 수 없습니다.');
+  t.mock.restoreAll();
+  fixtures(t, {
+    [sentryEndpoint]: { id: 123, project: { slug: sentry.project }, status: 'unresolved' },
+    [`${sentryEndpoint}events/latest/`]: {
+      platform: 'javascript',
+      sdk: { name: 'sentry.javascript.react' },
+      groupID: '123',
+      tags: [{ key: 'url', value: 'https://koreatech.in/room?token=private' }],
+    },
+  });
+  const tag = await buildIssueDraft(env, sentry, observed);
+  assert.equal(tag.evidence.path, '/room');
+  assert.equal(tag.evidence.method, null);
+  assert.doesNotMatch(JSON.stringify(tag), /token=private|https?:/);
+});
+
+test('verified dispatch frames supplement only an exact occurrence route; stale routes do not replace other samples', async (t) => {
+  const stored = {
+    version: 1,
+    identity: cloudflare,
+    details: {
+      verifiedEvidence: {
+        route: '/store/164',
+        requestMethod: 'GET',
+        data: {
+          source: 'cloudflare',
+          issueId: cloudflare.sourceId,
+          workerName: cloudflare.project,
+          sourceFrames: [{ path: 'apps/web/src/utils/ts/apiClient.ts', line: 337, column: 4 }],
+        },
+      },
+    },
+  };
+  const binding = {
+    idFromName: (key) => {
+      assert.match(key, /^cloudflare\//);
+      return key;
+    },
+    get: () => ({
+      fetch: async (url) => {
+        assert.equal(url, 'https://error-dispatch.internal/diagnostics');
+        return Response.json(stored);
+      },
+    }),
+  };
+  fixtures(t, {
+    [cfEndpoint]: {
+      success: true,
+      result: {
+        issue: {
+          id: '01234567-89ab-cdef-0123-456789abcdef',
+          service: 'koin-web',
+          status: 'active',
+          title: 'HttpServerError · HTTP 404',
+        },
+      },
+    },
+    [`${cfEndpoint}/occurrences?per_page=20`]: {
+      success: true,
+      result: [
+        {
+          timestamp: observed,
+          worker: { scriptName: 'koin-web' },
+          invocation: { method: 'GET', path: '/store/164', statusCode: 404 },
+          error: { message: '존재하지 않는 상점입니다. shopId: 164' },
+        },
+      ],
+    },
+  });
+  const draft = await buildIssueDraft({ ...env, ERROR_ISSUES: binding }, cloudflare, observed);
+  assert.deepEqual(draft.evidence.frames, ['apps/web/src/utils/ts/apiClient.ts:337:4']);
+  t.mock.restoreAll();
+  fixtures(t, {
+    [cfEndpoint]: {
+      success: true,
+      result: {
+        issue: {
+          id: '01234567-89ab-cdef-0123-456789abcdef',
+          service: 'koin-web',
+          status: 'active',
+          title: 'HttpServerError · HTTP 404',
+        },
+      },
+    },
+    [`${cfEndpoint}/occurrences?per_page=20`]: {
+      success: true,
+      result: [
+        {
+          timestamp: observed,
+          worker: { scriptName: 'koin-web' },
+          invocation: { method: 'GET', path: '/store/165', statusCode: 404 },
+          error: { message: '존재하지 않는 상점입니다. shopId: 165' },
+        },
+      ],
+    },
+  });
+  const changed = await buildIssueDraft({ ...env, ERROR_ISSUES: binding }, cloudflare, observed);
+  assert.equal(changed.evidence.path, '/store/165');
+  assert.deepEqual(changed.evidence.frames, []);
+  t.mock.restoreAll();
+  fixtures(t, {
+    [cfEndpoint]: {
+      success: true,
+      result: {
+        issue: {
+          id: '01234567-89ab-cdef-0123-456789abcdef',
+          service: 'koin-web',
+          status: 'active',
+          title: 'HttpServerError · HTTP 404',
+        },
+      },
+    },
+    [`${cfEndpoint}/occurrences?per_page=20`]: { success: true, result: [] },
+  });
+  const backup = await buildIssueDraft({ ...env, ERROR_ISSUES: binding }, cloudflare, observed);
+  assert.deepEqual(backup.evidence, {
+    path: '/store/164',
+    method: 'GET',
+    status: null,
+    message: 'HttpServerError · HTTP 404',
+    frames: ['apps/web/src/utils/ts/apiClient.ts:337:4'],
+    at: null,
+  });
+});
+
+test('private route segments are masked in the evidence and never expose payment identifiers', async (t) => {
+  fixtures(t, {
+    [sentryEndpoint]: {
+      id: 123,
+      project: { slug: sentry.project },
+      status: 'unresolved',
+      metadata: { value: '결제 결과를 불러올 수 없습니다. paymentId: sensitive-value' },
+    },
+    [`${sentryEndpoint}events/latest/`]: {
+      platform: 'javascript',
+      sdk: { name: 'sentry.javascript.react' },
+      groupID: '123',
+      entries: [
+        {
+          type: 'request',
+          data: { method: 'GET', url: 'https://koreatech.in/order/result/sensitive-value?token=private' },
+        },
+      ],
+    },
+  });
+  const draft = await buildIssueDraft(env, sentry, observed);
+  assert.equal(draft.evidence.path, '/order/result/:paymentId');
+  assert.equal(draft.evidence.method, 'GET');
+  assert.equal(draft.evidence.message, '결제 결과를 불러올 수 없습니다. [식별자]');
+  assert.doesNotMatch(JSON.stringify(draft), /sensitive-value|token=private/);
 });
 
 test('resolved, ignored, low-risk and missing canonical issues suppress without requesting occurrences', async (t) => {
