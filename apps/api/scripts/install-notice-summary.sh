@@ -17,15 +17,29 @@ set -euo pipefail
 umask 077
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
 cd "$HOME/.local/share/koin-notice-summary"
-exec /usr/bin/flock -n run.lock "$HOME/.local/share/koin-stage-qa/bun" ./runner.mjs "$@"
+if [[ ${1:-} == --status ]]; then exec "$HOME/.local/share/koin-stage-qa/bun" ./runner.mjs "$@"; fi
+lock=run.lock
+if [[ ${1:-} == --backfill ]]; then lock=backfill.lock; fi
+exec /usr/bin/flock -n "$lock" "$HOME/.local/share/koin-stage-qa/bun" ./runner.mjs "$@"
 RUN
 chmod 700 "$stage/run"
-crontab -l > "$stage/current"
+read_crontab() {
+  local output=$1
+  if ! LC_ALL=C crontab -l > "$output" 2> "$stage/cron-error"; then
+    if [[ $(<"$stage/cron-error") != "no crontab for $(id -un)" ]]; then
+      cat "$stage/cron-error" >&2
+      return 1
+    fi
+    : > "$output"
+  fi
+}
+read_crontab "$stage/current"
 awk '!/# koin-notice-summary$/' "$stage/current" > "$stage/next"
 echo '*/5 * * * * $HOME/.local/share/koin-notice-summary/run > $HOME/.local/share/koin-notice-summary/last-run.log 2>&1 # koin-notice-summary' >> "$stage/next"
 mv -fT "$stage/runner.mjs" "$base/runner.mjs"
 mv -fT "$stage/run" "$base/run"
 if ! cmp -s "$stage/current" "$stage/next"; then
-  crontab -l | cmp - "$stage/current"
+  read_crontab "$stage/check"
+  cmp "$stage/check" "$stage/current"
   crontab "$stage/next"
 fi

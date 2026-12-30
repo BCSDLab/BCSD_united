@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { listNotices, readNoticeSource, type Notice } from './feed';
+import { loadImage, transcribePosters } from './poster';
 
 const notice: Notice = {
   id: 22184,
@@ -53,7 +54,7 @@ const reader = (value: unknown) => (async () => reply(value)) as typeof fetch;
 test('aggregate list keeps observed public boards, hit and page boundary, not private or malformed rows', async () => {
   const rows = [
     row(),
-    row({ id: 22167, board_id: 6 }),
+    row({ id: 22167, board_id: 6, registered_at: '2026-12-30 09:31:00' }),
     row({ id: 22000, board_id: 7 }),
     row({ id: 19000, board_id: 8 }),
     row({ id: 18000, board_id: 9 }),
@@ -67,10 +68,10 @@ test('aggregate list keeps observed public boards, hit and page boundary, not pr
     row({ id: 8, registered_at: 'bad' }),
   ];
   let requested = '';
-  const read = (async (url: string | URL | Request, init?: RequestInit & { credentials?: string }) => {
+  const read = (async (url: string | URL | Request, init?: RequestInit) => {
     requested = String(url);
-    assert.equal(init?.redirect, 'error');
-    assert.equal(init?.credentials, 'omit');
+    assert.equal(init?.redirect, 'manual');
+    assert.equal(init?.headers, undefined);
     return reply(page(rows));
   }) as typeof fetch;
   const first = await listNotices(1, read);
@@ -80,6 +81,7 @@ test('aggregate list keeps observed public boards, hit and page boundary, not pr
     [5, 6, 7, 8, 9, 12],
   );
   assert.deepEqual(first.notices[0], notice);
+  assert.equal(first.notices[1]?.registeredAt, '2026-12-30');
   assert.equal(first.hasMore, true);
   const last = await listNotices(2, reader(page([row()], { current_page: 2, total_count: 51 })));
   assert.equal(last.hasMore, false);
@@ -108,6 +110,19 @@ test('detail extracts actual Korean notice region, ignoring portal head, scripts
   assert.deepEqual(source.attachments, []);
   assert.deepEqual(source.attachmentTexts, []);
   assert.equal(source.hasTemporaryAttachmentFailure, false);
+  assert.deepEqual(source.existing, []);
+  const items = [{ icon: 'x', text: '학교 공지 요약입니다.' }];
+  const versioned = await readNoticeSource(
+    notice,
+    reader(
+      detail({
+        ai_summary: { status: 'SUCCESS', items },
+        translation_source_version: 'b'.repeat(64),
+      }),
+    ),
+  );
+  assert.deepEqual(versioned.existing, items);
+  assert.equal(versioned.version, 'b'.repeat(64));
   assert.match(source.fingerprint, /^[0-9a-f]{64}$/);
 });
 
@@ -160,6 +175,68 @@ test('Unicode entities and canonically equivalent text hash identically', async 
   );
   assert.equal(a.contentText, '신청 안내 & Café');
   assert.equal(a.fingerprint, b.fingerprint);
+});
+
+test('only in-body portal poster operations can provide image-only notice text', async () => {
+  const portal = 'https://portal.koreatech.ac.kr/ctt/bb/bulletin?b=14&a=id&p=37765&fn=poster.jpg';
+  const other = [
+    portal.replace('a=id', 'a=fd'),
+    portal.replace('https:', 'http:'),
+    portal.replace('.ac.kr/', '.ac.kr.evil.test/'),
+    portal.replace('poster.jpg', '..%2fother.jpg'),
+    portal + '&a=fd',
+    portal.replace('poster.jpg', 'file.pdf'),
+    'https://static.example.org/picture.jpg',
+  ];
+  const html = `<img src="${portal.replace('37765', '1')}"><div class="bc-s-post-ctnt-area"><a href="${portal}"></a>${[...other, portal, portal].map((url) => `<img src="${url.replaceAll('&', '&amp;')}">`).join('')}</div>`;
+  const result = await readNoticeSource(notice, reader(detail({ content: html })));
+  assert.deepEqual(result.posters, [portal]);
+  const changed = await readNoticeSource(notice, reader(detail({ content: html.replaceAll('37765', '37766') })));
+  assert.notEqual(result.fingerprint, changed.fingerprint);
+  const text = await readNoticeSource(
+    notice,
+    reader(detail({ content: `<p>학교에서 1월 4일 교육을 엽니다.</p><img src="${portal}">` })),
+  );
+  assert.deepEqual(text.posters, []);
+  for (const url of other)
+    await assert.rejects(
+      loadImage(url, async () => assert.fail('no fetch')),
+      /POSTER_SOURCE/,
+    );
+  for (const [response, reason] of [
+    [new Response(null, { status: 302, headers: { location: portal } }), /POSTER_HTTP_302/],
+    [new Response('<html>Sign in</html>', { headers: { 'content-type': 'image/jpeg' } }), /POSTER_SIGNATURE/],
+    [new Response(new Uint8Array(2_500_001), { headers: { 'content-type': 'image/png' } }), /POSTER_SIZE/],
+  ] as const) {
+    await assert.rejects(loadImage(portal, (async () => response) as typeof fetch), reason);
+  }
+});
+
+test('six-page academic posters retain reading order; an unreadable page cannot become fabricated text', async () => {
+  const pages = Array.from(
+    { length: 6 },
+    (_, i) => `https://portal.koreatech.ac.kr/ctt/bb/bulletin?b=16&a=id&p=12&fn=page${i}.png`,
+  );
+  const output = await transcribePosters(
+    pages,
+    async (prompt) => {
+      const page = pages.indexOf(prompt.poster!);
+      return JSON.stringify({ lines: [`서류 제출 ${page}`, '서명 필요'] });
+    },
+    () => assert.fail('no upstream usage'),
+  );
+  assert.deepEqual(
+    output,
+    pages.map((_, i) => `서류 제출 ${i}\n서명 필요`),
+  );
+  await assert.rejects(
+    transcribePosters(
+      pages,
+      async () => '{"lines":[]}',
+      () => assert.fail('no upstream usage'),
+    ),
+    /POSTER_UNREADABLE/,
+  );
 });
 
 test('standalone content URL follows only static KOIN domain policy and never article links or attachments', async () => {

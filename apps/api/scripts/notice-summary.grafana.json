@@ -21,8 +21,8 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "오늘 요약 완료",
-      "description": "",
+      "title": "오늘 처리 성공 횟수",
+      "description": "한국 시간 기준 성공한 작업입니다. 원문 정정 후 재처리는 별도 집계합니다.",
       "datasource": {
         "type": "prometheus",
         "uid": "secprom"
@@ -37,7 +37,13 @@
         {
           "refId": "A",
           "expr": "koin_notice_today_summaries{job=\"node\",host=\"rocky-desktop\"}",
-          "legendFormat": "오늘 요약 완료",
+          "legendFormat": "요약",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "koin_notice_today_translations{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "영어 번역",
           "instant": true
         }
       ],
@@ -56,7 +62,7 @@
       "options": {
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "reduceOptions": {
           "calcs": ["lastNotNull"],
           "values": false,
@@ -203,6 +209,74 @@
       }
     },
     {
+      "id": 8,
+      "type": "stat",
+      "title": "이번 달 측정 토큰",
+      "description": "한국 시간 기준 매월 1일부터 현재까지의 작업입니다. 재시도와 포스터 문자 인식을 포함하며, 캐시 입력을 중복 집계하지 않습니다.",
+      "datasource": { "type": "prometheus", "uid": "secprom" },
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koin_notice_month_input{job=\"node\",host=\"rocky-desktop\"} + koin_notice_month_output{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "합계",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "koin_notice_month_input{job=\"node\",host=\"rocky-desktop\"} + koin_notice_month_output{job=\"node\",host=\"rocky-desktop\"} - koin_notice_month_translation_tokens{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "한국어 요약",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "koin_notice_month_translation_tokens{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "영어 번역",
+          "instant": true
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "locale", "decimals": 0, "noValue": "미확인" }, "overrides": [] },
+      "options": {
+        "textMode": "value_and_name",
+        "graphMode": "none",
+        "reduceOptions": { "calcs": ["lastNotNull"], "values": false, "fields": "" }
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "이번 달 API 환산액 · 추정",
+      "description": "모델 사용량이 모두 확인된 경우의 표준 API 단가 환산액입니다. 구독 실청구액이 아닙니다.",
+      "datasource": { "type": "prometheus", "uid": "secprom" },
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koin_notice_month_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "합계",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "koin_notice_month_estimated_usd{job=\"node\",host=\"rocky-desktop\"} - koin_notice_month_translation_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "한국어 요약",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "koin_notice_month_translation_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "영어 번역",
+          "instant": true
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "currencyUSD", "decimals": 6, "noValue": "미확인" }, "overrides": [] },
+      "options": {
+        "textMode": "value_and_name",
+        "graphMode": "none",
+        "reduceOptions": { "calcs": ["lastNotNull"], "values": false, "fields": "" }
+      }
+    },
+    {
       "id": 5,
       "type": "timeseries",
       "title": "하루 누적 토큰 · 캐시 입력은 전체 입력의 일부",
@@ -212,7 +286,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 8,
         "w": 24,
         "h": 8
       },
@@ -231,6 +305,11 @@
           "refId": "C",
           "expr": "koin_notice_today_output{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "출력"
+        },
+        {
+          "refId": "D",
+          "expr": "koin_notice_today_translation_tokens{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "영어 번역 (입력+출력 중)"
         }
       ],
       "fieldConfig": {
@@ -260,14 +339,14 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "요약 시도 및 모델 호출 · 한국 시간 자정 기준",
+      "title": "요약·영어 번역 및 모델 호출 · 한국 시간 자정 기준",
       "datasource": {
         "type": "prometheus",
         "uid": "secprom"
       },
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 16,
         "w": 24,
         "h": 8
       },
@@ -275,7 +354,7 @@
         {
           "refId": "A",
           "expr": "koin_notice_today_summaries{job=\"node\",host=\"rocky-desktop\"}",
-          "legendFormat": "완료"
+          "legendFormat": "요약 완료"
         },
         {
           "refId": "B",
@@ -296,6 +375,11 @@
           "refId": "E",
           "expr": "koin_notice_today_unmetered{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "토큰 미확인 호출"
+        },
+        {
+          "refId": "F",
+          "expr": "koin_notice_today_translations{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "영어 번역 완료"
         }
       ],
       "fieldConfig": {
@@ -332,7 +416,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 24,
         "w": 24,
         "h": 8
       },
@@ -340,7 +424,17 @@
         {
           "refId": "A",
           "expr": "koin_notice_today_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
-          "legendFormat": "추정 USD"
+          "legendFormat": "합계 USD"
+        },
+        {
+          "refId": "B",
+          "expr": "koin_notice_today_translation_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "영어 번역 USD"
+        },
+        {
+          "refId": "C",
+          "expr": "koin_notice_today_estimated_usd{job=\"node\",host=\"rocky-desktop\"} - koin_notice_today_translation_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "한국어 요약 USD"
         }
       ],
       "fieldConfig": {

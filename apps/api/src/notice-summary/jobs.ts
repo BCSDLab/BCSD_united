@@ -1,13 +1,29 @@
-import { generateSummary, summaryDto, SummaryValidationError } from '@api/domains/community/summary';
-import { BATCH_SIZE, koreanDate, MODEL, receipt, type Receipt } from './contract';
-import { listNotices, readNoticeSource, type Notice } from './feed';
-import { inferNotice } from './luna';
+import {
+  generateSummary,
+  summaryDto,
+  SummaryValidationError,
+  type SummaryPrompt,
+  type SummaryResult,
+  type SummarySource,
+} from '@api/domains/community/summary';
+import { z } from 'zod';
+import {
+  BATCH_SIZE,
+  koreanDate,
+  MODEL,
+  receipt,
+  type Receipt,
+  type Inference,
+  type NoticeClaim,
+  type TokenUsage,
+} from './contract';
+import { listNotices, type Notice } from './feed';
 
 // Keep today's entire ranking window and catch up after downtime, without importing the historical archive.
-export async function snapshot(latest: number, now: number, list = listNotices) {
+export async function snapshot(latest: number, now: number, list = listNotices, firstPage = 1) {
   const today = koreanDate(now);
   const notices = new Map<number, Omit<Notice, 'updatedAt'>>();
-  for (let page = 1; page <= 10; page++) {
+  for (let page = firstPage; page < firstPage + 10; page++) {
     const { notices: rows, hasMore } = await list(page);
     let complete = false;
     for (const { updatedAt: _updatedAt, ...row } of rows) {
@@ -17,32 +33,75 @@ export async function snapshot(latest: number, now: number, list = listNotices) 
       }
       if (!notices.has(row.id)) notices.set(row.id, row);
     }
-    if (complete || !hasMore) return [...notices.values()];
+    if (!hasMore || (complete && (latest > 0 || notices.size >= BATCH_SIZE))) {
+      return { rows: [...notices.values()], nextPage: null };
+    }
   }
-  throw new Error('Notice catch-up exceeds ten pages; cursor not advanced');
+  return { rows: [...notices.values()], nextPage: firstPage + 10 };
+}
+
+/** The month is a KST calendar month, not an ID interval. The aggregate contains gaps and promoted posts. */
+export async function monthlyNotices(month: string, list = listNotices) {
+  const found = new Map<number, Omit<Notice, 'updatedAt'>>();
+  for (let page = 1; page <= 30; page++) {
+    const { notices, hasMore } = await list(page);
+    for (const { updatedAt: _updatedAt, ...row } of notices) {
+      if (row.registeredAt.startsWith(`${month}-`) && !found.has(row.id)) found.set(row.id, row);
+    }
+    if (!hasMore || notices.some((row) => row.registeredAt < `${month}-01`)) return [...found.values()];
+  }
+  throw new Error('Incomplete notice month');
+}
+
+const item = z.strictObject({
+  icon_key: z.enum(['CALENDAR', 'TARGET', 'LOCATION', 'ACTION', 'MONEY', 'NOTICE', 'DOCUMENT', 'DEFAULT']),
+  text: z.string().trim().min(1).max(200),
+});
+export async function summarize(
+  prompt: SummaryPrompt,
+  record: (usage: TokenUsage | null) => void,
+  infer: Inference,
+): Promise<SummaryResult> {
+  const content = await infer(
+    {
+      system: `${prompt.systemMessage}\nReturn only a JSON object in this exact shape: {"items":[{"icon_key":"NOTICE","text":"공지 내용 요약"}]}. Use only CALENDAR, TARGET, LOCATION, ACTION, MONEY, NOTICE, DOCUMENT, DEFAULT for icon_key. Return at most ${prompt.maxItems} items, preferably 1 to 3 concise sentences. For no reliable facts return {"items":[]}. No markdown, code fence, or extra keys.`,
+      user: prompt.userMessage,
+      maxTokens: 2048,
+    },
+    record,
+  );
+  const trimmed = content.trim();
+  const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(trimmed);
+  let value: unknown;
+  try {
+    value = JSON.parse(fenced?.[1] ?? trimmed);
+  } catch {
+    throw new Error('Luna summary JSON invalid');
+  }
+  const parsed = z.strictObject({ items: z.array(item).max(prompt.maxItems) }).safeParse(value);
+  if (!parsed.success) throw new Error('Luna summary shape invalid');
+  return parsed.data;
 }
 
 export async function processNotice(
-  job: Omit<Notice, 'updatedAt'> & { runId: string },
-  load = readNoticeSource,
-  infer = inferNotice,
+  job: Pick<NoticeClaim, 'id' | 'title' | 'runId'>,
+  source: SummarySource,
+  infer: Inference,
 ): Promise<Receipt> {
   const result: Receipt = {
     runId: job.runId,
     articleId: job.id,
     model: MODEL,
-    fingerprint: null,
+    fingerprint: source.fingerprint,
     status: 'FAILED',
     failure: 'SOURCE',
     items: [],
     usage: [],
   };
+  if (source.articleId !== job.id || source.title !== job.title.normalize('NFC').trim()) return result;
   try {
-    const source = await load(job);
-    if (source.title !== job.title.normalize('NFC').trim()) return result;
-    result.fingerprint = source.fingerprint;
     result.failure = 'INFERENCE';
-    const summary = await generateSummary(source, 1, (prompt) => infer(prompt, (usage) => result.usage.push(usage)));
+    const summary = await generateSummary(source, 1, (prompt) => summarize(prompt, (u) => result.usage.push(u), infer));
     if (summary.skipped) {
       result.status = 'SKIPPED';
       result.failure = 'EMPTY';

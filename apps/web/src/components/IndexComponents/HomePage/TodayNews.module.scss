@@ -66,10 +66,17 @@
 
   &__meta {
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
     font-size: 12px;
     color: #6f6f6f;
     font-variant-numeric: tabular-nums;
+  }
+
+  &__link {
+    display: block;
+    color: inherit;
   }
 
   &__title {
@@ -97,8 +104,8 @@
     font-size: 12px;
   }
 
-  &:hover &__title,
-  &:focus-visible &__title {
+  &__link:hover &__title,
+  &__link:focus-visible &__title {
     text-decoration: underline;
   }
 

@@ -1,24 +1,12 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import type { SummaryPrompt, SummaryResult } from '@api/domains/community/summary';
-
-import { MODEL, type TokenUsage } from './contract';
+import { MODEL, type ModelPrompt, type TokenUsage } from './contract';
+import { loadImage, PosterError } from './poster';
 
 type GatewayTransport = (request: string) => Promise<string>;
-const TIMEOUT_MS = 60_000;
+const TIMEOUT_MS = 120_000;
 const MAX_OUTPUT_BYTES = 128 * 1024;
-const MAX_CONTENT_LENGTH = 32 * 1024;
-const MAX_TOKENS = 2_048;
-const ICONS: Record<string, true> = {
-  CALENDAR: true,
-  TARGET: true,
-  LOCATION: true,
-  ACTION: true,
-  MONEY: true,
-  NOTICE: true,
-  DOCUMENT: true,
-  DEFAULT: true,
-};
+const MAX_CONTENT_LENGTH = 64_000;
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -122,40 +110,23 @@ function parseContent(body: Record<string, unknown>): string {
   return message.content;
 }
 
-function parseSummary(content: string, maxItems: number): SummaryResult {
-  const trimmed = content.trim();
-  const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(trimmed);
-  let value: unknown;
-  try {
-    value = JSON.parse(fenced ? fenced[1]! : trimmed);
-  } catch {
-    throw new Error('Luna summary JSON invalid');
-  }
-  const result = record(value);
-  if (!result || Object.keys(result).length !== 1 || !Array.isArray(result.items) || result.items.length > maxItems)
-    throw new Error('Luna summary shape invalid');
-  for (const item of result.items) {
-    const entry = record(item);
-    if (
-      !entry ||
-      Object.keys(entry).length !== 2 ||
-      typeof entry.icon_key !== 'string' ||
-      ICONS[entry.icon_key] !== true ||
-      typeof entry.text !== 'string' ||
-      !entry.text.trim() ||
-      entry.text.length > 200
-    )
-      throw new Error('Luna summary shape invalid');
-  }
-  return result as unknown as SummaryResult;
-}
-
-/** The optional transport provides an isolated test seam; normal callers use the stdio gateway. */
-export async function inferNotice(
-  prompt: SummaryPrompt,
+/** Rocky only transports a fixed-model request. The Worker owns all content and validation decisions. */
+export async function complete(
+  prompt: ModelPrompt,
   onUsage: (usage: TokenUsage | null) => void,
   transport: GatewayTransport = invokeGateway,
-): Promise<SummaryResult> {
+  read: typeof fetch = fetch,
+): Promise<string> {
+  let image;
+  if (prompt.poster) {
+    try {
+      image = await loadImage(prompt.poster, read);
+    } catch (error) {
+      if (error instanceof PosterError) throw error;
+      if (error instanceof TypeError || error instanceof DOMException) throw new PosterError('POSTER_NETWORK');
+      throw error;
+    }
+  }
   const id = randomUUID();
   const request = JSON.stringify({
     id,
@@ -165,13 +136,18 @@ export async function inferNotice(
       stream: false,
       reasoning_effort: 'low',
       messages: [
+        { role: 'system', content: prompt.system },
         {
-          role: 'system',
-          content: `${prompt.systemMessage}\nReturn only a JSON object in this exact shape: {"items":[{"icon_key":"NOTICE","text":"공지 내용 요약"}]}. Use only CALENDAR, TARGET, LOCATION, ACTION, MONEY, NOTICE, DOCUMENT, DEFAULT for icon_key. Return at most ${prompt.maxItems} items; use [] when there is nothing to summarize. No markdown, code fence, or extra keys.`,
+          role: 'user',
+          content: image
+            ? [
+                { type: 'text', text: prompt.user },
+                { type: 'image_url', image_url: { url: image, detail: 'high' } },
+              ]
+            : prompt.user,
         },
-        { role: 'user', content: prompt.userMessage },
       ],
-      max_tokens: MAX_TOKENS,
+      max_tokens: prompt.maxTokens,
     },
   });
   let raw: string;
@@ -189,5 +165,5 @@ export async function inferNotice(
     throw new Error('Luna gateway response invalid');
   }
   onUsage(usageFrom(body.usage));
-  return parseSummary(parseContent(body), prompt.maxItems);
+  return parseContent(body);
 }

@@ -1,5 +1,7 @@
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
-import type { SummarySource } from '@api/domains/community/summary';
+import type { ArticleAiSummaryDto, SummarySource } from '@api/domains/community/summary';
+import { summaryItems } from './contract';
+import { posterUrl } from './poster';
 
 export type Notice = {
   id: number;
@@ -32,14 +34,8 @@ const validBoard = (value: unknown): value is number =>
 async function boundedText(url: string, read: typeof fetch, kind: 'json' | 'content'): Promise<string> {
   let response: Response;
   try {
-    // The cron runs in Bun, whose fetch supports browser credential and referrer policies.
-    const options = {
-      redirect: 'error',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    } as const;
-    response = await read(url, options);
+    // No inbound headers: the Worker only requests public resources and never follows a redirect.
+    response = await read(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
     throw new Error('KOIN source request failed');
   }
@@ -123,7 +119,7 @@ export async function listNotices(
       id: row.id,
       boardId: row.board_id,
       title: row.title,
-      registeredAt: row.registered_at,
+      registeredAt: row.registered_at.slice(0, 10),
       updatedAt: row.updated_at,
       hit: row.hit,
     });
@@ -177,7 +173,7 @@ const blocks: Record<string, true> = {
   ul: true,
 };
 
-function noticeText(html: string): string {
+function noticeBody(html: string) {
   const document = parse(html);
   let region: HtmlNode | undefined;
   let body: HtmlNode | undefined;
@@ -191,23 +187,32 @@ function noticeText(html: string): string {
   };
   find(document);
   const parts: string[] = [];
+  const images = new Set<string>();
   const walk = (node: HtmlNode): void => {
     if (node.nodeName === '#text' && 'value' in node) {
       parts.push(node.value);
       return;
     }
     if ('tagName' in node && ignored[node.tagName]) return;
+    if ('tagName' in node && node.tagName === 'img') {
+      const url = posterUrl(node.attrs.find((attr) => attr.name === 'src')?.value ?? '');
+      if (url) images.add(url);
+      return;
+    }
     const block = 'tagName' in node && !!blocks[node.tagName];
     if (block) parts.push(' ');
     if ('childNodes' in node) for (const child of node.childNodes) walk(child);
     if (block) parts.push(' ');
   };
   walk(region ?? body ?? document);
-  return parts
+  const text = parts
     .join('')
     .normalize('NFC')
     .replace(/[\s\u00a0]+/gu, ' ')
     .trim();
+  // Don't send decorative images alongside a normal text notice.
+  const posterOnly = !text || (text.length <= 120 && /첨부|붙임|파일|문서|이미지/.test(text));
+  return { text, posters: posterOnly ? [...images] : [] };
 }
 
 function contentUrl(content: string): string | null {
@@ -232,10 +237,17 @@ function contentUrl(content: string): string | null {
   return url.href;
 }
 
+export interface NoticeSource extends SummarySource {
+  html: string;
+  posters: string[];
+  version: string | null;
+  existing: ArticleAiSummaryDto['items'];
+}
+
 export async function readNoticeSource(
   notice: Pick<Notice, 'id' | 'boardId'>,
   read: typeof fetch = fetch,
-): Promise<SummarySource> {
+): Promise<NoticeSource> {
   if (!positiveId(notice.id) || !validBoard(notice.boardId)) throw new RangeError('Invalid notice identity');
   const result = await json(`${API}/v2/articles/${notice.id}`, read);
   if (
@@ -252,13 +264,23 @@ export async function readNoticeSource(
   let content = result.content;
   const url = contentUrl(content);
   if (url) content = await boundedText(url, read, 'content');
-  const cleaned = noticeText(content);
+  const { text: cleaned, posters } = noticeBody(content);
   const title = result.title.normalize('NFC').trim();
-  const fingerprintInput = `${title}\n${cleaned}`;
+  const fingerprintInput = [title, cleaned, ...posters].join('\n');
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fingerprintInput));
   const fingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
   const contentText = cleaned.slice(0, MAX_SOURCE_CHARS);
+  const existing = summaryItems.safeParse(
+    record(result.ai_summary) && result.ai_summary.status === 'SUCCESS' ? result.ai_summary.items : [],
+  );
   return {
+    html: content,
+    posters,
+    version:
+      typeof result.translation_source_version === 'string' && /^[a-f0-9]{64}$/.test(result.translation_source_version)
+        ? result.translation_source_version
+        : null,
+    existing: existing.success ? existing.data : [],
     articleId: notice.id,
     title,
     content: contentText,

@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SummaryPrompt } from '@api/domains/community/summary';
-import { MODEL, type TokenUsage } from './contract';
-import { inferNotice } from './luna';
+import { MODEL, modelPrompt, type TokenUsage } from './contract';
+import { complete } from './luna';
+import { summarize } from './jobs';
+
+function inferNotice(
+  input: SummaryPrompt,
+  record: (u: TokenUsage | null) => void,
+  send: (request: string) => Promise<string>,
+) {
+  return summarize(input, record, (model, report) => complete(model, report, send));
+}
 
 const prompt: SummaryPrompt = {
   systemMessage: 'Follow the original system instructions.',
@@ -71,6 +80,53 @@ test('sends a bounded non-streaming chat request and reports actual inclusive ca
   );
   assert.deepEqual(result, summary);
   assert.deepEqual(reported, [{ inputTokens: 12, outputTokens: 5, cachedInputTokens: 4, totalTokens: 17 }]);
+});
+
+test('vision sends bounded in-band image data, never a model-fetched URL', async () => {
+  const prompt = {
+    system: 'Read text',
+    user: 'Transcribe',
+    maxTokens: 1024,
+    poster: 'https://portal.koreatech.ac.kr/ctt/bb/bulletin?b=16&a=id&p=7&fn=notice.jpg',
+  };
+  assert.equal(modelPrompt.safeParse({ ...prompt, poster: 'https://example.org/private' }).success, false);
+  assert.equal(modelPrompt.safeParse({ ...prompt, poster: 'data:image/svg+xml;base64,AA==' }).success, false);
+  const measured: (TokenUsage | null)[] = [];
+  const output = await complete(
+    modelPrompt.parse(prompt),
+    (u) => measured.push(u),
+    async (request) => {
+      const { body } = JSON.parse(request);
+      assert.deepEqual(body.messages[1].content, [
+        { type: 'text', text: 'Transcribe' },
+        { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/AA==', detail: 'high' } },
+      ]);
+      return gatewayReply(request, {
+        choices: [{ finish_reason: 'stop', message: { content: '{"lines":["신청 안내"]}' } }],
+      });
+    },
+    (async (url: string | Request | URL, init?: RequestInit) => {
+      assert.equal(url, prompt.poster);
+      assert.equal(init?.redirect, 'manual');
+      assert.equal(init?.headers, undefined);
+      return new Response(new Uint8Array([255, 216, 255, 0]), {
+        headers: { 'content-type': 'image/jpeg;charset=utf-8' },
+      });
+    }) as typeof fetch,
+  );
+  await assert.rejects(
+    complete(
+      prompt,
+      (u) => measured.push(u),
+      async () => assert.fail('no inference'),
+      async () => {
+        throw new TypeError('offline');
+      },
+    ),
+    /POSTER_NETWORK/,
+  );
+  assert.equal(output, '{"lines":["신청 안내"]}');
+  assert.deepEqual(measured, [{ inputTokens: 12, outputTokens: 5, cachedInputTokens: 4, totalTokens: 17 }]);
 });
 
 test('missing or invalid usage is reported as unknown, not estimated', async () => {

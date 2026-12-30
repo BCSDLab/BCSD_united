@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { posterUrl } from './poster';
 
 export const MODEL = 'openai-codex/gpt-6-luna';
 export const BATCH_SIZE = 5;
@@ -7,7 +8,7 @@ export const koreanDate = (now: number) => new Date(now + KST).toISOString().sli
 
 const id = z.int().positive().max(2147483647);
 const counter = z.int().min(0).max(2_000_000);
-const usage = z
+export const usage = z
   .strictObject({
     inputTokens: counter,
     outputTokens: counter,
@@ -24,7 +25,32 @@ export const notice = z.strictObject({
   registeredAt: z.iso.date(),
   hit: z.int().nonnegative(),
 });
+export const summaryItems = z
+  .array(z.strictObject({ icon: z.string().min(1).max(8), text: z.string().trim().min(1).max(200) }))
+  .max(3);
 export const claim = notice.extend({ runId: z.uuid() });
+export type NoticeClaim = z.infer<typeof claim>;
+export const monthKey = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+export const modelPrompt = z.strictObject({
+  system: z.string().min(1).max(12_000),
+  user: z.string().min(1).max(48_000),
+  maxTokens: z.int().min(1).max(8192),
+  poster: z
+    .string()
+    .max(2048)
+    .refine((value) => posterUrl(value) === value)
+    .optional(),
+});
+export type ModelPrompt = z.infer<typeof modelPrompt>;
+export type Inference = (prompt: ModelPrompt, record: (usage: TokenUsage | null) => void) => Promise<string>;
+export const modelRequest = z.strictObject({ id: z.uuid(), prompt: modelPrompt });
+export const modelResponse = z.union([
+  z.strictObject({ id: z.uuid(), content: z.string().max(64_000).nullable(), usage: usage.nullable() }),
+  z.strictObject({
+    id: z.uuid(),
+    posterError: z.string().regex(/^POSTER_(?:HTTP_\d{3}|SOURCE|SIZE|REDIRECT|MEDIA|SIGNATURE|NETWORK)$/),
+  }),
+]);
 export const receipt = z
   .strictObject({
     runId: z.uuid(),
@@ -36,7 +62,7 @@ export const receipt = z
       .nullable(),
     status: z.enum(['SUCCESS', 'FAILED', 'SKIPPED']),
     failure: z.enum(['SOURCE', 'EMPTY', 'INFERENCE', 'VALIDATION']).nullable(),
-    items: z.array(z.strictObject({ icon: z.string().min(1).max(8), text: z.string().trim().min(1).max(200) })).max(3),
+    items: summaryItems,
     usage: z.array(usage.nullable()).max(3),
   })
   .refine((r) =>
@@ -45,7 +71,7 @@ export const receipt = z
       : r.failure !== null && !r.items.length,
   );
 export type Receipt = z.infer<typeof receipt>;
-export const syncRequest = z.array(notice).min(1).max(500);
+export const syncRequest = z.array(notice);
 
 // Standard short-context API equivalent, not a Codex invoice. Cached reads are part of input.
 // https://developers.openai.com/api/docs/models/gpt-6-luna (2026-12-30), nanodollars per token.
