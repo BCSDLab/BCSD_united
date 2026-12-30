@@ -11,6 +11,7 @@ interface ArticleHeaderProps {
   author: string;
   hit: number;
   isNew: boolean;
+  language?: 'ko' | 'en';
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
@@ -30,14 +31,24 @@ const formatViewCount = (hit: number) => hit.toLocaleString('ko-KR');
 
 const getArticleTagLabel = (boardId: number) => convertArticlesTag(boardId).replace(/^\[|\]$/g, '');
 
-export default function ArticleHeader({ boardId, title, registeredAt, author, hit, isNew }: ArticleHeaderProps) {
+export default function ArticleHeader({
+  boardId,
+  title,
+  registeredAt,
+  author,
+  hit,
+  isNew,
+  language,
+}: ArticleHeaderProps) {
   return (
     <div className={styles.container}>
       <div className={styles.header}>
         <div className={styles.title}>
           <span className={styles['title__board-id-desktop']}>{convertArticlesTag(boardId)}</span>
           <span className={styles['title__board-id-mobile']}>{getArticleTagLabel(boardId)}</span>
-          <span className={styles.title__content}>{title}</span>
+          <span className={styles.title__content} lang={language}>
+            {title}
+          </span>
           {isNew && (
             <Image
               className={styles['title__new-tag']}

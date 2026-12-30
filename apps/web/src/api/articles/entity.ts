@@ -72,8 +72,14 @@ export interface ArticleAiSummary {
   translation_source_version?: string | null;
 }
 
+const PUBLIC_NOTICE_BOARDS = new Set([5, 6, 7, 8, 9, 12, 13]);
+
+export const isPublicNoticeBoard = (boardId: number) => PUBLIC_NOTICE_BOARDS.has(boardId);
+
 export interface ArticleResponse extends Article, APIResponse {
   content: string;
+  /** Original article GET version, distinct from the AI summary translation version. */
+  translation_source_version?: string | null;
   ai_summary: ArticleAiSummary;
   attachments: Attachment[];
   prev_id: number;

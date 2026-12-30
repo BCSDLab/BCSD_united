@@ -1,0 +1,119 @@
+@use "src/utils/scss/media" as media;
+
+.news {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: #323232;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__title {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  &__more {
+    display: inline-flex;
+    align-items: center;
+    color: #6f6f6f;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.6;
+  }
+}
+
+.list {
+  padding: 0 20px;
+  background: #fff;
+  border: 0.5px solid #e6e6e6;
+  border-radius: 16px;
+
+  &__item + &__item {
+    border-top: 1px solid #f0f0f2;
+  }
+
+  @include media.media-breakpoint(mobile) {
+    padding: 0 16px;
+  }
+}
+
+.story {
+  display: flex;
+  gap: 14px;
+  padding: 16px 0;
+  line-height: 1.5;
+  color: inherit;
+
+  &__rank {
+    flex: 0 0 16px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #980ac9;
+    text-align: center;
+  }
+
+  &__body {
+    min-width: 0;
+    flex: 1;
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    font-size: 12px;
+    color: #6f6f6f;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__link {
+    display: block;
+    color: inherit;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 4px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #1f1f1f;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  &__summary {
+    margin-top: 5px;
+    font-size: 14px;
+    color: #555;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  &__label {
+    margin-right: 6px;
+    color: #8709b3;
+    font-weight: 600;
+    font-size: 12px;
+  }
+
+  &__link:hover &__title,
+  &__link:focus-visible &__title {
+    text-decoration: underline;
+  }
+
+  @include media.media-breakpoint(mobile) {
+    gap: 10px;
+
+    &__summary {
+      font-size: 13px;
+    }
+  }
+}
