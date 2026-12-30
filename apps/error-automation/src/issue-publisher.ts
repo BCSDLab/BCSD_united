@@ -1,0 +1,132 @@
+import { configuration, identityKey, validateIdentity } from './index';
+import { buildIssueDraft } from './issue-evidence';
+import type { App, Env } from './types';
+
+const ISSUE_PREFIX = 'https://github.com/BCSDLab/BCSD_united/issues/';
+const PAGE_SIZE = 50;
+type Pending = { identity_key: string; identity: string; enqueued_at: number };
+type PublishedIssue = { number: number; source: 'cloudflare' | 'sentry'; project: string; app: App };
+
+export function initializeIssueReports(sql: SqlStorage) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS issue_reports (
+    identity_key TEXT PRIMARY KEY, issue_url TEXT, started_at INTEGER NOT NULL, receipt_id TEXT
+  )`);
+  if (
+    !sql
+      .exec<{ name: string }>('PRAGMA table_info(issue_reports)')
+      .toArray()
+      .some((c) => c.name === 'receipt_id')
+  )
+    sql.exec('ALTER TABLE issue_reports ADD COLUMN receipt_id TEXT');
+  // A single GitHub report may represent multiple provider groups from the same request.
+  sql.exec('CREATE INDEX IF NOT EXISTS issue_receipts ON issue_reports(receipt_id)');
+}
+
+/** One durable reservation before handing a sanitized draft to the separate GitHub writer. */
+export async function nextIssue(env: Env, storage: DurableObjectStorage) {
+  const sql = storage.sql;
+  const now = Date.now();
+  // Rows queued during the deployment gap have no outcome. Never release prior holds or replay failures.
+  // Set a retry deadline before network I/O so failed provider reads do not block other reports.
+  const row = sql
+    .exec<Pending>(
+      `UPDATE jobs SET attempt=attempt+1, outcome='issue-pending',
+       deadline_at=? + min(3600000, 60000 * (1 << min(attempt,6)))
+     WHERE run_id=(SELECT run_id FROM jobs WHERE status='queued'
+       AND (outcome IS NULL OR outcome='issue-pending') AND (deadline_at IS NULL OR deadline_at<=?)
+       AND (identity_key LIKE 'sentry/%' OR identity_key LIKE 'cloudflare/%')
+       ORDER BY attempt, enqueued_at, run_id LIMIT 1)
+     RETURNING identity_key,identity,enqueued_at`,
+      now,
+      now,
+    )
+    .toArray()[0];
+  if (!row) return { status: 'idle' };
+  const key = row.identity_key;
+  const identity = validateIdentity(JSON.parse(row.identity), configuration(env));
+  if (identityKey(identity) !== key) throw new Error('Unexpected issue identity');
+  const finish = (outcome: 'issue-ambiguous' | 'issue-published' | 'issue-suppressed') => {
+    sql.exec(
+      "UPDATE jobs SET status=?, outcome=?, deadline_at=NULL WHERE identity_key=? AND status='queued'",
+      outcome === 'issue-ambiguous' ? 'failed' : 'completed',
+      outcome,
+      key,
+    );
+  };
+  const prior = () =>
+    sql
+      .exec<{ issue_url: string | null }>('SELECT issue_url FROM issue_reports WHERE identity_key=?', key)
+      .toArray()[0];
+  const existing = prior();
+  if (existing) {
+    finish(existing.issue_url ? 'issue-published' : 'issue-ambiguous');
+    return existing.issue_url ? { status: 'duplicate', issueUrl: existing.issue_url } : { status: 'idle' };
+  }
+  const draft = await buildIssueDraft(env, identity, row.enqueued_at);
+  if (!draft) {
+    finish('issue-suppressed');
+    return { status: 'suppressed' };
+  }
+  const receiptId = crypto.randomUUID();
+  const reserved = storage.transactionSync(() => {
+    if (prior()) return false;
+    sql.exec('INSERT INTO issue_reports(identity_key,started_at,receipt_id) VALUES (?,?,?)', key, now, receiptId);
+    // A lost create response must not result in another create. Only the matching receipt can finish it.
+    finish('issue-ambiguous');
+    return true;
+  });
+  if (!reserved) return { status: 'idle' };
+  await storage.sync();
+  return { ...draft, status: 'ready', receiptId };
+}
+
+export async function confirmIssue(storage: DurableObjectStorage, receiptId: string, issueUrl: string) {
+  const sql = storage.sql;
+  const accepted = storage.transactionSync(() => {
+    const rows = sql
+      .exec<{ issue_url: string | null }>('SELECT issue_url FROM issue_reports WHERE receipt_id=?', receiptId)
+      .toArray();
+    if (!rows.length || rows.some((row) => row.issue_url && row.issue_url !== issueUrl)) return false;
+    sql.exec('UPDATE issue_reports SET issue_url=? WHERE receipt_id=? AND issue_url IS NULL', issueUrl, receiptId);
+    sql.exec(
+      `UPDATE jobs SET status='completed', outcome='issue-published'
+      WHERE outcome='issue-ambiguous' AND identity_key IN (SELECT identity_key FROM issue_reports WHERE receipt_id=?)`,
+      receiptId,
+    );
+    return true;
+  });
+  if (accepted) await storage.sync();
+  return accepted;
+}
+
+/** Only confirmed issue numbers and allowlisted source metadata leave the private ledger. */
+export function listIssues(env: Env, sql: SqlStorage, after: number) {
+  const config = configuration(env);
+  const rows = sql
+    .exec<{ number: number; issue_url: string; key: string }>(
+      `SELECT CAST(substr(issue_url, ?) AS INTEGER) AS number, issue_url, min(identity_key) AS key
+     FROM issue_reports WHERE issue_url IS NOT NULL AND number > ?
+     GROUP BY issue_url ORDER BY number LIMIT ?`,
+      ISSUE_PREFIX.length + 1,
+      after,
+      PAGE_SIZE + 1,
+    )
+    .toArray();
+  const issues: PublishedIssue[] = [];
+  for (const { number, issue_url, key } of rows) {
+    if (issues.length === PAGE_SIZE) break;
+    if (!Number.isSafeInteger(number) || issue_url !== `${ISSUE_PREFIX}${number}`)
+      throw new Error('Invalid issue receipt');
+    const [source, scope, projectOrPolicy, worker] = key.split('/');
+    if (source === 'sentry' && scope === config.organization && config.projects.has(projectOrPolicy)) {
+      issues.push({ number, source, project: projectOrPolicy, app: 'web' });
+    } else if (source === 'cloudflare') {
+      const item = config.cloudflare.find(
+        (s) => s.accountId === scope && s.policyId === projectOrPolicy && s.workerName === worker,
+      );
+      if (!item) throw new Error('Unrecognized Cloudflare receipt');
+      issues.push({ number, source, project: item.workerName, app: item.app });
+    } else throw new Error('Unrecognized provider receipt');
+  }
+  return { status: 'published-issues', issues, nextAfter: rows.length > PAGE_SIZE ? issues.at(-1)!.number : null };
+}

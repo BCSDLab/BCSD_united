@@ -448,6 +448,8 @@ export function redact(value: unknown, env: Env): string {
     env.SENTRY_READ_TOKEN,
     env.DIAGNOSTICS_READ_TOKEN,
     env.AUTOFIX_EXECUTOR_TOKEN,
+    env.ISSUE_EXECUTOR_TOKEN,
+    env.CLOUDFLARE_DIAGNOSTICS_TOKEN,
     env.SLACK_BOT_SIGNING_SECRET,
     env.ERROR_MONITOR_TOKEN,
     env.OMP_GATEWAY_MONITOR_TOKEN,
@@ -815,7 +817,12 @@ async function executorRequest(request: Request, env: Env, url: URL): Promise<Re
   if (request.headers.get('X-Executor-Id') !== env.AUTOFIX_EXECUTOR_ID)
     throw new RequestError(401, 'Unknown executor.');
   const authorization = request.headers.get('Authorization');
-  await verifySecret(authorization?.startsWith('Bearer ') ? authorization.slice(7) : null, env.AUTOFIX_EXECUTOR_TOKEN);
+  const issueRequest = url.pathname === '/executor/issues';
+  const credential = issueRequest ? env.ISSUE_EXECUTOR_TOKEN : env.AUTOFIX_EXECUTOR_TOKEN;
+  if (!credential || credential.length < 32 || (issueRequest && credential === env.AUTOFIX_EXECUTOR_TOKEN))
+    throw new RequestError(503, 'Separate issue executor credential required.');
+  await verifySecret(authorization?.startsWith('Bearer ') ? authorization.slice(7) : null, credential);
+  if (issueRequest && env.ERROR_DELIVERY === 'verified-fix') throw new RequestError(404, 'Not found.');
   if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
     throw new RequestError(415, 'Content-Type must be application/json.');
   if (url.pathname === '/executor/pull-requests/enqueue' || url.pathname === '/executor/pull-requests/status')
@@ -823,7 +830,7 @@ async function executorRequest(request: Request, env: Env, url: URL): Promise<Re
   const path = /^\/executor\/jobs\/(autofix-[a-f0-9]{64})\/(heartbeat|verification-start|model|result)$/.exec(
     url.pathname,
   );
-  if (url.pathname !== '/executor/claim' && !path) throw new RequestError(404, 'Not found.');
+  if (url.pathname !== '/executor/claim' && !path && !issueRequest) throw new RequestError(404, 'Not found.');
   const maxBytes = path?.[2] === 'result' ? 4_000_000 : path?.[2] === 'model' ? 1_000_000 : 4096;
   const bytes = await boundedBody(request, maxBytes);
   let data: Record<string, unknown>;
@@ -836,6 +843,31 @@ async function executorRequest(request: Request, env: Env, url: URL): Promise<Re
   if (data.version !== 1 || data.executorId !== env.AUTOFIX_EXECUTOR_ID)
     throw new RequestError(400, 'Invalid executor contract.');
   const stub = env.AUTOFIX_QUEUE.getByName('bcsdlab/bcsd_united');
+  if (issueRequest) {
+    if (keys === 'executorId,version') {
+      return Response.json(await stub.nextIssue(), { headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (
+      keys === 'action,after,executorId,version' &&
+      data.action === 'list' &&
+      typeof data.after === 'number' &&
+      Number.isSafeInteger(data.after) &&
+      data.after >= 0
+    ) {
+      return Response.json(await stub.listIssues(data.after), { headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (
+      keys !== 'executorId,issueUrl,receiptId,version' ||
+      typeof data.receiptId !== 'string' ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(data.receiptId) ||
+      typeof data.issueUrl !== 'string' ||
+      !/^https:\/\/github\.com\/BCSDLab\/BCSD_united\/issues\/[1-9]\d{0,8}$/.test(data.issueUrl)
+    )
+      throw new RequestError(400, 'Invalid issue delivery request.');
+    if (!(await stub.confirmIssue(data.receiptId, data.issueUrl)))
+      throw new RequestError(409, 'Unknown or conflicting issue receipt.');
+    return reply(200, { status: 'published', issueUrl: data.issueUrl });
+  }
   if (url.pathname === '/executor/claim') {
     if (
       keys !== 'claimNonce,executorId,version' ||
@@ -1095,7 +1127,8 @@ export default {
           ? sentryPayload(request.headers.get('Sentry-Hook-Resource'), json, config, env)
           : cloudflarePayload(json, config, env);
       if (!capture) return reply(200, { status: 'ignored' });
-      if (capture.identity.source === 'cloudflare') {
+      // A report needs a canonical provider issue, not an executable patch or a mapped source frame.
+      if (capture.identity.source === 'cloudflare' && env.ERROR_DELIVERY === 'verified-fix') {
         try {
           capture.details.verifiedEvidence = await trustedDiagnostics(env, capture.identity, capture);
         } catch (error) {

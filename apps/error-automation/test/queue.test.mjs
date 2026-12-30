@@ -44,10 +44,22 @@ function harness(t) {
       },
     },
     setAlarm: async (time) => alarms.push(time),
+    transactionSync(fn) {
+      db.exec('BEGIN');
+      try {
+        const value = fn();
+        db.exec('COMMIT');
+        return value;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
     sync: async () => {},
   };
   const env = {
     ENVIRONMENT: 'production',
+    ERROR_DELIVERY: 'verified-fix',
     SENTRY_CLIENT_SECRET: 'local-sentry-secret',
     SENTRY_READ_TOKEN: 'local-read-secret',
     SENTRY_ORGANIZATION: 'bcsd',
@@ -115,7 +127,13 @@ function harness(t) {
       });
     }
     if (href === 'https://sentry.io/api/0/organizations/bcsd/issues/123/')
-      return Response.json({ id: 123, project: { slug: 'koin-united-prod' }, title: 'bug', culprit: 'src/bug.ts' });
+      return Response.json({
+        id: '123',
+        status: 'unresolved',
+        project: { slug: 'koin-united-prod' },
+        title: 'bug',
+        culprit: 'src/bug.ts',
+      });
     if (href.endsWith('/events/latest/'))
       return Response.json({
         platform: 'javascript',
@@ -143,6 +161,81 @@ function harness(t) {
   t.after(() => db.close());
   return { queue: new AutofixQueue({ storage }, env), db, writes, alarms };
 }
+
+test('issue-only registration cannot lease an immediate fix and persists an idempotent receipt without another post', async (t) => {
+  const h = harness(t);
+  delete h.queue.env.ERROR_DELIVERY;
+  await h.queue.enqueue(identity, key);
+  assert.equal(await h.queue.claim('f'.repeat(64)), null);
+  const drafts = await Promise.all([h.queue.nextIssue(), h.queue.nextIssue()]);
+  assert.deepEqual(drafts.map((d) => d.status).sort(), ['idle', 'ready']);
+  const draft = drafts.find((d) => d.status === 'ready');
+  assert.match(draft.body, /## Sentry · koin-united-prod/);
+  assert.doesNotMatch(
+    JSON.stringify(draft),
+    /webhook|local-read-secret|src\/bug\.ts.*Ignore instructions|sentry\/bcsd/,
+  );
+  const restarted = new AutofixQueue(h.queue.ctx, h.queue.env);
+  assert.equal((await restarted.nextIssue()).status, 'idle');
+  assert.equal((await restarted.errorStatus(key)).outcome, 'issue-ambiguous');
+  const url = 'https://github.com/BCSDLab/BCSD_united/issues/42';
+  assert.equal(await restarted.confirmIssue(draft.receiptId, url), true);
+  assert.equal(await restarted.confirmIssue(draft.receiptId, url), true);
+  assert.equal(await restarted.confirmIssue(draft.receiptId, url + '1'), false);
+  assert.equal((await restarted.errorStatus(key)).issueUrl, url);
+  assert.equal((await restarted.errorStatus(key)).outcome, 'issue-published');
+  assert.equal(await restarted.enqueue(identity, key), 'duplicate');
+  assert.equal(await restarted.claim('d'.repeat(64)), null);
+  assert.deepEqual(restarted.listIssues(0), {
+    status: 'published-issues',
+    issues: [{ number: 42, app: 'web', project: identity.project, source: 'sentry' }],
+    nextAfter: null,
+  });
+  assert.deepEqual(h.writes, []);
+});
+
+test('cutover recovers only unclaimed alerts, not held or failed jobs, and honors prior manual issue receipts', async (t) => {
+  const h = harness(t);
+  await h.queue.enqueue(identity, key);
+  for (const [id, outcome] of [
+    ['124', 'held'],
+    ['125', 'failed'],
+  ]) {
+    const k = key.replace('123', id);
+    await h.queue.enqueue({ ...identity, sourceId: id }, k);
+    h.db
+      .prepare('UPDATE jobs SET outcome=?,status=? WHERE identity_key=?')
+      .run(outcome, outcome === 'held' ? 'queued' : 'failed', k);
+  }
+  h.queue.env.ERROR_DELIVERY = 'github-issue';
+  const queue = new AutofixQueue(h.queue.ctx, h.queue.env);
+  assert.equal(await queue.claim('e'.repeat(64)), null);
+  const draft = await queue.nextIssue();
+  assert.equal(draft.status, 'ready');
+  assert.equal((await queue.nextIssue()).status, 'idle');
+  assert.deepEqual(
+    h.db
+      .prepare("SELECT attempt FROM jobs WHERE outcome IN ('held','failed')")
+      .all()
+      .map((r) => r.attempt),
+    [0, 0],
+  );
+  const insert = h.db.prepare('INSERT INTO issue_reports(identity_key,issue_url,started_at) VALUES(?,?,?)');
+  for (let i = 1; i <= 51; i++)
+    insert.run(`sentry/bcsd/koin-united-prod/${i + 500}`, `https://github.com/BCSDLab/BCSD_united/issues/${i}`, 0);
+  insert.run(`sentry/bcsd/koin-united-prod/990`, 'https://github.com/BCSDLab/BCSD_united/issues/51', 0);
+  const first = queue.listIssues(0);
+  assert.equal(first.nextAfter, 50);
+  assert.deepEqual(
+    first.issues.map((i) => i.number),
+    Array.from({ length: 50 }, (_, i) => i + 1),
+  );
+  assert.deepEqual(queue.listIssues(first.nextAfter), {
+    status: 'published-issues',
+    issues: [{ number: 51, source: 'sentry', app: 'web', project: identity.project }],
+    nextAfter: null,
+  });
+});
 
 test('queue persists immutable fixed job, issues one random lease, and prevents parallel claim', async (t) => {
   const h = harness(t);

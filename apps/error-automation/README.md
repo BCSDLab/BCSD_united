@@ -1,4 +1,8 @@
-# 오류 자동 수정 웹훅과 전용 실행기
+# 오류 이슈 등록과 14일 후 자동 수정
+
+Sentry와 Cloudflare Issues는 **GitHub 이슈부터 등록**한다. 미해결 상태를 제공자에서 재확인하고 식별자·원문 로그·사용자 정보는 공개하지 않는다. `whatever-thinking-ai`가 `BCSDLab/BCSD_united`에 등록한 이슈가 14일 연속 열려 있고 담당자와 연결된 진행 중·병합된 수정 PR이 없을 때만 [수정 실행기](https://github.com/SimYunSup/koin-harness/blob/main/packages/autofix/README.md)가 수정을 시도한다. 재오픈하면 그 시점부터 다시 14일을 센다. 수정 전 실패와 수정 후 통과를 독립적으로 확인하지 못하면 PR을 열지 않는다. 자동 병합하지 않는다.
+
+운영값 `ERROR_DELIVERY=github-issue`는 일반 `/executor/claim`에서 제공자 오류를 제외한다. 설정 누락도 이슈 전용으로 처리한다. `/executor/issues`는 별도 `ISSUE_EXECUTOR_TOKEN`으로만 이슈 초안과 게시 영수증을 주고받으며 코드 수정 권한은 없다. 제출 응답을 잃어버리면 같은 영수증의 이슈를 찾아 연결하고 다시 생성하지 않는다. 기존 보류·실패 건은 재등록하지 않으며 대기 중이던 미처리 건만 현재 상태를 확인한다. Slack 수정 요청·PR 리뷰·Android Crashlytics 경로에는 이 대기 기간을 적용하지 않는다.
 
 ## 백엔드·Android 연동을 구현하려면
 
@@ -52,6 +56,7 @@ pnpm --dir apps/error-automation exec wrangler secret put DIAGNOSTICS_READ_TOKEN
 pnpm --dir apps/error-automation exec wrangler secret put GITHUB_DISPATCH_APP_PRIVATE_KEY
 pnpm --dir apps/error-automation exec wrangler secret put GITHUB_WEBHOOK_SECRET
 pnpm --dir apps/error-automation exec wrangler secret put AUTOFIX_EXECUTOR_TOKEN
+pnpm --dir apps/error-automation exec wrangler secret put ISSUE_EXECUTOR_TOKEN
 # b-bot이 사용하는 동일 Slack 앱의 signing secret. 다른 앱의 비밀을 재사용하지 않는다.
 pnpm --dir apps/error-automation exec wrangler secret put SLACK_BOT_SIGNING_SECRET
 # 모델 upstream: Rocky omp 게이트웨이. VPC 바인딩 `OMP_GATEWAY`(wrangler.jsonc)와 이 bearer가 함께 있어야 추론이 가능하다.
@@ -107,7 +112,11 @@ Sentry가 소스맵으로 복원한 `../../src/`·`../../../src/` 경로는 Vite
 
 ## 진단 보관과 아웃바운드 실행 계약
 
-웹훅 인증·고정 account/policy/단일 Worker·canonical 이슈 ID를 검증한 뒤에만 진단을 검토한다. Cloudflare native 알림은 summary만 포함하며 route/소스 프레임을 직접 주지 않는다. 고정 BCSD account의 Issues occurrence read(GET, 현재 대시보드에서 관찰한 beta/비공개 계약), 공식 Workers Observability telemetry query, 정확한 Worker script version metadata와 두 Worker의 Tail 증거를 서로 비교한다. Tail은 `cf-ray`, Worker, 버전, GET, 고정 production hostname/path와 **Cloudflare가 source-map으로 매핑한 앱 소스 위치만** 7일간 전용 DO에 남기고 요청 헤더·본문·쿼리·원문 로그/스택을 저장하지 않는다. 올바른 route/버전/매핑된 `apps/<app>/src` 프레임이 없거나 조회 API 계약이 바뀌면 503으로 재시도를 요청하며 큐에 넣지 않는다. 기존 이슈의 삭제된 버전에 현재 버전 소스맵을 대입하지 않는다. 오류 모드에서는 GitHub 이슈를 생성·검색하거나 댓글을 게시하지 않는다.
+웹훅 인증·고정 account/policy/단일 Worker·canonical 이슈 ID를 확인한 뒤에만 등록한다. 공개 보고에는 확인된 경로 분류·상태 코드·발생 시각 등만 사용한다. 매핑된 소스 프레임이 없는 이슈도 수신한다. 원본 진단은 7일 후 만료되며, 14일 후 수정 여부는 공개 이슈와 현재 `develop`에서의 회귀 검사로 판단한다.
+
+### 별도 직접 검증 모드와 기존 실행기 계약
+
+아래의 제공자 직접 검증과 코드 발행은 별도 설정 `ERROR_DELIVERY=verified-fix`에만 해당하며 운영 이슈 등록 경로에서는 사용하지 않는다. 직접 검증 시에는 Issues occurrence와 Worker 버전·Tail·매핑된 소스 프레임이 일치해야 한다.
 
 번들 복원은 공식 Worker version GET의 `include=modules,sourcemaps` 응답에서 동일 버전의 코드와 소스맵을 함께 읽는다. 버전 응답은 총 32 MiB, 디코딩한 JavaScript 모듈은 8 MiB, 소스맵은 16 MiB까지 허용한다. 번들의 `sourceMappingURL`로 같은 버전의 맵 모듈을 선택하며, 선택적 `file`이 있으면 번들 경로나 파일명과 일치해야 한다. Vite의 `../../src/`·`../../../src/` 매핑 결과와 정확한 `?tss-serverfn-split` 접미사만 해당 앱의 소스 경로로 정규화한다. 이 정규화는 원시 Tail 스택의 상위 경로를 허용하지 않는다. 원본 코드와 `sourcesContent`는 진단이나 모델 입력에 저장하지 않는다.
 
@@ -152,7 +161,7 @@ source + 조직/프로젝트 또는 계정/정책/Worker + sourceId별 진단 DO
 
 큐는 최대 100건 대기, 동시에 하나의 lease만 허용한다. 기한/heartbeat 상실은 실패로 닫고 모호한 실행을 자동 중복 발행하지 않는다. 결과 응답 유실 시 같은 lease/outcome으로 이미 저장한 결과만 다시 확인할 수 있다. 제공자 marker와 `fix/<source>-<sha256(identityKey)>` 브랜치, 고정 base SHA/트리 검사를 사용한다. 해시에는 source·조직/계정·정책·프로젝트·sourceId가 포함되어 서로 다른 오류 범위가 충돌하지 않는다. GitHub PR 발행 도중 실패하면 운영자가 기존 브랜치·PR을 조사해야 하며 force push하지 않는다.
 
-이슈 없는 계약으로 전환할 때 기존 실행을 완료하고 작업 사이에서 executor polling을 중지한 뒤 Worker와 executor를 함께 갱신하고 재개한다. 이전 `issueNumber` claim은 새 실행기가 수용하지 않는다. SQLite migration은 기존 identity/PR/outcome tombstone을 유지하고 미사용 `issue_number` 열을 제거하며 `reason`을 추가한다. `targetBranch`가 없는 과거 prepared 오류 job은 기존 `baseBranch`/`baseSha`와 lease를 보존한 채 PR 대상만 `develop`으로 해석한다. 기존 GitHub 이슈를 자동으로 닫거나 삭제하지 않고, 과거 오류를 재실행하려고 DO를 초기화하지 않는다. 별도 PR 리뷰 모드의 기존 PR 댓글 기능과 권한은 유지한다.
+기존 이슈, PR 영수증과 중복 방지 기록을 보존한다. 과거 오류를 재실행하려고 DO를 초기화하지 않는다. 하나의 GitHub 이슈에 여러 제공자 그룹이 연결돼도 수정은 이슈 번호별로 한 번만 선별한다.
 
 ## Slack 멘션 코드 수정 요청
 

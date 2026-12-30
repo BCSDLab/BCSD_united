@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { parseErrorMonitorSnapshot, type ErrorMonitorSnapshot } from '@koin/telemetry/monitor';
 import { autoMergePullRequest, type AutoMergeOutcome } from './auto-merge';
 import { prepare } from './prepare';
+import { confirmIssue, initializeIssueReports, listIssues, nextIssue } from './issue-publisher';
 import { prepareRequest, requestKey, validateRequest, validateRequestVerification } from './request';
 import { classifyFailure, failureMarker, storedFailureCode } from './failure';
 import { redact } from './index';
@@ -265,6 +266,7 @@ export class AutofixQueue extends DurableObject<Env> {
         ctx.storage.sql.exec(`ALTER TABLE jobs ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`);
     if (!columns.has('reason')) ctx.storage.sql.exec('ALTER TABLE jobs ADD COLUMN reason TEXT');
     if (columns.has('issue_number')) ctx.storage.sql.exec('ALTER TABLE jobs DROP COLUMN issue_number');
+    initializeIssueReports(ctx.storage.sql);
   }
 
   /** 처음 등록된 오류 identity만 집계한다. 조회는 만료 처리·알람·작업 상태를 건드리지 않는다. */
@@ -362,17 +364,20 @@ export class AutofixQueue extends DurableObject<Env> {
     }
     const count = this.ctx.storage.sql
       .exec<{ count: number }>(
-        "SELECT count(*) AS count FROM jobs WHERE status IN ('queued','preparing','leased','verifying','reporting','publishing')",
+        "SELECT count(*) AS count FROM jobs WHERE status IN ('queued','preparing','leased','verifying','reporting','publishing') AND outcome IS NOT 'held'",
       )
       .one().count;
     if (count >= MAX_PENDING) throw new Error('Autofix queue is full');
     this.ctx.storage.sql.exec(
-      'INSERT INTO jobs (run_id, identity_key, identity, status, enqueued_at) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO jobs (run_id, identity_key, identity, status, enqueued_at, outcome) VALUES (?, ?, ?, ?, ?, ?)',
       runId,
       key,
       JSON.stringify(identity),
       'queued',
       Date.now(),
+      this.env.ERROR_DELIVERY !== 'verified-fix' && (identity.source === 'sentry' || identity.source === 'cloudflare')
+        ? 'issue-pending'
+        : null,
     );
     await this.ctx.storage.sync();
     return { status: 'queued', runId };
@@ -503,7 +508,11 @@ export class AutofixQueue extends DurableObject<Env> {
     this.expire(Date.now());
     const row = this.ctx.storage.sql.exec<Row>('SELECT * FROM jobs WHERE identity_key = ?', key).toArray()[0];
     if (!row) return null;
+    const issueUrl = this.ctx.storage.sql
+      .exec<{ issue_url: string | null }>('SELECT issue_url FROM issue_reports WHERE identity_key=?', key)
+      .toArray()[0]?.issue_url;
     return {
+      ...(issueUrl ? { issueUrl } : {}),
       runId: row.run_id,
       status: row.status,
       outcome: row.outcome,
@@ -511,6 +520,18 @@ export class AutofixQueue extends DurableObject<Env> {
       failureCode: storedFailureCode(row.outcome, row.reason),
       prUrl: row.pr_url,
     };
+  }
+
+  nextIssue() {
+    return nextIssue(this.env, this.ctx.storage);
+  }
+
+  confirmIssue(receiptId: string, issueUrl: string) {
+    return confirmIssue(this.ctx.storage, receiptId, issueUrl);
+  }
+
+  listIssues(after: number) {
+    return listIssues(this.env, this.ctx.storage.sql, after);
   }
 
   async alarm(): Promise<void> {
@@ -648,7 +669,12 @@ export class AutofixQueue extends DurableObject<Env> {
       };
     }
     const row = this.ctx.storage.sql
-      .exec<Row>("SELECT * FROM jobs WHERE status = 'queued' ORDER BY enqueued_at,run_id LIMIT 1")
+      .exec<Row>(
+        `SELECT * FROM jobs WHERE status='queued' AND outcome IS NULL
+         AND (? OR identity_key LIKE 'github-pr/%' OR identity_key LIKE 'slack-request/%')
+         ORDER BY enqueued_at,run_id LIMIT 1`,
+        this.env.ERROR_DELIVERY === 'verified-fix' ? 1 : 0,
+      )
       .toArray()[0];
     if (!row) return null;
     const prepareUntil = Date.now() + PREPARE_MS;

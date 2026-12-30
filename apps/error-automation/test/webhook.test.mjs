@@ -79,6 +79,7 @@ function harness(t) {
     queue = new Map();
   const env = {
     ENVIRONMENT: 'production',
+    ERROR_DELIVERY: 'verified-fix',
     SENTRY_CLIENT_SECRET: sentrySecret,
     SENTRY_ORGANIZATION: 'bcsd',
     SENTRY_PROJECT_APPS: '{"koin-united-prod":"web","koin-united-preview":"web"}',
@@ -401,6 +402,52 @@ test('invalid signature, unlisted project, and wrong fixed repository cannot enq
   h.env.GITHUB_REPOSITORY = 'other-repo';
   assert.equal((await h.send(signed())).status, 503);
   assert.equal(h.queue.size, 0);
+});
+
+test('issue-first ingress persists authenticated provider identities without requiring a mapped stack or model', async (t) => {
+  const h = harness(t);
+  h.env.ERROR_DELIVERY = 'github-issue';
+  t.mock.method(globalThis, 'fetch', () => assert.fail('webhooks must not start verification or call provider APIs'));
+  assert.equal((await h.send(cloudflareRequest(h))).status, 200);
+  assert.equal((await h.send(signed())).status, 200);
+  assert.deepEqual(
+    [...h.queue.values()].map((item) => item.source),
+    ['cloudflare', 'sentry'],
+  );
+  assert.deepEqual(await (await h.send(cloudflareRequest(h))).json(), { status: 'duplicate' });
+  assert.equal((await h.send(cloudflareRequest(h, cloudflare(), 'invalid'))).status, 401);
+});
+
+test('only the dedicated issue executor can request drafts, list published issues or confirm exact receipts', async (t) => {
+  const h = harness(t);
+  delete h.env.ERROR_DELIVERY;
+  const token = 'test-only-issue-credential-unrelated-to-lease';
+  h.env.ISSUE_EXECUTOR_TOKEN = token;
+  const base = { version: 1, executorId: 'koin-rocky-umpc' };
+  const receiptId = crypto.randomUUID();
+  const issueUrl = 'https://github.com/BCSDLab/BCSD_united/issues/91';
+  const request = (body, secret = token) => h.send(executor('/executor/issues', secret, { ...base, ...body }));
+  h.env.AUTOFIX_QUEUE.getByName = () => ({
+    nextIssue: async () => ({ status: 'idle' }),
+    listIssues: async (after) => ({ status: 'published-issues', issues: [], nextAfter: null, after }),
+    confirmIssue: async (receipt, url) => receipt === receiptId && url === issueUrl,
+  });
+  assert.equal((await request({}, h.env.AUTOFIX_EXECUTOR_TOKEN)).status, 401);
+  assert.equal((await h.send(executor('/executor/claim', token, { ...base, claimNonce: 'f'.repeat(64) }))).status, 401);
+  assert.equal((await request({ report: { ids: ['untrusted'] } })).status, 400);
+  assert.equal((await request({ action: 'list', after: -1 })).status, 400);
+  assert.equal((await request({ receiptId, issueUrl: 'https://github.com/other/repo/issues/91' })).status, 400);
+  assert.equal((await request({ receiptId: crypto.randomUUID(), issueUrl })).status, 409);
+  assert.deepEqual(await (await request({ receiptId, issueUrl })).json(), { status: 'published', issueUrl });
+  assert.deepEqual(await (await request({ action: 'list', after: 50 })).json(), {
+    status: 'published-issues',
+    issues: [],
+    nextAfter: null,
+    after: 50,
+  });
+  assert.equal((await request({})).headers.get('Cache-Control'), 'no-store');
+  h.env.ISSUE_EXECUTOR_TOKEN = h.env.AUTOFIX_EXECUTOR_TOKEN;
+  assert.equal((await request({}, h.env.AUTOFIX_EXECUTOR_TOKEN)).status, 503);
 });
 
 test('dedicated executor polling requires scoped token and fixed Rocky identity', async (t) => {
