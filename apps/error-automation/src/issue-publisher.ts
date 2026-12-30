@@ -4,20 +4,24 @@ import type { App, Env } from './types';
 
 const ISSUE_PREFIX = 'https://github.com/BCSDLab/BCSD_united/issues/';
 const PAGE_SIZE = 50;
+const RECEIPT_TIMEOUT = 5 * 60_000;
 type Pending = { identity_key: string; identity: string; enqueued_at: number };
 type PublishedIssue = { number: number; source: 'cloudflare' | 'sentry'; project: string; app: App };
 
 export function initializeIssueReports(sql: SqlStorage) {
   sql.exec(`CREATE TABLE IF NOT EXISTS issue_reports (
-    identity_key TEXT PRIMARY KEY, issue_url TEXT, started_at INTEGER NOT NULL, receipt_id TEXT
+    identity_key TEXT PRIMARY KEY, issue_url TEXT, started_at INTEGER NOT NULL, receipt_id TEXT,
+    draft TEXT, retry_at INTEGER
   )`);
-  if (
-    !sql
+  const columns = new Set(
+    sql
       .exec<{ name: string }>('PRAGMA table_info(issue_reports)')
       .toArray()
-      .some((c) => c.name === 'receipt_id')
-  )
-    sql.exec('ALTER TABLE issue_reports ADD COLUMN receipt_id TEXT');
+      .map((c) => c.name),
+  );
+  if (!columns.has('receipt_id')) sql.exec('ALTER TABLE issue_reports ADD COLUMN receipt_id TEXT');
+  if (!columns.has('draft')) sql.exec('ALTER TABLE issue_reports ADD COLUMN draft TEXT');
+  if (!columns.has('retry_at')) sql.exec('ALTER TABLE issue_reports ADD COLUMN retry_at INTEGER');
   // A single GitHub report may represent multiple provider groups from the same request.
   sql.exec('CREATE INDEX IF NOT EXISTS issue_receipts ON issue_reports(receipt_id)');
 }
@@ -26,6 +30,23 @@ export function initializeIssueReports(sql: SqlStorage) {
 export async function nextIssue(env: Env, storage: DurableObjectStorage) {
   const sql = storage.sql;
   const now = Date.now();
+  // The draft may have been lost in transit. Redeliver the same public projection
+  // and marker, never a fresh identity. The bot reconciles the marker before POST.
+  const retry = sql
+    .exec<{ draft: string }>(
+      `UPDATE issue_reports SET retry_at=? WHERE identity_key=(
+       SELECT identity_key FROM issue_reports WHERE issue_url IS NULL AND draft IS NOT NULL AND retry_at<=?
+       ORDER BY retry_at LIMIT 1
+     ) RETURNING draft`,
+      now + RECEIPT_TIMEOUT,
+      now,
+    )
+    .toArray()[0];
+  if (retry)
+    return JSON.parse(retry.draft) as Awaited<ReturnType<typeof buildIssueDraft>> & {
+      status: 'ready';
+      receiptId: string;
+    };
   // Rows queued during the deployment gap have no outcome. Never release prior holds or replay failures.
   // Set a retry deadline before network I/O so failed provider reads do not block other reports.
   const row = sql
@@ -33,11 +54,12 @@ export async function nextIssue(env: Env, storage: DurableObjectStorage) {
       `UPDATE jobs SET attempt=attempt+1, outcome='issue-pending',
        deadline_at=? + min(3600000, 60000 * (1 << min(attempt,6)))
      WHERE run_id=(SELECT run_id FROM jobs WHERE status='queued'
-       AND (outcome IS NULL OR outcome='issue-pending') AND (deadline_at IS NULL OR deadline_at<=?)
+       AND ((? AND outcome IS NULL) OR outcome='issue-pending') AND (deadline_at IS NULL OR deadline_at<=?)
        AND (identity_key LIKE 'sentry/%' OR identity_key LIKE 'cloudflare/%')
        ORDER BY attempt, enqueued_at, run_id LIMIT 1)
      RETURNING identity_key,identity,enqueued_at`,
       now,
+      env.ERROR_DELIVERY === 'verified-fix' ? 0 : 1,
       now,
     )
     .toArray()[0];
@@ -67,17 +89,26 @@ export async function nextIssue(env: Env, storage: DurableObjectStorage) {
     finish('issue-suppressed');
     return { status: 'suppressed' };
   }
-  const receiptId = crypto.randomUUID();
+  const ready = { ...draft, status: 'ready', receiptId: crypto.randomUUID() };
   const reserved = storage.transactionSync(() => {
     if (prior()) return false;
-    sql.exec('INSERT INTO issue_reports(identity_key,started_at,receipt_id) VALUES (?,?,?)', key, now, receiptId);
-    // A lost create response must not result in another create. Only the matching receipt can finish it.
-    finish('issue-ambiguous');
+    sql.exec(
+      `INSERT INTO issue_reports(identity_key,started_at,receipt_id,draft,retry_at) VALUES (?,?,?,?,?)`,
+      key,
+      now,
+      ready.receiptId,
+      JSON.stringify(ready),
+      now + RECEIPT_TIMEOUT,
+    );
+    sql.exec(
+      "UPDATE jobs SET outcome='issue-awaiting-receipt',deadline_at=NULL WHERE identity_key=? AND status='queued'",
+      key,
+    );
     return true;
   });
   if (!reserved) return { status: 'idle' };
   await storage.sync();
-  return { ...draft, status: 'ready', receiptId };
+  return ready;
 }
 
 export async function confirmIssue(storage: DurableObjectStorage, receiptId: string, issueUrl: string) {
@@ -87,10 +118,14 @@ export async function confirmIssue(storage: DurableObjectStorage, receiptId: str
       .exec<{ issue_url: string | null }>('SELECT issue_url FROM issue_reports WHERE receipt_id=?', receiptId)
       .toArray();
     if (!rows.length || rows.some((row) => row.issue_url && row.issue_url !== issueUrl)) return false;
-    sql.exec('UPDATE issue_reports SET issue_url=? WHERE receipt_id=? AND issue_url IS NULL', issueUrl, receiptId);
+    sql.exec(
+      'UPDATE issue_reports SET issue_url=?,draft=NULL,retry_at=NULL WHERE receipt_id=? AND issue_url IS NULL',
+      issueUrl,
+      receiptId,
+    );
     sql.exec(
       `UPDATE jobs SET status='completed', outcome='issue-published'
-      WHERE outcome='issue-ambiguous' AND identity_key IN (SELECT identity_key FROM issue_reports WHERE receipt_id=?)`,
+      WHERE outcome IN ('issue-ambiguous','issue-awaiting-receipt') AND identity_key IN (SELECT identity_key FROM issue_reports WHERE receipt_id=?)`,
       receiptId,
     );
     return true;
@@ -121,9 +156,9 @@ export function listIssues(env: Env, sql: SqlStorage, after: number) {
     if (source === 'sentry' && scope === config.organization && config.projects.has(projectOrPolicy)) {
       issues.push({ number, source, project: projectOrPolicy, app: 'web' });
     } else if (source === 'cloudflare') {
-      const item = config.cloudflare.find(
-        (s) => s.accountId === scope && s.policyId === projectOrPolicy && s.workerName === worker,
-      );
+      // The immutable receipt key already names the authenticated Worker. Policy
+      // IDs can rotate between intake and the fourteen-day eligibility check.
+      const item = config.cloudflare.find((s) => s.accountId === scope && s.workerName === worker);
       if (!item) throw new Error('Unrecognized Cloudflare receipt');
       issues.push({ number, source, project: item.workerName, app: item.app });
     } else throw new Error('Unrecognized provider receipt');

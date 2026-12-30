@@ -822,7 +822,6 @@ async function executorRequest(request: Request, env: Env, url: URL): Promise<Re
   if (!credential || credential.length < 32 || (issueRequest && credential === env.AUTOFIX_EXECUTOR_TOKEN))
     throw new RequestError(503, 'Separate issue executor credential required.');
   await verifySecret(authorization?.startsWith('Bearer ') ? authorization.slice(7) : null, credential);
-  if (issueRequest && env.ERROR_DELIVERY === 'verified-fix') throw new RequestError(404, 'Not found.');
   if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
     throw new RequestError(415, 'Content-Type must be application/json.');
   if (url.pathname === '/executor/pull-requests/enqueue' || url.pathname === '/executor/pull-requests/status')

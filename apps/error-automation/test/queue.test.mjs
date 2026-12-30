@@ -177,12 +177,16 @@ test('issue-only registration cannot lease an immediate fix and persists an idem
   );
   const restarted = new AutofixQueue(h.queue.ctx, h.queue.env);
   assert.equal((await restarted.nextIssue()).status, 'idle');
-  assert.equal((await restarted.errorStatus(key)).outcome, 'issue-ambiguous');
+  assert.equal((await restarted.errorStatus(key)).outcome, 'issue-awaiting-receipt');
+  h.db.exec('UPDATE issue_reports SET retry_at=0');
+  assert.deepEqual(await restarted.nextIssue(), draft);
+  assert.equal((await restarted.nextIssue()).status, 'idle');
   const url = 'https://github.com/BCSDLab/BCSD_united/issues/42';
   assert.equal(await restarted.confirmIssue(draft.receiptId, url), true);
   assert.equal(await restarted.confirmIssue(draft.receiptId, url), true);
   assert.equal(await restarted.confirmIssue(draft.receiptId, url + '1'), false);
   assert.equal((await restarted.errorStatus(key)).issueUrl, url);
+  assert.equal(h.db.prepare('SELECT draft FROM issue_reports').get().draft, null);
   assert.equal((await restarted.errorStatus(key)).outcome, 'issue-published');
   assert.equal(await restarted.enqueue(identity, key), 'duplicate');
   assert.equal(await restarted.claim('d'.repeat(64)), null);
@@ -192,6 +196,36 @@ test('issue-only registration cannot lease an immediate fix and persists an idem
     nextAfter: null,
   });
   assert.deepEqual(h.writes, []);
+});
+
+test('a policy rotation never invalidates confirmed issues or strands pending deliveries', async (t) => {
+  const { queue, db } = harness(t);
+  queue.env.ERROR_DELIVERY = 'github-issue';
+  await queue.enqueue(identity, key);
+  queue.env.ERROR_DELIVERY = 'verified-fix';
+  await queue.enqueue({ ...identity, sourceId: '124' }, key.replace('123', '124'));
+  const draft = await queue.nextIssue();
+  assert.equal(draft.status, 'ready');
+  assert.equal((await queue.nextIssue()).status, 'idle');
+  assert.equal(await queue.confirmIssue(draft.receiptId, 'https://github.com/BCSDLab/BCSD_united/issues/42'), true);
+  const accountId = 'a'.repeat(32);
+  queue.env.CLOUDFLARE_SOURCES = JSON.stringify([
+    { accountId, policyId: 'f'.repeat(32), workerName: 'koin-web', app: 'web' },
+  ]);
+  queue.env.CLOUDFLARE_DIAGNOSTICS_TOKEN = 'test-read-token-at-least-32-characters';
+  queue.env.ERROR_SOURCE_BRANCHES = JSON.stringify({
+    'sentry:koin-united-prod': 'main',
+    'cloudflare:koin-web': 'main',
+  });
+  db.prepare('INSERT INTO issue_reports(identity_key,issue_url,started_at) VALUES(?,?,?)').run(
+    `cloudflare/${accountId}/${'b'.repeat(32)}/koin-web/${'c'.repeat(32)}`,
+    'https://github.com/BCSDLab/BCSD_united/issues/43',
+    0,
+  );
+  assert.deepEqual(queue.listIssues(0).issues, [
+    { number: 42, source: 'sentry', app: 'web', project: identity.project },
+    { number: 43, source: 'cloudflare', app: 'web', project: 'koin-web' },
+  ]);
 });
 
 test('cutover recovers only unclaimed alerts, not held or failed jobs, and honors prior manual issue receipts', async (t) => {
