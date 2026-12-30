@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 const SHA = /^[a-f0-9]{40}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 const CLASS = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/;
-const SAFE_PATH = /^(?!.*(?:^|\/)\.\.?\/)[A-Za-z0-9_./-]+$/;
+const SAFE_PATH = /^[A-Za-z0-9_./-]+$/;
 const androidProfile = Object.freeze({
   source: 'crashlytics',
   java: 17,
@@ -21,27 +21,25 @@ export function manifestDigest(manifest) {
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
 
-export function validateExternalInput(input) {
+export function validateExternalInput(input, { unassembled = false } = {}) {
   const profile = androidProfile;
   if (
     input?.repository !== 'BCSDLab/KOIN_ANDROID' ||
     input.source !== profile.source ||
+    typeof input.baseSha !== 'string' ||
     !SHA.test(input.baseSha) ||
-    !SHA.test(input.headSha) ||
-    input.baseSha === input.headSha
+    (unassembled
+      ? Object.hasOwn(input, 'headSha')
+      : typeof input.headSha !== 'string' || !SHA.test(input.headSha) || input.baseSha === input.headSha)
   )
     throw new Error('Invalid source binding');
   if (
     Object.keys(input).some(
-      (key) =>
-        !['source', 'repository', 'baseSha', 'headSha', 'manifest', 'regressionTests', 'regression_tests'].includes(
-          key,
-        ),
-    ) ||
-    (input.regressionTests && input.regression_tests)
+      (key) => !['source', 'repository', 'baseSha', 'headSha', 'manifest', 'regression_tests'].includes(key),
+    )
   )
     throw new Error('Untrusted verifier configuration');
-  const tests = input.regressionTests ?? input.regression_tests;
+  const tests = input.regression_tests;
   if (
     !Array.isArray(input.manifest) ||
     !input.manifest.length ||
@@ -56,8 +54,11 @@ export function validateExternalInput(input) {
     if (
       !entry ||
       Object.keys(entry).sort().join(',') !== 'path,sha256' ||
+      typeof entry.path !== 'string' ||
       !SAFE_PATH.test(entry.path) ||
       entry.path.includes('..') ||
+      entry.path.split('/').some((part) => !part || part.startsWith('.')) ||
+      typeof entry.sha256 !== 'string' ||
       !DIGEST.test(entry.sha256) ||
       paths.has(entry.path) ||
       !(profile.sourcePath.test(entry.path) || profile.testPath.test(entry.path))
@@ -71,13 +72,12 @@ export function validateExternalInput(input) {
   for (const test of tests) {
     if (
       !test ||
+      Object.keys(test).sort().join(',') !== 'className,path' ||
       !profile.testPath.test(test.path) ||
       !paths.has(test.path) ||
+      typeof test.className !== 'string' ||
       !CLASS.test(test.className) ||
-      classes.has(test.className) ||
-      typeof test.behavior !== 'string' ||
-      !test.behavior.trim() ||
-      test.behavior.length > 2000
+      classes.has(test.className)
     )
       throw new Error('Invalid regression test');
     classes.add(test.className);

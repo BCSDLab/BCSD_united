@@ -66,7 +66,7 @@ def preflight(settings, *, session=None) -> dict:
     expected = {
         "configured": True, "source": "crashlytics", "project": settings.project_id,
         "firebaseApp": settings.app_id, "repository": APP_REPOSITORY,
-        "baseBranch": "production", "targetBranches": ["production", "develop"],
+        "baseBranch": "production", "targetBranches": ["develop"],
         "workflowRepository": AUTOMATION_REPOSITORY, "workflowFile": "crashlytics-autofix.yml",
     }
     if not isinstance(binding, dict) or any(binding.get(key) != value for key, value in expected.items()):

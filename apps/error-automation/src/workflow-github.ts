@@ -24,7 +24,7 @@ export async function client(env: Env, repository: string, dispatch = false): Pr
     GITHUB_DISPATCH_INSTALLATION_ID: env.EXTERNAL_GITHUB_INSTALLATION_ID!,
     GITHUB_DISPATCH_APP_PRIVATE_KEY: env.EXTERNAL_GITHUB_APP_PRIVATE_KEY!,
   };
-  const token = await installationToken(scoped, dispatch ? 'workflow-dispatch' : 'read');
+  const token = await installationToken(scoped, dispatch ? 'workflow-dispatch' : 'workflow-read');
   return async (path: string, method = 'GET', body?: unknown): Promise<unknown> => {
     const response = await fetch(`https://api.github.com/repos/${repository}${path}`, {
       method,
@@ -118,11 +118,10 @@ function allowedFile(raw: unknown): boolean {
       /^(?:koin|domain|data|core(?:\/[a-zA-Z0-9_-]+)?|feature\/[a-zA-Z0-9_-]+)\/src\/main\/(?:java|kotlin)\/.+\.(?:kt|java)$/.test(
         path,
       )) ||
-    (['added', 'modified'].includes(String(f.status)) &&
-      /^(?:koin|domain|data|core(?:\/[a-zA-Z0-9_-]+)?|feature\/[a-zA-Z0-9_-]+)\/src\/[A-Za-z0-9_-]+\/(?:java|kotlin)\/.+\.(?:kt|java)$/.test(
+    (f.status === 'added' &&
+      /^(?:koin|domain|data|core(?:\/[a-zA-Z0-9_-]+)?|feature\/[a-zA-Z0-9_-]+)\/src\/test\/(?:java|kotlin)\/.+(?:Test|Tests)\.(?:kt|java)$/.test(
         path,
-      ) &&
-      /\/src\/(?:test[^/]*|[^/]*test)\//i.test(path))
+      ))
   );
 }
 function crashlyticsLink(body: string, job: WorkflowJob): boolean {
@@ -133,32 +132,31 @@ function crashlyticsLink(body: string, job: WorkflowJob): boolean {
   }
   return false;
 }
-export async function validatePublication(env: Env, job: WorkflowJob, data: Json): Promise<void> {
+export async function validatePublication(env: Env, job: WorkflowJob, data: Json, proof: Json): Promise<void> {
   const c = job.config;
   if (
-    !Number.isSafeInteger(data.issueNumber) ||
-    Number(data.issueNumber) < 1 ||
     !SHA.test(text(data.baseSha)) ||
     !SHA.test(text(data.headSha)) ||
     !HASH.test(text(data.manifestSha256)) ||
     !Array.isArray(data.pullRequests) ||
-    data.pullRequests.length !== c.targetBranches.length
+    data.pullRequests.length !== 1
   )
     throw new WorkflowError(400, 'Invalid publication metadata.');
+  const descriptor = object(data.pullRequests[0]);
+  if (
+    Object.keys(descriptor).sort().join(',') !== 'base,number' ||
+    !Number.isSafeInteger(descriptor.number) ||
+    Number(descriptor.number) < 1 ||
+    descriptor.base !== 'develop'
+  )
+    throw new WorkflowError(400, 'Invalid publication pull request.');
+  // 검증용 로컬 커밋과 게시용 커밋은 SHA가 달라도 기준과 파일 내용은 같아야 한다.
+  if (data.baseSha !== proof.baseSha || data.manifestSha256 !== proof.manifestSha256)
+    throw new WorkflowError(409, 'Publication does not match the verified base and manifest.');
   const identityParts = [job.alert.app_id, job.alert.issue_id, job.alert.app_version];
   const expectedBranch = `fix/crashlytics-${(await digest(JSON.stringify(identityParts))).slice(0, 16)}`;
   if (data.branch !== expectedBranch) throw new WorkflowError(409, 'Publication branch identity mismatch.');
   const api = await client(env, c.repository);
-  const marker = `<!-- Crashfix-Cause-Issue-v1:${await digest(JSON.stringify([job.alert.app_id, job.alert.issue_id]))} -->`;
-  const issue = object(await api(`/issues/${data.issueNumber}`));
-  if (
-    issue.number !== data.issueNumber ||
-    issue.pull_request ||
-    object(issue.user).login !== c.publisherLogin ||
-    typeof issue.body !== 'string' ||
-    !issue.body.includes(marker)
-  )
-    throw new WorkflowError(409, 'Canonical cause issue mismatch.');
   const commit = object(await api(`/git/commits/${data.headSha}`));
   if (
     commit.sha !== data.headSha ||
@@ -181,8 +179,8 @@ export async function validatePublication(env: Env, job: WorkflowJob, data: Json
     delta.files.length < 2 ||
     delta.files.length > 24 ||
     !delta.files.every(allowedFile) ||
-    !delta.files.some((f) => String(object(f).filename).includes('/src/main/')) ||
-    !delta.files.some((f) => /\/src\/(?:test[^/]*|[^/]*test)\//i.test(String(object(f).filename)))
+    !delta.files.some((f) => object(f).status === 'modified') ||
+    !delta.files.some((f) => object(f).status === 'added')
   )
     throw new WorkflowError(409, 'Fix commit changes are outside Android source and regression-test scope.');
   const original = object(await api(`/git/commits/${data.baseSha}`));
@@ -250,44 +248,25 @@ export async function validatePublication(env: Env, job: WorkflowJob, data: Json
     manifest.push({ path: String(file.filename), sha256: await digest(bytes) });
   }
   manifest.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  if ((await digest(JSON.stringify(manifest))) !== data.manifestSha256)
-    throw new WorkflowError(409, 'Publication manifest differs from immutable Git blobs.');
-  const targets = new Set<string>(),
-    numbers = new Set<number>();
-  const causeLink = `[#${data.issueNumber}](https://github.com/${c.repository}/issues/${data.issueNumber})`;
-  for (const raw of data.pullRequests) {
-    const descriptor = object(raw);
-    if (
-      Object.keys(descriptor).sort().join(',') !== 'base,number' ||
-      !Number.isSafeInteger(descriptor.number) ||
-      Number(descriptor.number) < 1 ||
-      typeof descriptor.base !== 'string' ||
-      !c.targetBranches.includes(descriptor.base) ||
-      targets.has(descriptor.base) ||
-      numbers.has(Number(descriptor.number))
-    )
-      throw new WorkflowError(400, 'Invalid publication pull requests.');
-    targets.add(descriptor.base);
-    numbers.add(Number(descriptor.number));
-    const pr = object(await api(`/pulls/${descriptor.number}`)),
-      head = object(pr.head),
-      base = object(pr.base);
-    if (
-      pr.number !== descriptor.number ||
-      pr.state !== 'open' ||
-      pr.draft !== false ||
-      pr.merged_at ||
-      (pr.merge_commit_sha && pr.merged === true) ||
-      object(pr.user).login !== c.publisherLogin ||
-      typeof pr.body !== 'string' ||
-      !pr.body.includes(causeLink) ||
-      !crashlyticsLink(pr.body, job) ||
-      head.ref !== expectedBranch ||
-      head.sha !== data.headSha ||
-      object(head.repo).full_name !== c.repository ||
-      base.ref !== descriptor.base ||
-      object(base.repo).full_name !== c.repository
-    )
-      throw new WorkflowError(409, 'Canonical pull request metadata mismatch.');
-  }
+  if ((await digest(JSON.stringify(manifest))) !== proof.manifestSha256)
+    throw new WorkflowError(409, 'Verified manifest differs from immutable Git blobs.');
+  const pr = object(await api(`/pulls/${descriptor.number}`)),
+    head = object(pr.head),
+    base = object(pr.base);
+  if (
+    pr.number !== descriptor.number ||
+    pr.state !== 'open' ||
+    pr.draft !== false ||
+    pr.merged_at ||
+    pr.merged === true ||
+    object(pr.user).login !== c.publisherLogin ||
+    typeof pr.body !== 'string' ||
+    !crashlyticsLink(pr.body, job) ||
+    head.ref !== expectedBranch ||
+    head.sha !== data.headSha ||
+    object(head.repo).full_name !== c.repository ||
+    base.ref !== descriptor.base ||
+    object(base.repo).full_name !== c.repository
+  )
+    throw new WorkflowError(409, 'Canonical pull request metadata mismatch.');
 }

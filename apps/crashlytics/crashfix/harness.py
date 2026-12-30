@@ -84,15 +84,8 @@ class Worker:
     def publication(self, result):
         if not self.enabled:
             return
-        verification = result.get("verification")
-        # Old checkpoints remain immutable. Their absence of a manifest is not a
-        # license to generate a new proposal or claim independently verified code.
-        if not verification:
-            self.request("POST", "failure", {"code": "legacy-publication-unbound"})
-            return
-        manifest = verification["manifest"]
-        self.request("POST", "publication", {"issueNumber": result["issue"]["number"], "branch": result["branch"],
-            "baseSha": result["base_sha"], "headSha": result["head_sha"], "manifestSha256": manifest_digest(manifest),
+        self.request("POST", "publication", {"branch": result["branch"],
+            "baseSha": result["base_sha"], "headSha": result["head_sha"], "manifestSha256": result["manifest_sha256"],
             "pullRequests": [{"number": pr["number"], "base": base} for base, pr in result["pull_requests"].items()]})
 
     def verification(self, proof):

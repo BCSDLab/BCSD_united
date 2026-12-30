@@ -1,4 +1,3 @@
-import copy
 import hashlib
 import hmac
 import json
@@ -7,14 +6,12 @@ import pytest
 
 from crashfix import handoff, runner
 from crashfix.harness import HarnessError, Worker, manifest_digest
-from crashfix.verification import read_proof, request_for
-from test_runner import ALERT, SETTINGS, GitHub, Logging, Model, PARENT, RUN
-from test_publish import HEAD, TEST, proposal
+from crashfix.verification import verification_request, verified_candidate
+from test_runner import ALERT, SETTINGS, GitHub, Logging, PARENT, proof_for
+from test_publish import HEAD, proposal
 
 
-REGRESSION_CLASS = "CounterTest"
-BASELINE_CLASS = "example.CounterExistingTest"
-EXCLUDED_CHECKS = ["original-apk-avd-replay", "full-android-build"]
+REPOSITORY = "BCSDLab/KOIN_ANDROID"
 
 
 class Response:
@@ -108,94 +105,38 @@ def test_native_dispatch_kinds_and_json_remain_compatible(kind):
     assert json.loads(alert.to_json()) == value
 
 
-def test_legacy_checkpoint_reports_unbound_without_inventing_manifest(delegated):
-    session = Session(receipt("failure"))
-    Worker(ALERT, SETTINGS, session=session).publication({"verification": None})
-    body = json.loads(session.calls[0][2]["data"])
-    assert body["code"] == "legacy-publication-unbound" and "manifestSha256" not in body
+def candidate():
+    return {"alert_identity": ALERT.identity, "base_sha": PARENT, "proposal": proposal()}
 
 
-def test_independent_request_comes_from_immutable_published_manifest(monkeypatch):
-    monkeypatch.setenv("CRASHLYTICS_OPENAI_API_KEY", "isolated-model-key")
-    result = runner.run(ALERT, SETTINGS, github=GitHub(), logging_session=Logging(), model_session=Model(), run_url=RUN)
-    request = request_for(result, GitHub.repository)
-    assert request["source"] == "crashlytics" and request["baseSha"] == PARENT and request["headSha"] == HEAD
-    assert request["regression_tests"][0]["className"] == REGRESSION_CLASS
-    assert {entry["path"]: entry["sha256"] for entry in request["manifest"]} == {
-        item["path"]: hashlib.sha256(item["content"].encode()).hexdigest() for item in proposal()["files"]}
+def test_verification_request_binds_actual_candidate_bytes():
+    value = candidate()
+    value["proposal"]["files"][1]["content"] = value["proposal"]["files"][1]["content"].replace(
+        "package example", "package `in`.koreatech.koin",
+    )
+    request = verification_request(value, REPOSITORY)
+    assert request["source"] == "crashlytics" and request["repository"] == REPOSITORY
+    assert request["baseSha"] == PARENT
+    assert request["regression_tests"][0]["className"] == "in.koreatech.koin.CounterTest"
+    assert {item["path"]: item["sha256"] for item in request["manifest"]} == {
+        item["path"]: hashlib.sha256(item["content"].encode()).hexdigest() for item in value["proposal"]["files"]
+    }
 
 
-@pytest.mark.parametrize("invalid", ["missing", "wrong-head", "wrong-manifest", "empty-pass", "missing-coverage"])
-def test_independent_missing_or_mismatched_proof_is_truthful_and_nonblocking(tmp_path, invalid):
-    request = {"source": "crashlytics", "baseSha": PARENT, "headSha": HEAD, "manifest": [{"path": TEST, "sha256": "a" * 64}],
-               "regression_tests": [{"path": TEST, "className": REGRESSION_CLASS, "behavior": "Disposed state"}]}
-    path = tmp_path / "proof.json"
-    proof = {"state": "passed", "baseSha": PARENT, "headSha": HEAD,
-             "manifestSha256": manifest_digest(request["manifest"]),
-             "passedChecks": ["base-fail-fixed-pass:" + REGRESSION_CLASS, "preserved-behavior:" + BASELINE_CLASS, "relevant-static-build"],
-             "unverifiedChecks": EXCLUDED_CHECKS}
-    if invalid == "wrong-head": proof["headSha"] = "e" * 40
-    if invalid == "wrong-manifest": proof["manifestSha256"] = "b" * 64
-    if invalid == "empty-pass": proof["passedChecks"] = []
-    if invalid == "missing-coverage": proof.pop("unverifiedChecks")
-    if invalid != "missing": path.write_text(json.dumps(proof))
-    result = read_proof(path, request)
-    assert result["state"] == "unverified" and result["passedChecks"] == []
-    assert result["headSha"] == HEAD
-
-
-def test_failed_independent_check_is_recorded_after_actual_publication(monkeypatch, delegated, tmp_path):
-    monkeypatch.setenv("CRASHLYTICS_OPENAI_API_KEY", "isolated-model-key")
-    github = GitHub()
-    result = runner.run(ALERT, SETTINGS, github=github, logging_session=Logging(), model_session=Model(), run_url=RUN)
-    before = copy.deepcopy(github.prs)
+def test_delegated_receipts_distinguish_candidate_and_published_commit(delegated):
+    proof = proof_for(candidate())
     session = Session(receipt("verification"))
-    proof = {"state": "failed", "baseSha": PARENT, "headSha": HEAD,
-             "manifestSha256": manifest_digest(result["verification"]["manifest"]),
-             "passedChecks": [], "unverifiedChecks": EXCLUDED_CHECKS + ["regression"]}
-    Worker(ALERT, SETTINGS, session=session).verification(proof)
-    assert github.prs == before and github.prs["develop"]["state"] == "open"
-    assert json.loads(session.calls[0][2]["data"])["status"] == "failed"
-
-
-def test_old_checkpoint_without_verifier_metadata_resumes_read_only(monkeypatch):
-    monkeypatch.setenv("CRASHLYTICS_OPENAI_API_KEY", "isolated-model-key")
-    github, model = GitHub(), Model()
-    first = runner.run(ALERT, SETTINGS, github=github, logging_session=Logging(), model_session=model, run_url=RUN)
-    old_metadata = json.loads(github.note_content)
-    old_metadata.pop("verification")
-    github.note_content = json.dumps(old_metadata)
-    old_note, old_prs = github.note_content, copy.deepcopy(github.prs)
-    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
-    resumed = runner.run(ALERT, SETTINGS, github=github, model_session=model, run_url=RUN)
-    assert resumed["head_sha"] == first["head_sha"] and resumed["verification"] is None
-    assert github.note_content == old_note and github.prs == old_prs
-    assert len(model.requests) == 1
-    assert not any("/comments" in path for _, path, _ in github.calls)
-
-
-def test_scoped_independent_proof_preserves_excluded_checks_without_claiming_them(tmp_path):
-    request = {"source": "crashlytics", "baseSha": PARENT, "headSha": HEAD, "manifest": [{"path": TEST, "sha256": "a" * 64}],
-               "regression_tests": [{"path": TEST, "className": REGRESSION_CLASS, "behavior": "Disposed state"}]}
-    proof = {"state": "passed", "baseSha": PARENT, "headSha": HEAD,
-             "manifestSha256": manifest_digest(request["manifest"]),
-             "passedChecks": ["base-fail-fixed-pass:" + REGRESSION_CLASS, "preserved-behavior:" + BASELINE_CLASS, "relevant-static-build"],
-             "unverifiedChecks": EXCLUDED_CHECKS}
-    path = tmp_path / "proof.json"
-    path.write_text(json.dumps(proof))
-    assert read_proof(path, request) == proof
-    proof["passedChecks"] = ["success"]
-    path.write_text(json.dumps(proof))
-    assert read_proof(path, request)["state"] == "unverified"
-
-
-def test_kotlin_escaped_package_is_preserved_in_independent_junit_selector(monkeypatch):
-    monkeypatch.setenv("CRASHLYTICS_OPENAI_API_KEY", "isolated-model-key")
-    value = proposal()
-    value["files"][1]["content"] = "package `in`.koreatech.koin\n" + value["files"][1]["content"]
-    result = runner.run(ALERT, SETTINGS, github=GitHub(), logging_session=Logging(),
-                        model_session=Model(value), run_url=RUN)
-    assert result["verification"]["regression_tests"][0]["className"] == "in.koreatech.koin.CounterTest"
+    worker = Worker(ALERT, SETTINGS, session=session)
+    worker.verification(proof)
+    session.value = receipt("publication")
+    worker.publication({"branch": "fix/crashlytics-" + ALERT.identity[:16], "base_sha": PARENT,
+                        "head_sha": HEAD, "manifest_sha256": proof["manifestSha256"],
+                        "pull_requests": {"develop": {"number": 22}}})
+    verification, publication = [json.loads(call[2]["data"]) for call in session.calls]
+    assert verification["headSha"] == proof["headSha"] != publication["headSha"] == HEAD
+    assert verification["manifestSha256"] == publication["manifestSha256"]
+    assert "issueNumber" not in publication
+    assert publication["pullRequests"] == [{"number": 22, "base": "develop"}]
 
 
 def test_rerun_callback_keeps_native_source_and_run_binding(delegated, monkeypatch):
@@ -209,63 +150,23 @@ def test_rerun_callback_keeps_native_source_and_run_binding(delegated, monkeypat
     assert sent["headers"]["X-Koin-GitHub-Run-Attempt"] == "2"
 
 
-@pytest.mark.parametrize("state,exit_code", [("failed", 1), ("unverified", 0)])
-def test_workflow_reporting_keeps_published_prs_and_records_real_verifier_outcome(
-        monkeypatch, delegated, tmp_path, state, exit_code):
-    from crashfix import verification
-    monkeypatch.setenv("CRASHLYTICS_OPENAI_API_KEY", "isolated-model-key")
-    monkeypatch.setenv("CRASHLYTICS_ALERT", ALERT.to_json())
-    monkeypatch.setattr(verification, "load_settings", lambda: SETTINGS)
-    github = GitHub()
-    published = runner.run(ALERT, SETTINGS, github=github, logging_session=Logging(), model_session=Model(), run_url=RUN)
-    immutable_prs = copy.deepcopy(github.prs)
-    artifact, request_path, proof_path = (tmp_path / name for name in ("publication.enc", "input.json", "proof.json"))
-    handoff.seal({"alert_identity": ALERT.identity, "publication": published}, artifact, purpose="publication")
-    request = request_for(published, github.repository)
-    if state == "failed":
-        proof_path.write_text(json.dumps({"state": "failed", "baseSha": PARENT, "headSha": HEAD,
-            "manifestSha256": manifest_digest(request["manifest"]), "passedChecks": [],
-            "unverifiedChecks": EXCLUDED_CHECKS + ["regression"]}))
-    recorded = []
-    monkeypatch.setattr(Worker, "verification", lambda self, value: recorded.append(value))
-    monkeypatch.setattr("sys.argv", ["verification", "report",
-        "--publication", str(artifact), "--input", str(request_path), "--output", str(proof_path)])
-    assert verification.main() == exit_code
-    assert recorded[0]["state"] == state
-    assert json.loads(proof_path.read_text())["state"] == state
-    assert github.prs == immutable_prs and github.prs["develop"]["state"] == "open"
-
-
-@pytest.mark.parametrize("missing", ["regression", "baseline", "build", "excluded-check", "excluded-passed"])
-def test_passed_verifier_proof_requires_real_base_fix_baseline_and_build_checks(tmp_path, missing):
-    request = {"source": "crashlytics", "baseSha": PARENT, "headSha": HEAD,
-               "manifest": [{"path": TEST, "sha256": "a" * 64}],
-               "regression_tests": [{"path": TEST, "className": REGRESSION_CLASS, "behavior": "Updated state"}]}
-    checks = ["base-fail-fixed-pass:" + REGRESSION_CLASS, "preserved-behavior:" + BASELINE_CLASS, "relevant-static-build"]
-    excluded = list(EXCLUDED_CHECKS)
-    if missing == "regression":
-        checks.remove("base-fail-fixed-pass:" + REGRESSION_CLASS)
-    elif missing == "baseline":
-        checks[1] = "preserved-behavior:" + REGRESSION_CLASS
-    elif missing == "build":
-        checks.remove("relevant-static-build")
-    elif missing == "excluded-check":
-        excluded.remove("original-apk-avd-replay")
-    else:
-        checks.append("original-apk-avd-replay")
+@pytest.mark.parametrize("invalid", ["base", "head", "manifest", "regression", "baseline", "build", "coverage"])
+def test_verification_requires_immutable_source_and_all_required_checks(tmp_path, invalid):
+    value = candidate()
+    proof = proof_for(value)
     path = tmp_path / "proof.json"
-    path.write_text(json.dumps({"state": "passed", "baseSha": PARENT, "headSha": HEAD,
-        "manifestSha256": manifest_digest(request["manifest"]), "passedChecks": checks, "unverifiedChecks": excluded}))
-    assert read_proof(path, request)["state"] == "unverified"
-
-
-def test_android_verifier_request_uses_trusted_source_binding(monkeypatch):
-    monkeypatch.setenv("CRASHLYTICS_OPENAI_API_KEY", "isolated-model-key")
-    class ProductionGitHub(GitHub):
-        repository = "BCSDLab/KOIN_ANDROID"
-    github = ProductionGitHub()
-    published = runner.run(ALERT, SETTINGS, github=github, logging_session=Logging(),
-                           model_session=Model(), run_url=RUN)
-    request = request_for(published, github.repository)
-    assert request["source"] == "crashlytics" and request["repository"] == github.repository
-    assert request["regression_tests"][0]["className"] == REGRESSION_CLASS
+    path.write_text(json.dumps(proof))
+    assert verified_candidate(value, REPOSITORY, path) == proof
+    if invalid == "base":
+        proof["baseSha"] = "b" * 40
+    elif invalid == "head":
+        proof["headSha"] = PARENT
+    elif invalid == "manifest":
+        proof["manifestSha256"] = "a" * 64
+    elif invalid == "coverage":
+        proof["unverifiedChecks"] = []
+    else:
+        del proof["passedChecks"][["regression", "baseline", "build"].index(invalid)]
+    path.write_text(json.dumps(proof))
+    with pytest.raises(ValueError):
+        verified_candidate(value, REPOSITORY, path)

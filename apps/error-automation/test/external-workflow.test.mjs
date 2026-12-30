@@ -24,6 +24,7 @@ const { sources } = await import('../src/workflow-contract.ts');
 const sha = 'a'.repeat(40),
   base = 'b'.repeat(40),
   head = 'c'.repeat(40),
+  candidate = '1'.repeat(40),
   hash = 'd'.repeat(64);
 const blob = 'e'.repeat(40),
   content = 'package in.koreatech; // fixture\n';
@@ -33,13 +34,14 @@ const changedFiles = [
   { filename: 'feature/search/src/main/java/in/koreatech/Search.kt', status: 'modified', sha: blob },
   { filename: 'feature/search/src/test/java/in/koreatech/SearchTest.kt', status: 'added', sha: blob },
 ];
-const manifestHash = createHash('sha256')
-  .update(
-    JSON.stringify(
-      changedFiles.map((f) => ({ path: f.filename, sha256: createHash('sha256').update(content).digest('hex') })),
-    ),
-  )
-  .digest('hex');
+function manifestFor(files) {
+  const sha256 = createHash('sha256').update(content).digest('hex');
+  const paths = files.map((f) => f.filename).sort();
+  return createHash('sha256')
+    .update(JSON.stringify(paths.map((path) => ({ path, sha256 }))))
+    .digest('hex');
+}
+const manifestHash = manifestFor(changedFiles);
 const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
   type: 'pkcs1',
   format: 'pem',
@@ -48,7 +50,7 @@ const android = {
   source: 'crashlytics',
   repository: 'BCSDLab/KOIN_ANDROID',
   baseBranch: 'production',
-  targetBranches: ['production', 'develop'],
+  targetBranches: ['develop'],
   project: 'kap-chat',
   firebaseApp: '1:340135824028:android:a70d4f89dd450f04',
   workflowRepository: 'BCSDLab/BCSD_united',
@@ -105,6 +107,22 @@ function evidence(h, overrides = {}) {
     occurredAt: new Date().toISOString(),
     evidenceSha256: hash,
     contextSha256: hash,
+    ...overrides,
+  };
+}
+function verification(h, overrides = {}) {
+  return {
+    ...common(h),
+    status: 'passed',
+    baseSha: base,
+    headSha: candidate,
+    manifestSha256: manifestHash,
+    passedChecks: ['base-fail-fixed-pass:Example', 'preserved-behavior:Example', 'relevant-static-build'],
+    unverifiedChecks: [
+      'original-apk-avd-replay',
+      'full-android-build',
+      'unsupported-test-discovery:feature/search/src/test/java/UnsupportedTest.kt',
+    ],
     ...overrides,
   };
 }
@@ -168,7 +186,7 @@ function harness(t) {
       assert.equal(request.repositories.length, 1);
       assert.ok(['KOIN_ANDROID', 'BCSD_united'].includes(repository));
       if (repository === 'BCSD_united') assert.deepEqual(request.permissions, { contents: 'read', actions: 'write' });
-      else assert.deepEqual(request.permissions, { contents: 'read', issues: 'read', pull_requests: 'read' });
+      else assert.deepEqual(request.permissions, { contents: 'read', pull_requests: 'read' });
       return Response.json({
         token: 'fixture-only-token',
         expires_at: new Date(Date.now() + 3600000).toISOString(),
@@ -235,27 +253,16 @@ function harness(t) {
         size: Buffer.byteLength(content),
         content: Buffer.from(content).toString('base64'),
       });
-    if (href.includes('/issues/7'))
+    if (href.endsWith('/pulls/9')) {
       return Response.json({
-        number: 7,
-        user: { login: 'fixer[bot]' },
-        body: `<!-- Crashfix-Cause-Issue-v1:${createHash('sha256')
-          .update(JSON.stringify([h.job.alert.app_id, h.job.alert.issue_id]))
-          .digest('hex')} -->`,
-      });
-    if (href.includes('/pulls/')) {
-      const number = Number(/\/pulls\/(\d+)/.exec(href)[1]),
-        target = number === 8 ? 'production' : 'develop';
-      return Response.json({
-        number,
+        number: 9,
         state: 'open',
         draft: false,
         merged_at: null,
         user: { login: 'fixer[bot]' },
-        body: `관련 원인 이슈: [#7](https://github.com/${android.repository}/issues/7)\n[Crashlytics](https://console.firebase.google.com/project/${android.project}/crashlytics/app/android:in.koreatech.koin/issues/${h.job.alert.issue_id})`,
-        changed_files: 1,
+        body: `[Crashlytics](https://console.firebase.google.com/project/${android.project}/crashlytics/app/android:in.koreatech.koin/issues/${h.job.alert.issue_id})`,
         head: { sha: head, ref: h.publication.branch, repo: { full_name: android.repository } },
-        base: { ref: target, repo: { full_name: android.repository } },
+        base: { ref: 'develop', repo: { full_name: android.repository } },
         ...h.publicationPatch,
       });
     }
@@ -269,21 +276,17 @@ function harness(t) {
   h.queue = () => env.WORKFLOW_JOBS.getByName(android.repository.toLowerCase());
   return h;
 }
-async function publication(h) {
+function publication(h) {
   const digest = createHash('sha256')
     .update(JSON.stringify([h.job.alert.app_id, h.job.alert.issue_id, h.job.alert.app_version]))
     .digest('hex');
   h.publication = {
     ...common(h),
-    issueNumber: 7,
     branch: `fix/crashlytics-${digest.slice(0, 16)}`,
     baseSha: base,
     headSha: head,
     manifestSha256: manifestHash,
-    pullRequests: [
-      { number: 8, base: 'production' },
-      { number: 9, base: 'develop' },
-    ],
+    pullRequests: [{ number: 9, base: 'develop' }],
   };
   return h.publication;
 }
@@ -349,6 +352,8 @@ test('preflight only reads canonical bindings, checks pin and never enqueues', a
   const value = await result.json();
   assert.equal(value.configured, true);
   assert.equal(value.firebaseApp, android.firebaseApp);
+  assert.equal(value.baseBranch, 'production');
+  assert.deepEqual(value.targetBranches, ['develop']);
   assert.equal(h.dispatches.length, 0);
   assert.equal(h.stores.size, 0);
   assert.equal(
@@ -366,7 +371,17 @@ test('missing/invalid external configuration is explicit and never changes legac
   const h = harness(t);
   h.env.EXTERNAL_WORKFLOW_SOURCES = '[]';
   assert.equal((await h.ingress()).status, 503);
-  assert.equal(await h.call(new Request('https://automation.example/webhooks/sentry')), null);
+  for (const path of ['/webhooks/sentry', '/webhooks/cloudflare'])
+    assert.equal(await h.call(new Request(`https://automation.example${path}`)), null);
+  for (const policy of [
+    { baseBranch: 'develop' },
+    { targetBranches: ['production'] },
+    { targetBranches: ['production', 'develop'] },
+    { targetBranches: [['develop']] },
+  ]) {
+    h.env.EXTERNAL_WORKFLOW_SOURCES = JSON.stringify([{ ...android, ...policy }]);
+    assert.throws(() => sources(h.env));
+  }
   h.env.EXTERNAL_WORKFLOW_SOURCES = JSON.stringify([{ ...android, repository: 'attacker/repository' }]);
   assert.throws(() => sources(h.env));
   h.env.EXTERNAL_WORKFLOW_SOURCES = JSON.stringify([{ ...android, workflowRef: 'main' }]);
@@ -448,51 +463,58 @@ test('explicit later GitHub rerun resumes immutable evidence and rejects stale/c
   assert.equal(h.dispatches.length, 1);
 });
 
-test('publication precedes proof; canonical issue, immutable parent/head, path and paired PRs are bound', async (t) => {
+test('trusted evidence and complete passed proof are required before publication', async (t) => {
   const h = harness(t);
-  await h.ingress();
-  const pub = await publication(h);
+  assert.equal((await h.ingress()).status, 202);
+  assert.equal((await h.callback('verification', verification(h))).status, 409);
+  assert.equal((await h.callback('evidence', evidence(h))).status, 200);
+  const pub = publication(h);
   assert.equal((await h.callback('publication', pub)).status, 409);
-  await h.callback('evidence', evidence(h));
-  h.publicationPatch = { draft: true };
-  assert.equal((await h.callback('publication', pub)).status, 409);
-  h.publicationPatch = {};
-  assert.equal((await h.callback('publication', { ...pub, headSha: sha })).status, 409);
-  h.override = async (href) =>
-    href.includes(`/compare/${base}...${head}`)
-      ? Response.json({
-          status: 'ahead',
-          total_commits: 1,
-          files: [{ filename: '.github/workflows/pwn.yml', status: 'added', sha: blob }],
-        })
-      : null;
-  assert.equal((await h.callback('publication', pub)).status, 409);
-  h.override = null;
-  assert.equal((await h.callback('publication', pub)).status, 200);
-  const verification = {
-    ...common(h),
-    status: 'pending',
-    baseSha: base,
-    headSha: head,
-    manifestSha256: manifestHash,
-    passedChecks: [],
-    unverifiedChecks: ['original-apk-avd-replay', 'full-android-build'],
-  };
-  assert.equal((await h.callback('verification', verification)).status, 200);
   assert.equal(
-    (await h.callback('verification', { ...verification, status: 'passed', passedChecks: ['success'] })).status,
-    400,
-  );
-  assert.equal(
-    (
-      await h.callback('verification', {
-        ...verification,
-        status: 'passed',
-        passedChecks: ['base-fail-fixed-pass:Example', 'preserved-behavior:Example', 'relevant-static-build'],
-      })
-    ).status,
+    (await h.callback('verification', verification(h, { status: 'pending', passedChecks: [] }))).status,
     200,
   );
+  assert.equal((await h.callback('publication', pub)).status, 409);
+  assert.equal((await h.callback('verification', verification(h, { passedChecks: ['success'] }))).status, 400);
+  assert.equal((await h.callback('verification', verification(h, { status: 'failed', passedChecks: [] }))).status, 200);
+  assert.equal((await h.callback('publication', pub)).status, 409);
+  assert.equal((await h.queue().receipt(h.job.runId)).verification, 'failed');
+  assert.equal(
+    h.reads.some(({ href }) => href.includes('/git/') || href.includes('/pulls/')),
+    false,
+  );
+});
+
+test('a passed candidate binds one ordinary develop PR to the canonical bot branch and Crashlytics URL', async (t) => {
+  const h = harness(t);
+  await h.ingress();
+  await h.callback('evidence', evidence(h));
+  const proof = verification(h);
+  assert.equal((await h.callback('verification', proof)).status, 200);
+  const pub = publication(h);
+  assert.notEqual(proof.headSha, pub.headSha);
+  for (const patch of [
+    { issueNumber: 7 },
+    { pullRequests: [...pub.pullRequests, { number: 8, base: 'production' }] },
+    { pullRequests: [{ number: 9, base: 'production' }] },
+  ])
+    assert.equal((await h.callback('publication', { ...pub, ...patch })).status, 400);
+  for (const patch of [
+    { draft: true },
+    { state: 'closed' },
+    { user: { login: 'other[bot]' } },
+    { body: 'No Crashlytics link' },
+    { head: { sha: candidate, ref: pub.branch, repo: { full_name: android.repository } } },
+    { head: { sha: head, ref: 'fix/another-crash', repo: { full_name: android.repository } } },
+    { base: { ref: 'production', repo: { full_name: android.repository } } },
+  ]) {
+    h.publicationPatch = patch;
+    assert.equal((await h.callback('publication', pub)).status, 409);
+  }
+  h.publicationPatch = {};
+  assert.equal((await h.callback('publication', { ...pub, headSha: sha })).status, 409);
+  assert.equal((await h.callback('publication', pub)).status, 200);
+  assert.equal((await (await h.callback('publication', pub)).json()).status, 'duplicate');
   assert.equal((await h.callback('failure', { ...common(h), code: 'post-publication-callback' })).status, 200);
   const receipt = await h.queue().receipt(h.job.runId);
   assert.equal(receipt.status, 'published');
@@ -528,54 +550,70 @@ test('canonical workflow rejection is configuration failure, not successful disp
   assert.equal(h.dispatches.length, 1);
 });
 
-test('publication cannot claim a manifest hash different from canonical head blobs', async (t) => {
+test('publication matches the verified base and actual remote bytes, not callback claims alone', async (t) => {
   const h = harness(t);
   await h.ingress();
   await h.callback('evidence', evidence(h));
-  const pub = await publication(h);
+  assert.equal((await h.callback('verification', verification(h))).status, 200);
+  const pub = publication(h);
+  assert.equal((await h.callback('publication', { ...pub, baseSha: sha })).status, 409);
   assert.equal((await h.callback('publication', { ...pub, manifestSha256: hash })).status, 409);
+  h.override = async (href) =>
+    href.endsWith(`/git/commits/${head}`)
+      ? Response.json({ sha: head, parents: [{ sha }], tree: { sha: headTree } })
+      : null;
+  assert.equal((await h.callback('publication', pub)).status, 409);
+  h.override = async (href) =>
+    href.endsWith(`/git/blobs/${blob}`)
+      ? Response.json({ sha: blob, encoding: 'base64', size: 3, content: 'YWJj' })
+      : null;
+  assert.equal((await h.callback('publication', pub)).status, 409);
   assert.equal((await h.queue().receipt(h.job.runId)).status, 'dispatched');
+  h.override = null;
   assert.equal((await h.callback('publication', pub)).status, 200);
 });
 
-test('later explicit verifier attempts can replace scoped proof but not native evidence or publication', async (t) => {
+test('reruns may replace non-passing proof but cannot overwrite passed proof to admit a mismatch', async (t) => {
   const h = harness(t);
   await h.ingress();
-  await h.callback('evidence', evidence(h));
-  const pub = await publication(h);
-  await h.callback('publication', pub);
-  const proof = {
-    ...common(h),
-    status: 'unverified',
-    baseSha: base,
-    headSha: head,
-    manifestSha256: manifestHash,
-    passedChecks: [],
-    unverifiedChecks: ['original-apk-avd-replay', 'full-android-build'],
-  };
-  assert.equal((await h.callback('verification', proof)).status, 200);
-  h.attempt = 2;
+  const native = evidence(h);
+  await h.callback('evidence', native);
   assert.equal(
-    (
-      await h.callback('verification', {
-        ...proof,
-        githubRunAttempt: 2,
-        status: 'passed',
-        passedChecks: ['base-fail-fixed-pass:Example', 'preserved-behavior:Example', 'relevant-static-build'],
-      })
-    ).status,
+    (await h.callback('verification', verification(h, { status: 'unverified', passedChecks: [] }))).status,
     200,
   );
+  assert.equal((await h.callback('verification', verification(h))).status, 409);
+  h.attempt = 2;
+  const proof = verification(h);
+  assert.equal((await h.callback('verification', proof)).status, 200);
+  assert.equal((await (await h.callback('verification', proof)).json()).status, 'duplicate');
+  assert.equal((await h.callback('publication', { ...publication(h), manifestSha256: hash })).status, 409);
+
+  h.attempt = 3;
+  for (const patch of [{ manifestSha256: hash }, { headSha: head }, { status: 'failed', passedChecks: [] }])
+    assert.equal((await h.callback('verification', verification(h, patch))).status, 409);
+  assert.equal((await h.callback('publication', { ...publication(h), manifestSha256: hash })).status, 409);
+  assert.equal((await (await h.callback('verification', verification(h))).json()).status, 'duplicate');
   assert.equal((await h.callback('verification', proof)).status, 409);
-  assert.equal((await h.callback('publication', { ...pub, githubRunAttempt: 2, headSha: sha })).status, 409);
+  assert.equal((await h.callback('publication', publication(h))).status, 200);
+
+  h.attempt = 4;
+  assert.equal(
+    (await h.callback('evidence', { ...native, githubRunAttempt: h.attempt, nativeEventId: 'another-event' })).status,
+    409,
+  );
+  assert.equal((await h.callback('verification', verification(h, { headSha: head }))).status, 409);
+  assert.equal((await h.callback('publication', { ...publication(h), headSha: sha })).status, 409);
+  assert.equal((await (await h.callback('publication', publication(h))).json()).status, 'duplicate');
   assert.equal(h.dispatches.length, 1);
 });
 
-test('canonical publication rejects executable source modes and added or out-of-profile source paths', async (t) => {
+test('canonical publication rejects executable modes, new source files, and changes to baseline tests', async (t) => {
   const h = harness(t);
   await h.ingress();
   await h.callback('evidence', evidence(h));
-  const pub = await publication(h);
+  assert.equal((await h.callback('verification', verification(h))).status, 200);
+  const pub = publication(h);
   h.override = async (href) =>
     href.includes(`/git/trees/${headTree}`)
       ? Response.json({
@@ -585,27 +623,66 @@ test('canonical publication rejects executable source modes and added or out-of-
         })
       : null;
   assert.equal((await h.callback('publication', pub)).status, 409);
-  for (const file of [
-    { ...changedFiles[0], status: 'added' },
-    { ...changedFiles[0], filename: 'feature/search/nested/src/main/java/in/koreatech/Search.kt' },
-    { ...changedFiles[1], filename: '.github/workflows/pwn.yml' },
-    { ...changedFiles[1], status: 'removed' },
+  for (const files of [
+    [...changedFiles, { ...changedFiles[0], filename: 'feature/search/src/main/java/New.kt', status: 'added' }],
+    [{ ...changedFiles[0], filename: 'feature/search/nested/src/main/java/in/koreatech/Search.kt' }, changedFiles[1]],
+    [...changedFiles, { ...changedFiles[1], filename: 'feature/search/src/androidTest/java/in/koreatech/UiTest.kt' }],
+    [...changedFiles, { ...changedFiles[1], filename: '.github/workflows/pwn.yml' }],
+    [
+      ...changedFiles,
+      { ...changedFiles[1], filename: 'feature/search/src/test/java/ExistingTest.kt', status: 'removed' },
+    ],
   ]) {
     h.override = async (href) =>
-      href.includes(`/compare/${base}...${head}`)
-        ? Response.json({ status: 'ahead', total_commits: 1, files: [file, changedFiles[1]] })
-        : null;
+      href.includes(`/compare/${base}...${head}`) ? Response.json({ status: 'ahead', total_commits: 1, files }) : null;
     assert.equal((await h.callback('publication', pub)).status, 409);
   }
+  h.override = async (href) =>
+    href.includes(`/git/trees/${baseTree}`)
+      ? Response.json({
+          sha: baseTree,
+          truncated: false,
+          tree: changedFiles.map((f) => ({ path: f.filename, type: 'blob', mode: '100644', sha: f.sha })),
+        })
+      : null;
+  assert.equal((await h.callback('publication', pub)).status, 409);
   h.override = null;
   assert.equal((await h.callback('publication', pub)).status, 200);
+});
+
+test('matching base and blob hashes do not authorize editing an existing unit test', async (t) => {
+  const h = harness(t);
+  await h.ingress();
+  await h.callback('evidence', evidence(h));
+  const files = [
+    ...changedFiles,
+    { ...changedFiles[1], filename: 'feature/search/src/test/java/in/koreatech/ExistingTest.kt', status: 'modified' },
+  ];
+  const manifestSha256 = manifestFor(files);
+  assert.equal((await h.callback('verification', verification(h, { manifestSha256 }))).status, 200);
+  h.override = async (href) => {
+    if (href.includes(`/compare/${base}...${head}`)) return Response.json({ status: 'ahead', total_commits: 1, files });
+    if (href.includes('/git/trees/')) {
+      const baseline = href.includes(baseTree);
+      return Response.json({
+        sha: baseline ? baseTree : headTree,
+        truncated: false,
+        tree: files
+          .filter((f) => !baseline || f.status === 'modified')
+          .map((f) => ({ path: f.filename, type: 'blob', mode: '100644', sha: baseline ? base : f.sha })),
+      });
+    }
+    return null;
+  };
+  assert.equal((await h.callback('publication', { ...publication(h), manifestSha256 })).status, 409);
 });
 
 test('a protected nested test path cannot masquerade as modified production source', async (t) => {
   const h = harness(t);
   await h.ingress();
   await h.callback('evidence', evidence(h));
-  const pub = await publication(h);
+  assert.equal((await h.callback('verification', verification(h))).status, 200);
+  const pub = publication(h);
   for (const path of [
     'feature/search/src/main/java/src/test/ExistingTest.kt',
     'feature/search/src/main/java/src/androidTest/ExistingTest.kt',

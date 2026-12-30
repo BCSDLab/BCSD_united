@@ -23,7 +23,7 @@ const CHECKS = [
   'runtime-route-smoke',
 ];
 
-type Permission = 'read' | 'merge-evidence' | 'publish' | 'workflow-dispatch';
+type Permission = 'read' | 'merge-evidence' | 'publish' | 'workflow-dispatch' | 'workflow-read';
 
 export function base64(bytes: Uint8Array): string {
   let encoded = '';
@@ -70,11 +70,13 @@ export async function installationToken(env: Env, role: Permission): Promise<str
   const permissions =
     role === 'workflow-dispatch'
       ? { contents: 'read', actions: 'write' }
-      : role === 'read'
-        ? { contents: 'read', issues: 'read', pull_requests: 'read' }
-        : role === 'merge-evidence'
-          ? { contents: 'read', pull_requests: 'read', checks: 'read', statuses: 'read' }
-          : { contents: 'write', issues: 'write', pull_requests: 'write' };
+      : role === 'workflow-read'
+        ? { contents: 'read', pull_requests: 'read' }
+        : role === 'read'
+          ? { contents: 'read', issues: 'read', pull_requests: 'read' }
+          : role === 'merge-evidence'
+            ? { contents: 'read', pull_requests: 'read', checks: 'read', statuses: 'read' }
+            : { contents: 'write', issues: 'write', pull_requests: 'write' };
   const response = await fetch(
     `https://api.github.com/app/installations/${env.GITHUB_DISPATCH_INSTALLATION_ID}/access_tokens`,
     {
