@@ -7,7 +7,6 @@ export type SubmenuTitle =
   | '버스 시간표'
   | '콜밴팟 모집'
   | '식단'
-  | '동아리'
   | '시간표'
   | '복덕방'
   | '주변상점'
@@ -96,13 +95,6 @@ export const CATEGORY: Category[] = [
         tag: null,
       },
       {
-        title: '동아리',
-        link: ROUTES.Club(),
-        newFlag: false,
-        planFlag: false,
-        tag: null,
-      },
-      {
         title: '복덕방',
         link: ROUTES.Room(),
         newFlag: false,
@@ -141,7 +133,7 @@ export const CATEGORY: Category[] = [
       },
       {
         title: '쪽지',
-        link: ROUTES.LostItemChat(),
+        link: ROUTES.Chat(),
         newFlag: false,
         planFlag: false,
         tag: null,

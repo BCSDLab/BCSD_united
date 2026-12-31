@@ -17,6 +17,7 @@ import NoticeLanguageToggle, { type NoticeLanguage } from 'components/Articles/c
 import NoticeSummary from 'components/Articles/components/NoticeSummary';
 import { isNewArticle } from 'components/Articles/utils/setArticleRegisteredDate';
 import { SSRLayout } from 'components/layout';
+import Seo from 'components/seo/Seo';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
 import { createPageLoader, definePageLoad } from 'utils/ssr/pageLoader';
 import { ARTICLE_DETAIL_EDGE_CACHE_SECONDS, withStaticFetchRetry } from 'utils/ts/edgeCache';
@@ -45,7 +46,8 @@ function ArticlesDetailPage({
   const contentLanguage = english ? 'en' : 'ko';
 
   return (
-    <ArticlesPageLayout>
+    <ArticlesPageLayout titleAs="div">
+      <Seo title={`${article.title} | 코인`} type="article" />
       {noticeCache?.english && (
         <div className={styles.language}>
           <NoticeLanguageToggle language={language} onChange={setLanguage} />
@@ -135,6 +137,7 @@ const getPageData = createServerFn({ method: 'GET', strict: { output: false } })
 const pageLoader = createPageLoader(getPageData, loadPage);
 
 export const Route = createFileRoute('/articles/$id/')({
+  staticData: { hasPageSeo: true },
   validateSearch: (search: Record<string, unknown>) => search as Record<string, string | string[] | undefined>,
   loaderDeps: ({ search }) => ({ search }),
   loader: ({ params, deps, context }) => pageLoader({ params, search: deps.search }, context),

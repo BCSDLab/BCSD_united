@@ -8,6 +8,9 @@ import styles from './InducingLoginModal.module.scss';
 interface InducingLoginModalProps {
   actionTitle: string;
   detailExplanation: string;
+  title?: string;
+  cancelLabel?: string;
+  loginLabel?: string;
   onClose: () => void;
   /** 로그인하기 버튼을 누를 때. 바깥 클릭으로 닫힐 때는 부르지 않는다 */
   onLoginClick?: () => void;
@@ -18,6 +21,9 @@ interface InducingLoginModalProps {
 function InducingLoginModal({
   actionTitle,
   detailExplanation,
+  title,
+  cancelLabel = '취소하기',
+  loginLabel = '로그인하기',
   onClose,
   onLoginClick,
   onCancelClick,
@@ -38,8 +44,12 @@ function InducingLoginModal({
       <div className={styles.container}>
         <div className={styles.container__text}>
           <div className={styles.container__title}>
-            {`${actionTitle} 시 `}
-            <span className={styles['container__title--login-text']}>로그인</span>을 해주세요.
+            {title ?? (
+              <>
+                {`${actionTitle} 시 `}
+                <span className={styles['container__title--login-text']}>로그인</span>을 해주세요.
+              </>
+            )}
           </div>
           <div className={styles.container__detail}>
             {sentences.map((sentence, index) => (
@@ -60,10 +70,10 @@ function InducingLoginModal({
               onClose();
             }}
           >
-            취소하기
+            {cancelLabel}
           </button>
           <button type="button" className={styles['container__button--login']} onClick={goLogin}>
-            로그인하기
+            {loginLabel}
           </button>
         </div>
       </div>

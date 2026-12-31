@@ -22,7 +22,7 @@ import { Route as CafeteriaIndexRouteImport } from './routes/cafeteria.index'
 import { Route as CallvanIndexRouteImport } from './routes/callvan.index'
 import { Route as CampusinfoIndexRouteImport } from './routes/campusinfo.index'
 import { Route as CategoryIndexRouteImport } from './routes/category.index'
-import { Route as ClubsIndexRouteImport } from './routes/clubs.index'
+import { Route as ChatIndexRouteImport } from './routes/chat.index'
 import { Route as CourseIndexRouteImport } from './routes/course.index'
 import { Route as DepartmentIndexRouteImport } from './routes/department.index'
 import { Route as GraduationIndexRouteImport } from './routes/graduation.index'
@@ -48,8 +48,6 @@ import { Route as BusRouteIndexRouteImport } from './routes/bus.route.index'
 import { Route as BusShuttleIndexRouteImport } from './routes/bus.shuttle.index'
 import { Route as CallvanAddIndexRouteImport } from './routes/callvan.add.index'
 import { Route as CallvanNotificationsIndexRouteImport } from './routes/callvan.notifications.index'
-import { Route as ClubsIdIndexRouteImport } from './routes/clubs.$id.index'
-import { Route as ClubsNewIndexRouteImport } from './routes/clubs.new.index'
 import { Route as DepartmentCategoryIndexRouteImport } from './routes/department.$category.index'
 import { Route as LostItemIdIndexRouteImport } from './routes/lost-item.$id.index'
 import { Route as LostItemChatIndexRouteImport } from './routes/lost-item.chat.index'
@@ -79,9 +77,6 @@ import { Route as AuthSignupIdIndexRouteImport } from './routes/auth.signup.$id.
 import { Route as BusShuttleRouteIdIndexRouteImport } from './routes/bus.shuttle.$routeId.index'
 import { Route as CallvanPostIdParticipantsIndexRouteImport } from './routes/callvan.$postId.participants.index'
 import { Route as CallvanChatIdIndexRouteImport } from './routes/callvan.chat.$id.index'
-import { Route as ClubsEditIdIndexRouteImport } from './routes/clubs.edit.$id.index'
-import { Route as ClubsEventIdIndexRouteImport } from './routes/clubs.event.$id.index'
-import { Route as ClubsRecruitmentIdIndexRouteImport } from './routes/clubs.recruitment.$id.index'
 import { Route as LostItemEditIdIndexRouteImport } from './routes/lost-item.edit.$id.index'
 import { Route as LostItemReportIdIndexRouteImport } from './routes/lost-item.report.$id.index'
 import { Route as OrderCancelPaymentIdIndexRouteImport } from './routes/order.cancel.$paymentId.index'
@@ -99,14 +94,12 @@ import { Route as TeamProfileEditIndexRouteImport } from './routes/team.profile.
 import { Route as TeamRecruitmentPostIdIndexRouteImport } from './routes/team.recruitment.$postId.index'
 import { Route as TeamRecruitmentNewIndexRouteImport } from './routes/team.recruitment.new.index'
 import { Route as CallvanPostIdReportUserIdIndexRouteImport } from './routes/callvan.$postId.report.$userId.index'
-import { Route as ClubsRecruitmentEditIdIndexRouteImport } from './routes/clubs.recruitment.edit.$id.index'
 import { Route as OrderDeliveryOutsideDetailIndexRouteImport } from './routes/order.delivery.outside.detail.index'
 import { Route as OrderShopsIdInfoIndexRouteImport } from './routes/order.shops.$id.info.index'
 import { Route as OrderShopsIdReviewsIndexRouteImport } from './routes/order.shops.$id.reviews.index'
 import { Route as TeamRecruitmentPostIdApplicantsIndexRouteImport } from './routes/team.recruitment.$postId.applicants.index'
 import { Route as TeamRecruitmentPostIdApplyIndexRouteImport } from './routes/team.recruitment.$postId.apply.index'
 import { Route as TeamRecruitmentPostIdEditIndexRouteImport } from './routes/team.recruitment.$postId.edit.index'
-import { Route as ClubsIdEventEditEventIdIndexRouteImport } from './routes/clubs.$id.event.edit.$eventId.index'
 import { Route as OrderShopsIdMenusMenuIdIndexRouteImport } from './routes/order.shops.$id.menus.$menuId.index'
 import { Route as StoreReviewEditIdReviewidIndexRouteImport } from './routes/store.review.edit.$id.$reviewid.index'
 import { Route as TeamRecruitmentPostIdApplicantsApplicantIdIndexRouteImport } from './routes/team.recruitment.$postId.applicants.$applicantId.index'
@@ -177,9 +170,9 @@ const CategoryIndexRoute = CategoryIndexRouteImport.update({
   path: '/category/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ClubsIndexRoute = ClubsIndexRouteImport.update({
-  id: '/clubs/',
-  path: '/clubs/',
+const ChatIndexRoute = ChatIndexRouteImport.update({
+  id: '/chat/',
+  path: '/chat/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CourseIndexRoute = CourseIndexRouteImport.update({
@@ -308,16 +301,6 @@ const CallvanNotificationsIndexRoute =
     path: '/callvan/notifications/',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ClubsIdIndexRoute = ClubsIdIndexRouteImport.update({
-  id: '/clubs/$id/',
-  path: '/clubs/$id/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ClubsNewIndexRoute = ClubsNewIndexRouteImport.update({
-  id: '/clubs/new/',
-  path: '/clubs/new/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DepartmentCategoryIndexRoute = DepartmentCategoryIndexRouteImport.update({
   id: '/department/$category/',
   path: '/department/$category/',
@@ -464,21 +447,6 @@ const CallvanChatIdIndexRoute = CallvanChatIdIndexRouteImport.update({
   path: '/callvan/chat/$id/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ClubsEditIdIndexRoute = ClubsEditIdIndexRouteImport.update({
-  id: '/clubs/edit/$id/',
-  path: '/clubs/edit/$id/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ClubsEventIdIndexRoute = ClubsEventIdIndexRouteImport.update({
-  id: '/clubs/event/$id/',
-  path: '/clubs/event/$id/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ClubsRecruitmentIdIndexRoute = ClubsRecruitmentIdIndexRouteImport.update({
-  id: '/clubs/recruitment/$id/',
-  path: '/clubs/recruitment/$id/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LostItemEditIdIndexRoute = LostItemEditIdIndexRouteImport.update({
   id: '/lost-item/edit/$id/',
   path: '/lost-item/edit/$id/',
@@ -570,12 +538,6 @@ const CallvanPostIdReportUserIdIndexRoute =
     path: '/callvan/$postId/report/$userId/',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ClubsRecruitmentEditIdIndexRoute =
-  ClubsRecruitmentEditIdIndexRouteImport.update({
-    id: '/clubs/recruitment/edit/$id/',
-    path: '/clubs/recruitment/edit/$id/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const OrderDeliveryOutsideDetailIndexRoute =
   OrderDeliveryOutsideDetailIndexRouteImport.update({
     id: '/order/delivery/outside/detail/',
@@ -609,12 +571,6 @@ const TeamRecruitmentPostIdEditIndexRoute =
   TeamRecruitmentPostIdEditIndexRouteImport.update({
     id: '/team/recruitment/$postId/edit/',
     path: '/team/recruitment/$postId/edit/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ClubsIdEventEditEventIdIndexRoute =
-  ClubsIdEventEditEventIdIndexRouteImport.update({
-    id: '/clubs/$id/event/edit/$eventId/',
-    path: '/clubs/$id/event/edit/$eventId/',
     getParentRoute: () => rootRouteImport,
   } as any)
 const OrderShopsIdMenusMenuIdIndexRoute =
@@ -656,7 +612,7 @@ export interface FileRoutesByFullPath {
   '/callvan/': typeof CallvanIndexRoute
   '/campusinfo/': typeof CampusinfoIndexRoute
   '/category/': typeof CategoryIndexRoute
-  '/clubs/': typeof ClubsIndexRoute
+  '/chat/': typeof ChatIndexRoute
   '/course/': typeof CourseIndexRoute
   '/department/': typeof DepartmentIndexRoute
   '/graduation/': typeof GraduationIndexRoute
@@ -682,8 +638,6 @@ export interface FileRoutesByFullPath {
   '/bus/shuttle/': typeof BusShuttleIndexRoute
   '/callvan/add/': typeof CallvanAddIndexRoute
   '/callvan/notifications/': typeof CallvanNotificationsIndexRoute
-  '/clubs/$id/': typeof ClubsIdIndexRoute
-  '/clubs/new/': typeof ClubsNewIndexRoute
   '/department/$category/': typeof DepartmentCategoryIndexRoute
   '/lost-item/$id/': typeof LostItemIdIndexRoute
   '/lost-item/chat/': typeof LostItemChatIndexRoute
@@ -713,9 +667,6 @@ export interface FileRoutesByFullPath {
   '/bus/shuttle/$routeId/': typeof BusShuttleRouteIdIndexRoute
   '/callvan/$postId/participants/': typeof CallvanPostIdParticipantsIndexRoute
   '/callvan/chat/$id/': typeof CallvanChatIdIndexRoute
-  '/clubs/edit/$id/': typeof ClubsEditIdIndexRoute
-  '/clubs/event/$id/': typeof ClubsEventIdIndexRoute
-  '/clubs/recruitment/$id/': typeof ClubsRecruitmentIdIndexRoute
   '/lost-item/edit/$id/': typeof LostItemEditIdIndexRoute
   '/lost-item/report/$id/': typeof LostItemReportIdIndexRoute
   '/order/cancel/$paymentId/': typeof OrderCancelPaymentIdIndexRoute
@@ -733,14 +684,12 @@ export interface FileRoutesByFullPath {
   '/team/recruitment/$postId/': typeof TeamRecruitmentPostIdIndexRoute
   '/team/recruitment/new/': typeof TeamRecruitmentNewIndexRoute
   '/callvan/$postId/report/$userId/': typeof CallvanPostIdReportUserIdIndexRoute
-  '/clubs/recruitment/edit/$id/': typeof ClubsRecruitmentEditIdIndexRoute
   '/order/delivery/outside/detail/': typeof OrderDeliveryOutsideDetailIndexRoute
   '/order/shops/$id/info/': typeof OrderShopsIdInfoIndexRoute
   '/order/shops/$id/reviews/': typeof OrderShopsIdReviewsIndexRoute
   '/team/recruitment/$postId/applicants/': typeof TeamRecruitmentPostIdApplicantsIndexRoute
   '/team/recruitment/$postId/apply/': typeof TeamRecruitmentPostIdApplyIndexRoute
   '/team/recruitment/$postId/edit/': typeof TeamRecruitmentPostIdEditIndexRoute
-  '/clubs/$id/event/edit/$eventId/': typeof ClubsIdEventEditEventIdIndexRoute
   '/order/shops/$id/menus/$menuId/': typeof OrderShopsIdMenusMenuIdIndexRoute
   '/store/review/edit/$id/$reviewid/': typeof StoreReviewEditIdReviewidIndexRoute
   '/team/recruitment/$postId/applicants/$applicantId/': typeof TeamRecruitmentPostIdApplicantsApplicantIdIndexRoute
@@ -760,7 +709,7 @@ export interface FileRoutesByTo {
   '/callvan': typeof CallvanIndexRoute
   '/campusinfo': typeof CampusinfoIndexRoute
   '/category': typeof CategoryIndexRoute
-  '/clubs': typeof ClubsIndexRoute
+  '/chat': typeof ChatIndexRoute
   '/course': typeof CourseIndexRoute
   '/department': typeof DepartmentIndexRoute
   '/graduation': typeof GraduationIndexRoute
@@ -786,8 +735,6 @@ export interface FileRoutesByTo {
   '/bus/shuttle': typeof BusShuttleIndexRoute
   '/callvan/add': typeof CallvanAddIndexRoute
   '/callvan/notifications': typeof CallvanNotificationsIndexRoute
-  '/clubs/$id': typeof ClubsIdIndexRoute
-  '/clubs/new': typeof ClubsNewIndexRoute
   '/department/$category': typeof DepartmentCategoryIndexRoute
   '/lost-item/$id': typeof LostItemIdIndexRoute
   '/lost-item/chat': typeof LostItemChatIndexRoute
@@ -817,9 +764,6 @@ export interface FileRoutesByTo {
   '/bus/shuttle/$routeId': typeof BusShuttleRouteIdIndexRoute
   '/callvan/$postId/participants': typeof CallvanPostIdParticipantsIndexRoute
   '/callvan/chat/$id': typeof CallvanChatIdIndexRoute
-  '/clubs/edit/$id': typeof ClubsEditIdIndexRoute
-  '/clubs/event/$id': typeof ClubsEventIdIndexRoute
-  '/clubs/recruitment/$id': typeof ClubsRecruitmentIdIndexRoute
   '/lost-item/edit/$id': typeof LostItemEditIdIndexRoute
   '/lost-item/report/$id': typeof LostItemReportIdIndexRoute
   '/order/cancel/$paymentId': typeof OrderCancelPaymentIdIndexRoute
@@ -837,14 +781,12 @@ export interface FileRoutesByTo {
   '/team/recruitment/$postId': typeof TeamRecruitmentPostIdIndexRoute
   '/team/recruitment/new': typeof TeamRecruitmentNewIndexRoute
   '/callvan/$postId/report/$userId': typeof CallvanPostIdReportUserIdIndexRoute
-  '/clubs/recruitment/edit/$id': typeof ClubsRecruitmentEditIdIndexRoute
   '/order/delivery/outside/detail': typeof OrderDeliveryOutsideDetailIndexRoute
   '/order/shops/$id/info': typeof OrderShopsIdInfoIndexRoute
   '/order/shops/$id/reviews': typeof OrderShopsIdReviewsIndexRoute
   '/team/recruitment/$postId/applicants': typeof TeamRecruitmentPostIdApplicantsIndexRoute
   '/team/recruitment/$postId/apply': typeof TeamRecruitmentPostIdApplyIndexRoute
   '/team/recruitment/$postId/edit': typeof TeamRecruitmentPostIdEditIndexRoute
-  '/clubs/$id/event/edit/$eventId': typeof ClubsIdEventEditEventIdIndexRoute
   '/order/shops/$id/menus/$menuId': typeof OrderShopsIdMenusMenuIdIndexRoute
   '/store/review/edit/$id/$reviewid': typeof StoreReviewEditIdReviewidIndexRoute
   '/team/recruitment/$postId/applicants/$applicantId': typeof TeamRecruitmentPostIdApplicantsApplicantIdIndexRoute
@@ -865,7 +807,7 @@ export interface FileRoutesById {
   '/callvan/': typeof CallvanIndexRoute
   '/campusinfo/': typeof CampusinfoIndexRoute
   '/category/': typeof CategoryIndexRoute
-  '/clubs/': typeof ClubsIndexRoute
+  '/chat/': typeof ChatIndexRoute
   '/course/': typeof CourseIndexRoute
   '/department/': typeof DepartmentIndexRoute
   '/graduation/': typeof GraduationIndexRoute
@@ -891,8 +833,6 @@ export interface FileRoutesById {
   '/bus/shuttle/': typeof BusShuttleIndexRoute
   '/callvan/add/': typeof CallvanAddIndexRoute
   '/callvan/notifications/': typeof CallvanNotificationsIndexRoute
-  '/clubs/$id/': typeof ClubsIdIndexRoute
-  '/clubs/new/': typeof ClubsNewIndexRoute
   '/department/$category/': typeof DepartmentCategoryIndexRoute
   '/lost-item/$id/': typeof LostItemIdIndexRoute
   '/lost-item/chat/': typeof LostItemChatIndexRoute
@@ -922,9 +862,6 @@ export interface FileRoutesById {
   '/bus/shuttle/$routeId/': typeof BusShuttleRouteIdIndexRoute
   '/callvan/$postId/participants/': typeof CallvanPostIdParticipantsIndexRoute
   '/callvan/chat/$id/': typeof CallvanChatIdIndexRoute
-  '/clubs/edit/$id/': typeof ClubsEditIdIndexRoute
-  '/clubs/event/$id/': typeof ClubsEventIdIndexRoute
-  '/clubs/recruitment/$id/': typeof ClubsRecruitmentIdIndexRoute
   '/lost-item/edit/$id/': typeof LostItemEditIdIndexRoute
   '/lost-item/report/$id/': typeof LostItemReportIdIndexRoute
   '/order/cancel/$paymentId/': typeof OrderCancelPaymentIdIndexRoute
@@ -942,14 +879,12 @@ export interface FileRoutesById {
   '/team/recruitment/$postId/': typeof TeamRecruitmentPostIdIndexRoute
   '/team/recruitment/new/': typeof TeamRecruitmentNewIndexRoute
   '/callvan/$postId/report/$userId/': typeof CallvanPostIdReportUserIdIndexRoute
-  '/clubs/recruitment/edit/$id/': typeof ClubsRecruitmentEditIdIndexRoute
   '/order/delivery/outside/detail/': typeof OrderDeliveryOutsideDetailIndexRoute
   '/order/shops/$id/info/': typeof OrderShopsIdInfoIndexRoute
   '/order/shops/$id/reviews/': typeof OrderShopsIdReviewsIndexRoute
   '/team/recruitment/$postId/applicants/': typeof TeamRecruitmentPostIdApplicantsIndexRoute
   '/team/recruitment/$postId/apply/': typeof TeamRecruitmentPostIdApplyIndexRoute
   '/team/recruitment/$postId/edit/': typeof TeamRecruitmentPostIdEditIndexRoute
-  '/clubs/$id/event/edit/$eventId/': typeof ClubsIdEventEditEventIdIndexRoute
   '/order/shops/$id/menus/$menuId/': typeof OrderShopsIdMenusMenuIdIndexRoute
   '/store/review/edit/$id/$reviewid/': typeof StoreReviewEditIdReviewidIndexRoute
   '/team/recruitment/$postId/applicants/$applicantId/': typeof TeamRecruitmentPostIdApplicantsApplicantIdIndexRoute
@@ -971,7 +906,7 @@ export interface FileRouteTypes {
     | '/callvan/'
     | '/campusinfo/'
     | '/category/'
-    | '/clubs/'
+    | '/chat/'
     | '/course/'
     | '/department/'
     | '/graduation/'
@@ -997,8 +932,6 @@ export interface FileRouteTypes {
     | '/bus/shuttle/'
     | '/callvan/add/'
     | '/callvan/notifications/'
-    | '/clubs/$id/'
-    | '/clubs/new/'
     | '/department/$category/'
     | '/lost-item/$id/'
     | '/lost-item/chat/'
@@ -1028,9 +961,6 @@ export interface FileRouteTypes {
     | '/bus/shuttle/$routeId/'
     | '/callvan/$postId/participants/'
     | '/callvan/chat/$id/'
-    | '/clubs/edit/$id/'
-    | '/clubs/event/$id/'
-    | '/clubs/recruitment/$id/'
     | '/lost-item/edit/$id/'
     | '/lost-item/report/$id/'
     | '/order/cancel/$paymentId/'
@@ -1048,14 +978,12 @@ export interface FileRouteTypes {
     | '/team/recruitment/$postId/'
     | '/team/recruitment/new/'
     | '/callvan/$postId/report/$userId/'
-    | '/clubs/recruitment/edit/$id/'
     | '/order/delivery/outside/detail/'
     | '/order/shops/$id/info/'
     | '/order/shops/$id/reviews/'
     | '/team/recruitment/$postId/applicants/'
     | '/team/recruitment/$postId/apply/'
     | '/team/recruitment/$postId/edit/'
-    | '/clubs/$id/event/edit/$eventId/'
     | '/order/shops/$id/menus/$menuId/'
     | '/store/review/edit/$id/$reviewid/'
     | '/team/recruitment/$postId/applicants/$applicantId/'
@@ -1075,7 +1003,7 @@ export interface FileRouteTypes {
     | '/callvan'
     | '/campusinfo'
     | '/category'
-    | '/clubs'
+    | '/chat'
     | '/course'
     | '/department'
     | '/graduation'
@@ -1101,8 +1029,6 @@ export interface FileRouteTypes {
     | '/bus/shuttle'
     | '/callvan/add'
     | '/callvan/notifications'
-    | '/clubs/$id'
-    | '/clubs/new'
     | '/department/$category'
     | '/lost-item/$id'
     | '/lost-item/chat'
@@ -1132,9 +1058,6 @@ export interface FileRouteTypes {
     | '/bus/shuttle/$routeId'
     | '/callvan/$postId/participants'
     | '/callvan/chat/$id'
-    | '/clubs/edit/$id'
-    | '/clubs/event/$id'
-    | '/clubs/recruitment/$id'
     | '/lost-item/edit/$id'
     | '/lost-item/report/$id'
     | '/order/cancel/$paymentId'
@@ -1152,14 +1075,12 @@ export interface FileRouteTypes {
     | '/team/recruitment/$postId'
     | '/team/recruitment/new'
     | '/callvan/$postId/report/$userId'
-    | '/clubs/recruitment/edit/$id'
     | '/order/delivery/outside/detail'
     | '/order/shops/$id/info'
     | '/order/shops/$id/reviews'
     | '/team/recruitment/$postId/applicants'
     | '/team/recruitment/$postId/apply'
     | '/team/recruitment/$postId/edit'
-    | '/clubs/$id/event/edit/$eventId'
     | '/order/shops/$id/menus/$menuId'
     | '/store/review/edit/$id/$reviewid'
     | '/team/recruitment/$postId/applicants/$applicantId'
@@ -1179,7 +1100,7 @@ export interface FileRouteTypes {
     | '/callvan/'
     | '/campusinfo/'
     | '/category/'
-    | '/clubs/'
+    | '/chat/'
     | '/course/'
     | '/department/'
     | '/graduation/'
@@ -1205,8 +1126,6 @@ export interface FileRouteTypes {
     | '/bus/shuttle/'
     | '/callvan/add/'
     | '/callvan/notifications/'
-    | '/clubs/$id/'
-    | '/clubs/new/'
     | '/department/$category/'
     | '/lost-item/$id/'
     | '/lost-item/chat/'
@@ -1236,9 +1155,6 @@ export interface FileRouteTypes {
     | '/bus/shuttle/$routeId/'
     | '/callvan/$postId/participants/'
     | '/callvan/chat/$id/'
-    | '/clubs/edit/$id/'
-    | '/clubs/event/$id/'
-    | '/clubs/recruitment/$id/'
     | '/lost-item/edit/$id/'
     | '/lost-item/report/$id/'
     | '/order/cancel/$paymentId/'
@@ -1256,14 +1172,12 @@ export interface FileRouteTypes {
     | '/team/recruitment/$postId/'
     | '/team/recruitment/new/'
     | '/callvan/$postId/report/$userId/'
-    | '/clubs/recruitment/edit/$id/'
     | '/order/delivery/outside/detail/'
     | '/order/shops/$id/info/'
     | '/order/shops/$id/reviews/'
     | '/team/recruitment/$postId/applicants/'
     | '/team/recruitment/$postId/apply/'
     | '/team/recruitment/$postId/edit/'
-    | '/clubs/$id/event/edit/$eventId/'
     | '/order/shops/$id/menus/$menuId/'
     | '/store/review/edit/$id/$reviewid/'
     | '/team/recruitment/$postId/applicants/$applicantId/'
@@ -1284,7 +1198,7 @@ export interface RootRouteChildren {
   CallvanIndexRoute: typeof CallvanIndexRoute
   CampusinfoIndexRoute: typeof CampusinfoIndexRoute
   CategoryIndexRoute: typeof CategoryIndexRoute
-  ClubsIndexRoute: typeof ClubsIndexRoute
+  ChatIndexRoute: typeof ChatIndexRoute
   CourseIndexRoute: typeof CourseIndexRoute
   DepartmentIndexRoute: typeof DepartmentIndexRoute
   GraduationIndexRoute: typeof GraduationIndexRoute
@@ -1310,8 +1224,6 @@ export interface RootRouteChildren {
   BusShuttleIndexRoute: typeof BusShuttleIndexRoute
   CallvanAddIndexRoute: typeof CallvanAddIndexRoute
   CallvanNotificationsIndexRoute: typeof CallvanNotificationsIndexRoute
-  ClubsIdIndexRoute: typeof ClubsIdIndexRoute
-  ClubsNewIndexRoute: typeof ClubsNewIndexRoute
   DepartmentCategoryIndexRoute: typeof DepartmentCategoryIndexRoute
   LostItemIdIndexRoute: typeof LostItemIdIndexRoute
   LostItemChatIndexRoute: typeof LostItemChatIndexRoute
@@ -1341,9 +1253,6 @@ export interface RootRouteChildren {
   BusShuttleRouteIdIndexRoute: typeof BusShuttleRouteIdIndexRoute
   CallvanPostIdParticipantsIndexRoute: typeof CallvanPostIdParticipantsIndexRoute
   CallvanChatIdIndexRoute: typeof CallvanChatIdIndexRoute
-  ClubsEditIdIndexRoute: typeof ClubsEditIdIndexRoute
-  ClubsEventIdIndexRoute: typeof ClubsEventIdIndexRoute
-  ClubsRecruitmentIdIndexRoute: typeof ClubsRecruitmentIdIndexRoute
   LostItemEditIdIndexRoute: typeof LostItemEditIdIndexRoute
   LostItemReportIdIndexRoute: typeof LostItemReportIdIndexRoute
   OrderCancelPaymentIdIndexRoute: typeof OrderCancelPaymentIdIndexRoute
@@ -1361,14 +1270,12 @@ export interface RootRouteChildren {
   TeamRecruitmentPostIdIndexRoute: typeof TeamRecruitmentPostIdIndexRoute
   TeamRecruitmentNewIndexRoute: typeof TeamRecruitmentNewIndexRoute
   CallvanPostIdReportUserIdIndexRoute: typeof CallvanPostIdReportUserIdIndexRoute
-  ClubsRecruitmentEditIdIndexRoute: typeof ClubsRecruitmentEditIdIndexRoute
   OrderDeliveryOutsideDetailIndexRoute: typeof OrderDeliveryOutsideDetailIndexRoute
   OrderShopsIdInfoIndexRoute: typeof OrderShopsIdInfoIndexRoute
   OrderShopsIdReviewsIndexRoute: typeof OrderShopsIdReviewsIndexRoute
   TeamRecruitmentPostIdApplicantsIndexRoute: typeof TeamRecruitmentPostIdApplicantsIndexRoute
   TeamRecruitmentPostIdApplyIndexRoute: typeof TeamRecruitmentPostIdApplyIndexRoute
   TeamRecruitmentPostIdEditIndexRoute: typeof TeamRecruitmentPostIdEditIndexRoute
-  ClubsIdEventEditEventIdIndexRoute: typeof ClubsIdEventEditEventIdIndexRoute
   OrderShopsIdMenusMenuIdIndexRoute: typeof OrderShopsIdMenusMenuIdIndexRoute
   StoreReviewEditIdReviewidIndexRoute: typeof StoreReviewEditIdReviewidIndexRoute
   TeamRecruitmentPostIdApplicantsApplicantIdIndexRoute: typeof TeamRecruitmentPostIdApplicantsApplicantIdIndexRoute
@@ -1468,11 +1375,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CategoryIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/clubs/': {
-      id: '/clubs/'
-      path: '/clubs'
-      fullPath: '/clubs/'
-      preLoaderRoute: typeof ClubsIndexRouteImport
+    '/chat/': {
+      id: '/chat/'
+      path: '/chat'
+      fullPath: '/chat/'
+      preLoaderRoute: typeof ChatIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/course/': {
@@ -1648,20 +1555,6 @@ declare module '@tanstack/react-router' {
       path: '/callvan/notifications'
       fullPath: '/callvan/notifications/'
       preLoaderRoute: typeof CallvanNotificationsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/clubs/$id/': {
-      id: '/clubs/$id/'
-      path: '/clubs/$id'
-      fullPath: '/clubs/$id/'
-      preLoaderRoute: typeof ClubsIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/clubs/new/': {
-      id: '/clubs/new/'
-      path: '/clubs/new'
-      fullPath: '/clubs/new/'
-      preLoaderRoute: typeof ClubsNewIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/department/$category/': {
@@ -1867,27 +1760,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CallvanChatIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/clubs/edit/$id/': {
-      id: '/clubs/edit/$id/'
-      path: '/clubs/edit/$id'
-      fullPath: '/clubs/edit/$id/'
-      preLoaderRoute: typeof ClubsEditIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/clubs/event/$id/': {
-      id: '/clubs/event/$id/'
-      path: '/clubs/event/$id'
-      fullPath: '/clubs/event/$id/'
-      preLoaderRoute: typeof ClubsEventIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/clubs/recruitment/$id/': {
-      id: '/clubs/recruitment/$id/'
-      path: '/clubs/recruitment/$id'
-      fullPath: '/clubs/recruitment/$id/'
-      preLoaderRoute: typeof ClubsRecruitmentIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/lost-item/edit/$id/': {
       id: '/lost-item/edit/$id/'
       path: '/lost-item/edit/$id'
@@ -2007,13 +1879,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CallvanPostIdReportUserIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/clubs/recruitment/edit/$id/': {
-      id: '/clubs/recruitment/edit/$id/'
-      path: '/clubs/recruitment/edit/$id'
-      fullPath: '/clubs/recruitment/edit/$id/'
-      preLoaderRoute: typeof ClubsRecruitmentEditIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/order/delivery/outside/detail/': {
       id: '/order/delivery/outside/detail/'
       path: '/order/delivery/outside/detail'
@@ -2054,13 +1919,6 @@ declare module '@tanstack/react-router' {
       path: '/team/recruitment/$postId/edit'
       fullPath: '/team/recruitment/$postId/edit/'
       preLoaderRoute: typeof TeamRecruitmentPostIdEditIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/clubs/$id/event/edit/$eventId/': {
-      id: '/clubs/$id/event/edit/$eventId/'
-      path: '/clubs/$id/event/edit/$eventId'
-      fullPath: '/clubs/$id/event/edit/$eventId/'
-      preLoaderRoute: typeof ClubsIdEventEditEventIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/order/shops/$id/menus/$menuId/': {
@@ -2108,7 +1966,7 @@ const rootRouteChildren: RootRouteChildren = {
   CallvanIndexRoute: CallvanIndexRoute,
   CampusinfoIndexRoute: CampusinfoIndexRoute,
   CategoryIndexRoute: CategoryIndexRoute,
-  ClubsIndexRoute: ClubsIndexRoute,
+  ChatIndexRoute: ChatIndexRoute,
   CourseIndexRoute: CourseIndexRoute,
   DepartmentIndexRoute: DepartmentIndexRoute,
   GraduationIndexRoute: GraduationIndexRoute,
@@ -2134,8 +1992,6 @@ const rootRouteChildren: RootRouteChildren = {
   BusShuttleIndexRoute: BusShuttleIndexRoute,
   CallvanAddIndexRoute: CallvanAddIndexRoute,
   CallvanNotificationsIndexRoute: CallvanNotificationsIndexRoute,
-  ClubsIdIndexRoute: ClubsIdIndexRoute,
-  ClubsNewIndexRoute: ClubsNewIndexRoute,
   DepartmentCategoryIndexRoute: DepartmentCategoryIndexRoute,
   LostItemIdIndexRoute: LostItemIdIndexRoute,
   LostItemChatIndexRoute: LostItemChatIndexRoute,
@@ -2165,9 +2021,6 @@ const rootRouteChildren: RootRouteChildren = {
   BusShuttleRouteIdIndexRoute: BusShuttleRouteIdIndexRoute,
   CallvanPostIdParticipantsIndexRoute: CallvanPostIdParticipantsIndexRoute,
   CallvanChatIdIndexRoute: CallvanChatIdIndexRoute,
-  ClubsEditIdIndexRoute: ClubsEditIdIndexRoute,
-  ClubsEventIdIndexRoute: ClubsEventIdIndexRoute,
-  ClubsRecruitmentIdIndexRoute: ClubsRecruitmentIdIndexRoute,
   LostItemEditIdIndexRoute: LostItemEditIdIndexRoute,
   LostItemReportIdIndexRoute: LostItemReportIdIndexRoute,
   OrderCancelPaymentIdIndexRoute: OrderCancelPaymentIdIndexRoute,
@@ -2185,7 +2038,6 @@ const rootRouteChildren: RootRouteChildren = {
   TeamRecruitmentPostIdIndexRoute: TeamRecruitmentPostIdIndexRoute,
   TeamRecruitmentNewIndexRoute: TeamRecruitmentNewIndexRoute,
   CallvanPostIdReportUserIdIndexRoute: CallvanPostIdReportUserIdIndexRoute,
-  ClubsRecruitmentEditIdIndexRoute: ClubsRecruitmentEditIdIndexRoute,
   OrderDeliveryOutsideDetailIndexRoute: OrderDeliveryOutsideDetailIndexRoute,
   OrderShopsIdInfoIndexRoute: OrderShopsIdInfoIndexRoute,
   OrderShopsIdReviewsIndexRoute: OrderShopsIdReviewsIndexRoute,
@@ -2193,7 +2045,6 @@ const rootRouteChildren: RootRouteChildren = {
     TeamRecruitmentPostIdApplicantsIndexRoute,
   TeamRecruitmentPostIdApplyIndexRoute: TeamRecruitmentPostIdApplyIndexRoute,
   TeamRecruitmentPostIdEditIndexRoute: TeamRecruitmentPostIdEditIndexRoute,
-  ClubsIdEventEditEventIdIndexRoute: ClubsIdEventEditEventIdIndexRoute,
   OrderShopsIdMenusMenuIdIndexRoute: OrderShopsIdMenusMenuIdIndexRoute,
   StoreReviewEditIdReviewidIndexRoute: StoreReviewEditIdReviewidIndexRoute,
   TeamRecruitmentPostIdApplicantsApplicantIdIndexRoute:

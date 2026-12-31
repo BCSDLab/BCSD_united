@@ -34,6 +34,10 @@ interface CallvanChatRoomContentProps {
   userId: number;
 }
 
+interface CallvanChatMessagesProps extends CallvanChatRoomContentProps {
+  disabled?: boolean;
+}
+
 interface CallvanMessageView extends ChatMessageResponse {
   date: string;
   time: string;
@@ -133,10 +137,42 @@ function AuthenticatedCallvanChatRoom({ postId, userId }: AuthenticatedCallvanCh
 
 function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
   const router = useRouter();
-  const logger = useLogger();
   const isLoggedIn = useIsLoggedIn();
+  const { data: postDetail } = useSuspenseQuery(callvanQueries.postDetail(room.context_id, isLoggedIn));
+
+  return (
+    <div className={styles['chat-room']}>
+      <div className={styles['chat-room__header']}>
+        <button type="button" className={styles['chat-room__back-button']} onClick={() => router.history.back()}>
+          <ArrowBackIcon />
+        </button>
+        <div className={styles['chat-room__header-center']}>
+          <div className={styles['chat-room__title-row']}>
+            <span className={styles['chat-room__route-text']}>
+              {postDetail.display_departure ?? postDetail.departure}
+            </span>
+            <span>-</span>
+            <span className={styles['chat-room__route-text']}>{postDetail.display_arrival ?? postDetail.arrival}</span>
+            <span>{postDetail.departure_time}</span>
+          </div>
+          <div className={styles['chat-room__header-count']}>
+            <PeopleIcon />
+            <span>
+              {postDetail.current_participants}/{postDetail.max_participants}
+            </span>
+          </div>
+        </div>
+        <div className={styles['chat-room__header-menu']} />
+      </div>
+
+      <CallvanChatMessages room={room} userId={userId} />
+    </div>
+  );
+}
+
+export function CallvanChatMessages({ room, userId, disabled = false }: CallvanChatMessagesProps) {
+  const logger = useLogger();
   const queryClient = useQueryClient();
-  const postId = room.context_id;
   const roomId = room.room_id;
   const { data: messageCache } = useSuspenseQuery({
     ...chatQueries.messages(queryClient, userId, roomId),
@@ -146,7 +182,6 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
     () => messageCache.messages.map((message) => toMessageView(message, userId)),
     [messageCache.messages, userId],
   );
-  const { data: postDetail } = useSuspenseQuery(callvanQueries.postDetail(postId, isLoggedIn));
   const { mutate: markRead } = useMutation(chatMutations.markRead(queryClient, userId, roomId));
   const { mutateAsync: loadPreviousMessagesAsync } = useMutation(
     chatMutations.loadPreviousMessages(queryClient, userId, roomId),
@@ -154,7 +189,6 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
 
   const { mutate: sendMessage, isPending: isSending } = useSendCallvanChat(userId, roomId);
   const [inputValue, setInputValue] = useState('');
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const isFetchingPreviousMessagesRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -163,7 +197,8 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
   const lastMessageId = messageCache.messages[messageCache.messages.length - 1]?.message_id;
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView();
+    const container = messagesContainerRef.current;
+    if (container) container.scrollTop = container.scrollHeight;
   }, [lastMessageId]);
 
   useEffect(() => {
@@ -228,7 +263,7 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || disabled) return;
 
     try {
       const { file_url } = await uploadFile({ domain: 'CALLVAN_CHAT', file });
@@ -246,7 +281,7 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
 
   const handleSend = () => {
     const content = inputValue.trim();
-    if (!content || isSending) return;
+    if (!content || disabled || isSending) return;
 
     sendMessage(
       { is_image: false, content },
@@ -289,30 +324,7 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
   const messageGroups = groupMessagesByDate(messages);
 
   return (
-    <div className={styles['chat-room']}>
-      <div className={styles['chat-room__header']}>
-        <button type="button" className={styles['chat-room__back-button']} onClick={() => router.history.back()}>
-          <ArrowBackIcon />
-        </button>
-        <div className={styles['chat-room__header-center']}>
-          <div className={styles['chat-room__title-row']}>
-            <span className={styles['chat-room__route-text']}>
-              {postDetail.display_departure ?? postDetail.departure}
-            </span>
-            <span>-</span>
-            <span className={styles['chat-room__route-text']}>{postDetail.display_arrival ?? postDetail.arrival}</span>
-            <span>{postDetail.departure_time}</span>
-          </div>
-          <div className={styles['chat-room__header-count']}>
-            <PeopleIcon />
-            <span>
-              {postDetail.current_participants}/{postDetail.max_participants}
-            </span>
-          </div>
-        </div>
-        <div className={styles['chat-room__header-menu']} />
-      </div>
-
+    <>
       <div className={styles['chat-room__messages']} ref={messagesContainerRef} onScroll={handleMessagesScroll}>
         {messageGroups.length === 0 && <div className={styles['chat-room__empty']}>아직 대화가 없습니다.</div>}
 
@@ -396,8 +408,6 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
             })}
           </div>
         ))}
-
-        <div ref={messagesEndRef} />
       </div>
 
       <div className={styles['chat-room__send-bar']}>
@@ -406,7 +416,7 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
           className={styles['chat-room__image-button']}
           aria-label="이미지 전송"
           onClick={handleImageClick}
-          disabled={isUploading}
+          disabled={disabled || isUploading}
         >
           <ImageUploadIcon />
         </button>
@@ -414,6 +424,7 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
           type="file"
           accept="image/*"
           ref={fileInputRef}
+          disabled={disabled}
           style={{ display: 'none' }}
           onChange={handleImageFileChange}
         />
@@ -423,6 +434,7 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
           value={inputValue}
           rows={1}
           ref={textareaRef}
+          disabled={disabled}
           onChange={handleInput}
           onKeyDown={handleKeyDown}
         />
@@ -430,12 +442,12 @@ function CallvanChatRoomContent({ room, userId }: CallvanChatRoomContentProps) {
           type="button"
           className={styles['chat-room__send-button']}
           onClick={handleSend}
-          disabled={!inputValue.trim() || isSending}
+          disabled={disabled || !inputValue.trim() || isSending}
           aria-label="전송"
         >
           <SendIcon />
         </button>
       </div>
-    </div>
+    </>
   );
 }

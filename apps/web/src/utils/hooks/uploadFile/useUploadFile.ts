@@ -11,7 +11,7 @@ interface UploadFileParams {
   file: File | Blob;
 }
 
-const useUploadFile = () => {
+const useUploadFile = (options?: { errorMessage?: string }) => {
   const { mutateAsync, isPending, isError, error } = useMutation({
     mutationFn: async ({ domain, file }: UploadFileParams) => {
       const fileName = file instanceof File && file.name ? file.name : 'blob';
@@ -38,7 +38,7 @@ const useUploadFile = () => {
         showToast('error', err.message);
       } else {
         captureError(err);
-        showToast('error', '파일 업로드에 실패했습니다.');
+        showToast('error', options?.errorMessage ?? '파일 업로드에 실패했습니다.');
       }
     },
   });

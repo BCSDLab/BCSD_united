@@ -14,10 +14,12 @@
   &__sidebar {
     box-sizing: border-box;
     overflow-y: auto;
-    border-top: 1px solid tokens.$neutral-150;
-    border-bottom: 1px solid tokens.$neutral-150;
-    border-left: 1px solid tokens.$neutral-150;
     background-color: tokens.$white;
+
+    @media (width >= 577px) {
+      border-block: 1px solid tokens.$neutral-150;
+      border-left: 1px solid tokens.$neutral-150;
+    }
   }
 
   &__panel {
@@ -25,8 +27,12 @@
     display: flex;
     min-width: 0;
     flex-direction: column;
-    border: 1px solid tokens.$neutral-150;
-    background-color: tokens.$neutral-50;
+    background-color: tokens.$white;
+
+    @media (width >= 577px) {
+      border: 1px solid tokens.$neutral-150;
+      background-color: tokens.$neutral-50;
+    }
   }
 }
 
@@ -60,6 +66,14 @@
     border: 1px solid tokens.$neutral-150;
     border-radius: tokens.$radius-12;
     background: tokens.$neutral-50;
+
+    @include media.media-breakpoint(mobile) {
+      box-sizing: border-box;
+
+      svg path {
+        fill: tokens.$primary-500;
+      }
+    }
 
     svg {
       width: 32px;
@@ -127,6 +141,10 @@
     font-size: tokens.$font-size-12;
     font-weight: tokens.$font-weight-medium;
     line-height: 160%;
+
+    @include media.media-breakpoint(mobile) {
+      background: tokens.$primary-500;
+    }
   }
 
   &__empty {
@@ -318,10 +336,13 @@
   align-items: center;
   gap: 24px;
   width: 100%;
-  min-height: 80px;
-  padding: 16px 12px;
-  border-top: 1px solid tokens.$neutral-150;
   background-color: tokens.$neutral-100;
+
+  @media (width >= 577px) {
+    min-height: 80px;
+    padding: 16px 12px;
+    border-top: 1px solid tokens.$neutral-150;
+  }
 
   &__image-button,
   &__send-button {

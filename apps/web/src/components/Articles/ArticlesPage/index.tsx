@@ -11,9 +11,14 @@ import styles from './ArticlesPage.module.scss';
 interface ArticlesPageLayoutProps {
   children: ReactNode;
   mobileTabMenu?: ReactNode;
+  titleAs?: 'h1' | 'div';
 }
 
-export default function ArticlesPageLayout({ children, mobileTabMenu }: ArticlesPageLayoutProps) {
+export default function ArticlesPageLayout({
+  children,
+  mobileTabMenu,
+  titleAs: Title = 'h1',
+}: ArticlesPageLayoutProps) {
   useScrollToTop();
 
   const isMobile = useMediaQuery();
@@ -24,7 +29,7 @@ export default function ArticlesPageLayout({ children, mobileTabMenu }: Articles
         {!isMobile && (
           <div className={styles.header}>
             <Link to={ROUTES.Articles()}>
-              <h1 className={styles.header__title}>게시판</h1>
+              <Title className={styles.header__title}>게시판</Title>
             </Link>
           </div>
         )}

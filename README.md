@@ -68,9 +68,11 @@ pnpm build
 
 ## 배포
 
-`develop`에 병합하면 Cloudflare Workers Builds가 각 Worker를 운영 배포합니다. `preview` 브랜치는 선택적인 비운영 검증용입니다.
+`develop`에 병합하면 웹은 `stage.koreatech.in`에 배포됩니다. stage 검증 후 `develop` → `main` PR을 병합하면 Cloudflare Workers Builds가 운영 배포합니다. 운영 브랜치는 `main`, stage 브랜치는 `develop`이며, 별도 `preview` Git 브랜치는 사용하지 않습니다.
 
-| Worker                  | Root directory          | 운영 배포     | `preview` 배포                       |
+웹만 배포하려면 `koin-web`을 대상으로 실행합니다. `main` 병합은 연결된 다른 Worker의 자동 빌드도 시작할 수 있으므로 배포 대상과 트리거를 먼저 확인합니다.
+
+| Worker                  | Root directory          | 운영 배포     | `develop` native Preview 배포        |
 | ----------------------- | ----------------------- | ------------- | ------------------------------------ |
 | `koin-web`              | `apps/web`              | `pnpm deploy` | `pnpm deploy:preview`                |
 | `koin-api`              | `apps/api`              | `pnpm deploy` | `pnpm deploy:preview --name preview` |
@@ -83,6 +85,8 @@ pnpm build
 운영 `koreatech.in`과 stage `stage.koreatech.in`의 HTTP 요청과 비표준 HTTPS 포트 요청은 SSR·Java API 호출 전에 경로와 쿼리를 보존한 기본 HTTPS Origin(443)의 308로 이동합니다. 로컬 개발 서버의 `http://localhost:3000`은 그대로 사용합니다. Java API의 Origin 허용 목록을 우회하거나 웹 요청의 Origin을 임의로 바꾸지 않습니다.
 
 stage는 검색 색인에서 뺍니다. `KOIN_ENVIRONMENT`가 `main`이 아닌 Worker는 SSR 응답에, stage 빌드는 `_headers`로 정적 자산에 `X-Robots-Tag: noindex, nofollow`를 붙입니다. 크롤러가 이 헤더를 읽어야 기존 색인이 지워지므로 stage `robots.txt`는 크롤링을 허용하고 sitemap은 만들지 않습니다. 봇은 [별도 안내](apps/b-bot/README.md)를 따릅니다.
+
+stage 빌드는 브라우저 JavaScript를 축소하지 않습니다. `SENTRY_AUTH_TOKEN`이 있으면 Sentry에 소스맵을 올립니다. 토큰 유무와 관계없이 배포 전에 평문 소스맵을 지웁니다. 원본이 있는 스크립트는 소스 본문을 뺀 맵을 `apps/web/scripts/stage-maps.pub`로 암호화해 `.js` 옆에 `.js.kmap`으로 둡니다. 복호화에는 실행기가 보관하는 개인 키와 빌드의 `WORKERS_CI_COMMIT_SHA`(소문자 40자리), 해당 스크립트의 `/assets/…js` 경로가 필요합니다.
 
 익명 SSR 페이지는 공개 `Cache-Control`과 `Vary: User-Agent`를 보냅니다. 공유 캐시된 HTML의 렌더 시각은 오래될 수 있으며, 브라우저 화면 이동은 캐시되지 않은 세션 응답의 서버 시각으로 기준을 맞춥니다.
 

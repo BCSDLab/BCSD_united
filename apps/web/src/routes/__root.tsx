@@ -13,6 +13,7 @@ import {
 
 import ApplicationProviders from 'components/app/ApplicationProviders';
 import Layout from 'components/layout';
+import Seo from 'components/seo/Seo';
 import { NotFoundPage } from 'routes/404.index';
 import { isDisabledLanguageSettingPath, isDisabledOrderPath, isProtectedPath } from 'static/routeAccess';
 import ROUTES from 'static/routes';
@@ -22,7 +23,6 @@ import type { ServerRequestContext } from 'utils/ssr/requestContext';
 import { getRootSnapshot } from 'utils/ssr/rootContext.functions';
 
 import 'pretendard/dist/web/static/pretendard-dynamic-subset.css';
-import 'assets/font/fonts.scss';
 import 'styles/global.scss';
 
 export const Route = createRootRoute({
@@ -62,11 +62,16 @@ export const Route = createRootRoute({
   onError: (error) => captureError(error),
   shellComponent: RootDocument,
   component: () => <Outlet />,
-  notFoundComponent: () => (
-    <Layout>
-      <NotFoundPage />
-    </Layout>
-  ),
+  notFoundComponent: function NotFoundComponent() {
+    const matches = useMatches();
+
+    return (
+      <Layout>
+        {matches.at(-1)?.staticData.hasPageSeo && <Seo />}
+        <NotFoundPage />
+      </Layout>
+    );
+  },
   errorComponent: ({ reset }) => (
     <Layout>
       <main>

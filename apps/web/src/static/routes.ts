@@ -37,19 +37,12 @@ const ROUTES = {
   BusCourseCity: () => '/bus/city',
   BusShuttleDetail: ({ routeId }: ROUTESParams<'routeId'>) => `/bus/shuttle/${routeId}`,
   BusQr: () => '/bus/qr',
-  Club: () => '/clubs',
-  ClubDetail: ({ id, hot }: ROUTESParams<'id' | 'hot'>) => `/clubs/${id}?hot=${hot}`,
-  NewClub: () => '/clubs/new',
-  ClubEdit: ({ id }: ROUTESParams<'id'>) => `/clubs/edit/${id}`,
-  NewClubRecruitment: ({ id }: ROUTESParams<'id'>) => `/clubs/recruitment/${id}`,
-  ClubRecruitmentEdit: ({ id }: ROUTESParams<'id'>) => `/clubs/recruitment/edit/${id}`,
-  NewClubEvent: ({ id }: ROUTESParams<'id'>) => `/clubs/event/${id}`,
-  ClubEventEdit: ({ id, eventId }: ROUTESParams<'id' | 'eventId'>) => `/clubs/${id}/event/edit/${eventId}`,
   Cafeteria: ({ date, type }: ROUTESParams<'date' | 'type'> = {}) =>
     `/cafeteria${date ? `?date=${date}${type ? `&type=${type}` : ''}` : ''}`,
   Articles: () => '/articles',
   ArticlesSearch: () => '/articles/search',
   ArticlesDetail: ({ id }: ROUTESParams<'id'>) => `/articles/${id}`,
+  Chat: (params?: { roomId: string }) => (params ? `/chat?roomId=${encodeURIComponent(params.roomId)}` : '/chat'),
   LostItems: () => '/lost-item',
   LostItemRedirect: () => '/lost-item',
   LostItemDetail: ({ id }: ROUTESParams<'id'>) => `/lost-item/${id}`,
@@ -119,6 +112,7 @@ type RouteFn = (params: any) => string;
 
 // 로그인 없이 URL 직접 접근이 불가능해야 하는 라우트
 export const PROTECTED_ROUTES: RouteFn[] = [
+  ROUTES.Chat,
   ROUTES.TeamRecruitmentNew,
   ROUTES.TeamRecruitmentEdit,
   ROUTES.TeamRecruitmentApply,
