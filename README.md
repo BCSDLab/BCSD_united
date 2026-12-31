@@ -137,9 +137,9 @@ API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접�
 
 영어 번역이 준비된 공지는 상세에서 한국어와 영어를 전환할 수 있습니다. 아우누리의 머리말 스크립트만 바뀌면 번역을 유지하고 제목·본문·링크·이미지가 달라지면 이전 번역을 노출하지 않습니다. 번역 준비 전에는 원문 AI 요약과 기존 번역 기능을 유지합니다. 첨부파일은 원본을 유지합니다.
 
-- `apps/api/drizzle`의 `0006_notice_summaries.sql`부터 `0010_notice_batch.sql`까지 웹과 공유하는 D1에 순서대로 적용합니다. 운영·테스트 DB는 분리합니다. 원문과 기존 `article_ai_summaries`는 덮어쓰지 않습니다.
+- `apps/api/drizzle`의 `0006_notice_summaries.sql`부터 `0011_notice_lease_clock.sql`까지 웹과 공유하는 D1에 순서대로 적용합니다. 운영·테스트 DB는 분리합니다. 원문과 기존 `article_ai_summaries`는 덮어쓰지 않습니다.
 - `pnpm --dir apps/api notice:deploy`는 전용 Worker `koin-notice-summary`만 배포합니다. 이 Worker와 Rocky Desktop의 `~/.local/share/koin-notice-summary/executor.token`에 같은 전용 `NOTICE_EXECUTOR_TOKEN`을 별도 등록합니다(무작위 32바이트를 소문자 16진수로 변환, 파일 권한 0600). 일반 API·오류 자동화·모델 키와 공유하지 않습니다.
-- 별도 발급한 `NOTICE_BATCH_TOKEN`은 운영 [KOIN_BATCH](https://github.com/BCSDLab/KOIN_BATCH)의 `BATCH_CONFIG['notice_batch_token']`과 Worker에만 설정합니다. `crawling/koreatech_article/run.sh`의 두 수집 작업이 모두 성공하면 공개 공지의 당일 조회수가 전달됩니다. 당일 완료 기록이 없으면 자동 처리를 시작하지 않습니다.
+- 별도 발급한 `NOTICE_BATCH_TOKEN`은 운영 [KOIN_BATCH](https://github.com/BCSDLab/KOIN_BATCH)의 `BATCH_CONFIG['notice_batch_token']`과 Worker에만 설정합니다. `crawling/koreatech_article/run.sh`의 두 수집 작업이 모두 성공하면 공개 공지의 당일 조회수가 전달됩니다. 당일 완료 기록이 없으면 직전 기사 인용 공지의 철회·정정만 확인하고 새 글은 작성하지 않습니다.
 - 당일 결과가 전달된 뒤 `pnpm --dir apps/api notice:build`로 실행기를 빌드하고 Rocky Desktop에서 `apps/api/scripts/install-notice-summary.sh`에 `dist/notice-runner.mjs` 경로를 넘깁니다. 처리 전에 미완료 페이지부터 이어받고 새 공지와 정정본을 확인합니다. 00:01에는 사용량 지표만 갱신하며 모델을 부르지 않습니다.
 - 전용 Worker가 코인 공개 목록과 수집 결과를 대조해 요약·번역·기사 작성, 검증과 저장을 담당합니다. Rocky Desktop은 인증된 연결로 Luna 호출을 중계합니다. 본문에 글이 없으면 학교 포털의 공개 포스터를 읽습니다. 첨부파일이나 본문 링크는 열지 않습니다. 메인에서는 모델을 호출하지 않습니다.
 - `~/.local/share/koin-notice-summary/run --backfill 2026-12`는 한국 시간 기준 해당 월의 누락분과 정정본을 처리합니다. 원문이 같은 요약과 번역은 모델을 다시 호출하지 않고 재사용합니다. `run --status`로 실행 중에도 처리 현황을 확인합니다.

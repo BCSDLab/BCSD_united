@@ -137,7 +137,7 @@ export async function sync(
       ON CONFLICT(article_id) DO UPDATE SET
         status=CASE WHEN failure='UNLISTED' THEN 'WAIT' ELSE status END,
         failure=NULL,ready_at=NULL,attempt=0,verified_at=NULL
-      WHERE failure='UNLISTED' OR (? AND status='SUCCESS')`)
+      WHERE failure='UNLISTED' OR (? AND status='SUCCESS' AND run_id IS NULL)`)
         .bind(batch, Number(backfill)),
     );
   }
@@ -165,17 +165,18 @@ export async function sync(
 export async function claimNext(db: D1Database, now: number, month: string | null) {
   const runId = crypto.randomUUID();
   const row = await db
-    .prepare(`UPDATE notice_translations SET status='PROCESSING',run_id=?,ready_at=?,attempt=attempt+1
+    .prepare(`UPDATE notice_translations SET status=CASE WHEN status='SUCCESS' THEN status ELSE 'PROCESSING' END,
+    run_id=?,ready_at=?,attempt=attempt+1
     WHERE article_id=(SELECT t.article_id FROM notice_translations t JOIN notice_summaries s USING(article_id)
       WHERE (t.status='WAIT' OR (t.status IN ('FAILED','PROCESSING') AND t.ready_at<=?)
-        OR (t.status='SUCCESS' AND t.verified_at IS NULL AND
+        OR (t.status='SUCCESS' AND t.verified_at IS NULL AND (t.run_id IS NULL OR t.ready_at<=?) AND
           (? IS NOT NULL OR s.registered_at=? OR s.article_id IN (${PUBLISHED_IDS}))))
         AND (? IS NULL OR substr(s.registered_at,1,7)=?)
         AND (s.registered_at<>? OR s.listed_at=0 OR s.listed_at=(SELECT synced FROM notice_feed WHERE id=1))
       ORDER BY t.status='SUCCESS',t.attempt,s.registered_at DESC,t.article_id DESC LIMIT 1)
-    RETURNING article_id`)
-    .bind(runId, now + 20 * 60_000, now, month, koreanDate(now), month, month, koreanDate(now))
-    .first<{ article_id: number }>();
+    RETURNING article_id,status`)
+    .bind(runId, now + 20 * 60_000, now, now, month, koreanDate(now), month, month, koreanDate(now))
+    .first<{ article_id: number; status: string }>();
   if (!row) return null;
   const value = await db
     .prepare(`SELECT s.article_id AS id,s.board_id AS boardId,s.title,s.registered_at AS registeredAt,t.run_id AS runId,
@@ -197,6 +198,7 @@ export async function claimNext(db: D1Database, now: number, month: string | nul
   const { fingerprint, summary, status, cachedTitle, cachedVersion, cachedBody, ...job } = value;
   return {
     ...claim.parse(job),
+    verifying: row.status === 'SUCCESS',
     fingerprint,
     skipped: status === 'SKIPPED',
     cachedTitle,
@@ -204,6 +206,16 @@ export async function claimNext(db: D1Database, now: number, month: string | nul
     cachedBody,
     items: status === 'SUCCESS' && summary ? summaryItems.parse(JSON.parse(summary)) : [],
   };
+}
+
+/** 검증 중에는 게시된 번역을 유지한다. 변경이 확인된 시점에만 기존 번역을 내린다. */
+export async function markTranslationChanged(db: D1Database, job: NoticeClaim) {
+  const changed = await db
+    .prepare(`UPDATE notice_translations SET status='PROCESSING'
+    WHERE article_id=? AND run_id=? AND status='SUCCESS' RETURNING article_id`)
+    .bind(job.id, job.runId)
+    .first();
+  if (!changed) throw new Error('Stale verification lease');
 }
 
 /** 원문 검증만 마친 경우에는 기존 번역과 모델 원장을 덮어쓰지 않는다. */
@@ -218,14 +230,14 @@ export async function keepTranslation(
     writes.push(
       db
         .prepare(`UPDATE notice_summaries SET portal_num=? WHERE article_id=? AND
-    EXISTS (SELECT 1 FROM notice_translations WHERE article_id=? AND run_id=? AND status='PROCESSING')`)
+    EXISTS (SELECT 1 FROM notice_translations WHERE article_id=? AND run_id=?)`)
         .bind(source.portalNum, job.id, job.id, job.runId),
     );
   writes.push(
     db
       .prepare(`UPDATE notice_translations SET status='SUCCESS',run_id=NULL,ready_at=NULL,attempt=0,
     source_version=coalesce(?,source_version),body_version=coalesce(?,body_version),verified_at=?
-    WHERE article_id=? AND run_id=? AND status='PROCESSING' RETURNING article_id`)
+    WHERE article_id=? AND run_id=? RETURNING article_id`)
       .bind(source?.version ?? null, source?.bodyVersion ?? null, source ? now : 0, job.id, job.runId),
   );
   if (!(await db.batch(writes)).at(-1)!.results.length) throw new Error('Stale verification lease');
