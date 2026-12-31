@@ -4,6 +4,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 
 import { readTodayNews } from '../src/api/articles/todayNews.server';
+import { nextNewsRefreshMs } from '../src/api/articles/todayNewsSchedule';
 
 const day = '2026-12-30';
 const now = new Date('2026-12-29T15:03:00Z');
@@ -44,6 +45,17 @@ function fixture(t: TestContext) {
     .run(day, key, updated);
   return { sqlite, db };
 }
+
+test('an open tab refreshes across the evening publication window and KST year rollover, not every five minutes', () => {
+  const before = new Date('2026-12-31T18:30:59.500+09:00');
+  const first = new Date(before.getTime() + nextNewsRefreshMs(before));
+  assert.equal(first.toISOString(), '2026-12-31T09:31:00.000Z');
+  const late = new Date(first.getTime() + nextNewsRefreshMs(first));
+  assert.equal(late.toISOString(), '2026-12-31T10:00:00.000Z');
+  const midnight = new Date(late.getTime() + nextNewsRefreshMs(late));
+  assert.equal(midnight.toISOString(), '2026-12-31T15:00:00.000Z');
+  assert.equal(new Date(midnight.getTime() + nextNewsRefreshMs(midnight)).toISOString(), '2027-01-01T09:31:00.000Z');
+});
 
 test('one KST edition contains one bilingual story with portal-ranked citations, not separate headlines', async (t) => {
   const { db, sqlite } = fixture(t);

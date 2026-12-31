@@ -144,13 +144,15 @@ async function run() {
   } else {
     const syncResult = z.object({ nextPage: z.int().positive().nullable(), daily: dailyRequest.nullable() });
     let page = 1;
+    let recovered = false;
     for (;;) {
       const synced = syncResult.parse(await request('sync'));
       if (!synced.nextPage) {
         daily = synced.daily;
         break;
       }
-      if (synced.nextPage <= page) throw new Error('Notice cursor did not advance');
+      if (synced.nextPage === 1 && !recovered) recovered = true;
+      else if (synced.nextPage <= page) throw new Error('Notice cursor did not advance');
       page = synced.nextPage;
     }
   }

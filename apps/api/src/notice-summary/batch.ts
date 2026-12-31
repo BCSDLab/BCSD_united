@@ -28,19 +28,23 @@ export async function acceptBatch(db: D1Database, request: Request, now: number)
     if (seen.has(key)) return 400;
     seen.add(key);
   }
-  await db
-    .prepare(`INSERT INTO notice_batch(id,finished_at,views_json) VALUES(1,?,?)
-      ON CONFLICT(id) DO UPDATE SET finished_at=excluded.finished_at,views_json=excluded.views_json
-      WHERE finished_at<excluded.finished_at`)
-    .bind(finishedAt, JSON.stringify(views))
-    .run();
+  await db.batch([
+    db
+      .prepare('INSERT OR IGNORE INTO notice_batch(finished_at,views_json) VALUES(?,?)')
+      .bind(finishedAt, JSON.stringify(views)),
+    db
+      .prepare(`DELETE FROM notice_batch WHERE finished_at<? AND
+      finished_at IS NOT (SELECT batch_finished_at FROM notice_feed WHERE id=1)`)
+      .bind(now - 86_400_000),
+  ]);
   return 200;
 }
 
 /** A collection completed after sync belongs to a different snapshot; never mix the two rankings. */
 export async function collectedViews(db: D1Database, { date, syncedAt }: Pick<PortalReport, 'date' | 'syncedAt'>) {
   const row = await db
-    .prepare('SELECT finished_at,views_json FROM notice_batch WHERE id=1 AND finished_at<=?')
+    .prepare(`SELECT b.finished_at,b.views_json FROM notice_feed f
+      JOIN notice_batch b ON b.finished_at=f.batch_finished_at WHERE f.id=1 AND f.synced=?`)
     .bind(syncedAt)
     .first<{ finished_at: number; views_json: string }>();
   if (!row || koreanDate(row.finished_at) !== date) return null;

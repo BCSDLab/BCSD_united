@@ -214,12 +214,19 @@ export default {
     const now = Date.now();
     if (action === 'state' && !month) return reply(await state(env.DB, now));
     if (action === 'sync' && !month) {
-      const finished = await env.DB.prepare('SELECT finished_at FROM notice_batch WHERE id=1').first<number>(
-        'finished_at',
-      );
-      if (!finished || finished > now || koreanDate(finished) !== koreanDate(now))
-        return reply({ error: 'batch-not-ready' }, 409);
-      return reply(await refreshFeed(env.DB, now));
+      const finished = await env.DB.prepare(
+        'SELECT max(finished_at) AS finished FROM notice_batch WHERE finished_at<=?',
+      )
+        .bind(now)
+        .first<number>('finished');
+      if (!finished || koreanDate(finished) !== koreanDate(now)) return reply({ error: 'batch-not-ready' }, 409);
+      try {
+        return reply(await refreshFeed(env.DB, now));
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('NOTICE_PUBLICATION_IN_PROGRESS'))
+          return reply({ error: 'publication-in-progress' }, 409);
+        throw error;
+      }
     }
     if (action === 'backfill' && month) {
       const rows = await monthlyNotices(month);

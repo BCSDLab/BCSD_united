@@ -116,7 +116,15 @@ test('batch notifications are write-only, validated and ordered; yesterday canno
     assert.equal((await send('batch', { ...report, finishedAt, views: [] }, batchKey)).status, 200);
   }
   const request = { date: report.date, syncedAt: now };
+  await sync(db, [item(1)], now, 0);
   assert.deepEqual(await collectedViews(db, request), [view]);
+  const newer = { ...report, finishedAt: now + 1, views: [{ ...view, hit: 999 }] };
+  t.mock.method(Date, 'now', () => newer.finishedAt);
+  assert.equal((await send('batch', newer, batchKey)).status, 200);
+  assert.deepEqual(await collectedViews(db, request), [view]);
+  await sync(db, [item(1)], newer.finishedAt, 1);
+  assert.deepEqual(await collectedViews(db, { date: report.date, syncedAt: newer.finishedAt }), newer.views);
+  assert.equal(await collectedViews(db, request), null);
   assert.equal(await collectedViews(db, { ...request, syncedAt: now - 1 }), null);
   assert.equal(await collectedViews(db, { ...request, date: '2026-12-31' }), null);
   assert.equal(sqlite.prepare('SELECT count(*) n FROM notice_ai_usage').get()!.n, 0);
@@ -125,6 +133,7 @@ test('batch notifications are write-only, validated and ordered; yesterday canno
   assert.equal((await send('batch', report, batchKey)).status, 409);
   const empty = { date: '2026-12-31', finishedAt: Date.now(), views: [] };
   assert.equal((await send('batch', empty, batchKey)).status, 200);
+  await sync(db, [], Date.now(), 1);
   assert.deepEqual(await collectedViews(db, { date: empty.date, syncedAt: Date.now() }), []);
 });
 
@@ -251,6 +260,31 @@ test('catch-up commits all pages together, resumes after an interruption, and do
   assert.equal(sqlite.prepare('SELECT latest FROM notice_feed').get()!.latest, 20);
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM notice_summaries').get()!.n, 11);
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM notice_feed_pages').get()!.n, 0);
+});
+
+test('yesterday’s interrupted feed finishes before a new page-one sync can publish today’s ranking', async (t) => {
+  const { db, sqlite } = fixture(t);
+  await sync(db, [item(1)], now, 0);
+  const pageOf = (id: number, date: string, hasMore: boolean) => ({
+    notices: [{ ...item(id), registeredAt: date, updatedAt: date }],
+    hasMore,
+  });
+  const partial = await refreshFeed(db, now + 10, async (page) => pageOf(12 - page, '2026-12-30', true));
+  assert.equal(partial.nextPage, 11);
+  const tomorrow = now + 86_400_000;
+  t.mock.method(Date, 'now', () => tomorrow);
+  const pages: number[] = [];
+  const list = async (page: number) => {
+    pages.push(page);
+    return page === 1 ? pageOf(12, '2026-12-31', false) : pageOf(1, '2026-12-30', false);
+  };
+  const resumed = await refreshFeed(db, tomorrow, list);
+  assert.equal(resumed.nextPage, 1);
+  assert.equal(resumed.daily, null);
+  const today = await refreshFeed(db, tomorrow + 1, list);
+  assert.deepEqual(today.daily, { date: '2026-12-31', syncedAt: tomorrow + 1 });
+  assert.deepEqual(pages, [11, 1]);
+  assert.equal(sqlite.prepare('SELECT latest FROM notice_feed').get()!.latest, 12);
 });
 
 test('correction calls and translations are recorded once; hit changes never invalidate the cache', async (t) => {
@@ -653,6 +687,54 @@ test('the live window keeps every citation from the last published date across a
   );
 });
 
+test('with no new edition, a same-title correction to a retained citation invalidates the old body', async (t) => {
+  const { db, sqlite, report, notices } = await dailyFixture(t);
+  await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  const tomorrow = now + 86_400_000;
+  t.mock.method(Date, 'now', () => tomorrow);
+  const feed = await refreshFeed(db, tomorrow, async () => ({
+    notices: notices.map((row) => ({ ...row, updatedAt: row.registeredAt })),
+    hasMore: false,
+  }));
+  assert.equal(feed.daily, null);
+  const checked: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const result = await executeOne(
+      db,
+      null,
+      async (_prompt, record) => {
+        record(usage);
+        return JSON.stringify(['Notice 2', 'Attend the course.', 'Please enroll in the course.']);
+      },
+      async ({ id }) => {
+        checked.push(id);
+        const original = await source();
+        return {
+          ...original,
+          articleId: id,
+          portalNum: 100 + id,
+          title: notices[id - 1]!.title,
+          bodyVersion: id === 2 ? 'd'.repeat(64) : original.bodyVersion,
+          fingerprint: id === 2 ? 'a'.repeat(64) : original.fingerprint,
+          existing: [{ icon: 'x', text: '교육에 참여해 주세요.' }],
+        };
+      },
+    );
+    assert.equal(result.status, 'SUCCESS');
+  }
+  assert.deepEqual(checked.sort(), [1, 2, 3]);
+  assert.equal(await claimNext(db, tomorrow, null), null);
+  const matching = sqlite
+    .prepare(`SELECT count(*) n FROM notice_daily d JOIN json_each(d.source_key) j
+    JOIN notice_translations t ON t.article_id=j.value->>'$.id' AND t.body_version=j.value->>'$.version'`)
+    .get()!;
+  assert.equal(matching.n, 2);
+  assert.equal(sqlite.prepare('SELECT sum(calls) n FROM notice_daily_runs').get()!.n, 1);
+});
+
 test('parallel or late digest jobs cannot double bill, replace a newer snapshot or expose unverified data', async (t) => {
   const { db, sqlite, report, notices } = await dailyFixture(t);
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -666,16 +748,35 @@ test('parallel or late digest jobs cannot double bill, replace a newer snapshot 
   await started.promise;
   const duplicate = await publishDaily(db, report, async () => assert.fail('concurrent inference'));
   assert.equal(duplicate.status, 'idle');
-  await sync(db, notices, now + 100, 5);
-  t.mock.method(Date, 'now', () => now + 100);
-  const updated = { ...report, syncedAt: now + 100, views: report.views.slice(0, 1) };
-  assert.equal((await publishDaily(db, updated, async () => assert.fail('changed ranking billed'))).status, 'idle');
+  await assert.rejects(sync(db, notices, now + 100, 5), /NOTICE_PUBLICATION_IN_PROGRESS/);
+  assert.equal(sqlite.prepare('SELECT synced FROM notice_feed').get()!.synced, now);
+  assert.equal(sqlite.prepare('SELECT max(listed_at) latest FROM notice_summaries').get()!.latest, now);
   resolve();
-  await slow;
-  assert.equal(sqlite.prepare('SELECT title FROM notice_daily').get()!.title, null);
+  assert.equal((await slow).status, 'SUCCESS');
+  assert.equal(sqlite.prepare('SELECT title FROM notice_daily').get()!.title, story.title);
   assert.equal(sqlite.prepare('SELECT sum(calls) n FROM notice_daily_runs').get()!.n, 1);
-  await publishDaily(db, report, async () => assert.fail('old snapshot'));
-  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, null);
+  await sync(db, notices, now + 200, 5);
+  assert.equal(sqlite.prepare('SELECT synced FROM notice_feed').get()!.synced, now + 200);
+  assert.equal((await publishDaily(db, report, async () => assert.fail('old snapshot'))).status, 'idle');
+});
+
+test('an abandoned lease releases the feed, but a late result is billed as failed, not published', async (t) => {
+  const { db, sqlite, report, notices } = await dailyFixture(t);
+  const outcome = await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    const later = now + 6 * 60_000;
+    t.mock.method(Date, 'now', () => later);
+    await sync(db, notices, later, 5);
+    return JSON.stringify(story);
+  });
+  assert.equal(outcome.status, 'FAILED');
+  assert.equal(sqlite.prepare('SELECT title FROM notice_daily').get()!.title, null);
+  const row = sqlite.prepare('SELECT status,failure,total_tokens FROM notice_daily_runs').get()!;
+  assert.deepEqual([row.status, row.failure, row.total_tokens], ['FAILED', 'SUPERSEDED', 120]);
+  assert.equal(
+    (await publishDaily(db, { ...report, syncedAt: Date.now() }, async () => assert.fail('double billing'))).status,
+    'idle',
+  );
 });
 
 test('failed daily prose is metered, never visible, and cannot spend more tokens that day', async (t) => {

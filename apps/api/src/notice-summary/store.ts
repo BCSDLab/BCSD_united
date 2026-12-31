@@ -37,6 +37,10 @@ export async function state(db: D1Database, now: number) {
   return { ...feed!.results[0], today: daily!.results[0], month: monthly!.results[0] };
 }
 
+const PUBLISHED_IDS = `SELECT value->>'$.id' FROM json_each(
+  (SELECT source_key FROM notice_daily WHERE checked_at IS NOT NULL ORDER BY day DESC LIMIT 1)
+)`;
+
 /** Resume a long catch-up without advancing the public cursor until the final page arrives. */
 export async function refreshFeed(db: D1Database, now: number, list = listNotices) {
   const cursor = await db
@@ -60,11 +64,14 @@ export async function refreshFeed(db: D1Database, now: number, list = listNotice
   async function publish(rows: typeof window.rows) {
     const synced = await sync(db, rows, started, latest);
     const date = koreanDate(started);
-    // Recheck same-title edits as part of the daily drain; unchanged bodies reuse the translation.
+    // A resumed older window advances the cursor, but cannot stand in for today's collection.
+    if (date !== koreanDate(now)) return { synced, nextPage: 1, daily: null };
+    // Unchanged bodies reuse translations, including yesterday's still-visible citations.
     await db
       .prepare(`UPDATE notice_translations SET verified_at=NULL
       WHERE status='SUCCESS' AND verified_at<? AND article_id IN
-        (SELECT article_id FROM notice_summaries WHERE listed_at=? AND registered_at=?)`)
+        (SELECT article_id FROM notice_summaries WHERE listed_at=? AND
+          (registered_at=? OR article_id IN (${PUBLISHED_IDS})))`)
       .bind(started, started, date)
       .run();
     const hasNews = rows.some((row) => row.registeredAt === date && isPortalBoard(row.boardId));
@@ -139,8 +146,10 @@ export async function sync(
     const highWater = rows.reduce((id, row) => Math.max(id, row.id), latest);
     writes.push(
       db
-        .prepare(`UPDATE notice_feed SET latest=max(latest,?),synced=? WHERE id=1 AND (synced IS NULL OR synced<=?)`)
-        .bind(highWater, now, now),
+        .prepare(`UPDATE notice_feed SET latest=max(latest,?),synced=?,
+          batch_finished_at=(SELECT max(finished_at) FROM notice_batch WHERE finished_at<=?)
+          WHERE id=1 AND (synced IS NULL OR synced<=?)`)
+        .bind(highWater, now, now, now),
       db
         .prepare(`UPDATE notice_translations SET status='SKIPPED',failure='UNLISTED',ready_at=NULL,run_id=NULL
         WHERE status IN ('WAIT','FAILED','PROCESSING') AND article_id IN (
@@ -159,7 +168,8 @@ export async function claimNext(db: D1Database, now: number, month: string | nul
     .prepare(`UPDATE notice_translations SET status='PROCESSING',run_id=?,ready_at=?,attempt=attempt+1
     WHERE article_id=(SELECT t.article_id FROM notice_translations t JOIN notice_summaries s USING(article_id)
       WHERE (t.status='WAIT' OR (t.status IN ('FAILED','PROCESSING') AND t.ready_at<=?)
-        OR (t.status='SUCCESS' AND t.verified_at IS NULL AND (? IS NOT NULL OR s.registered_at=?)))
+        OR (t.status='SUCCESS' AND t.verified_at IS NULL AND
+          (? IS NOT NULL OR s.registered_at=? OR s.article_id IN (${PUBLISHED_IDS}))))
         AND (? IS NULL OR substr(s.registered_at,1,7)=?)
         AND (s.registered_at<>? OR s.listed_at=0 OR s.listed_at=(SELECT synced FROM notice_feed WHERE id=1))
       ORDER BY t.status='SUCCESS',t.attempt,s.registered_at DESC,t.article_id DESC LIMIT 1)
