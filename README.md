@@ -113,6 +113,15 @@ API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접�
 - 가져오기(workers.dev, `Authorization: Bearer <KOIN_DB_BRIDGE_TOKEN>`, 반복 실행 안전): 좋아요 `POST /internal/workers/dining-likes/import?from=YYYY-MM-DD&to=YYYY-MM-DD`(최대 62일), 품절·제보 `POST /internal/workers/dining-coop/import`(재전환은 `?force=1`). 완료된 가져오기에 뒤늦게 도착한 페이지는 `409 DINING_COOP_ALREADY_IMPORTED`로 거부하여 전환 후 저장한 사진·품절·제보를 보존합니다.
 - 소유권 전환 순서: 브리지·권한 배포 → Worker 배포(플래그·시크릿) → nginx `$koin_dining_coop_owner 1`(가져오기 전 coop 쓰기는 503) → 수 초 뒤 coop 가져오기. 되돌림: nginx 0 + 플래그 `false`(다음 cron에 MySQL 값). 전환 중 DO에서만 생긴 제보·품절·사진은 MySQL로 돌아가지 않습니다.
 
+### 아우누리 공개 공지 수집
+
+`apps/batch`는 일반·장학·학사 공지만 수집하는 JavaScript Worker입니다. 한국 시간 09·12·15·18·21시에 각 게시판 60행(고정글 포함)의 본문과 첨부를 읽습니다. 학교 로그인과 DB 비밀번호는 사용하지 않습니다. 취업·현장실습·학생생활은 [KOIN_BATCH](https://github.com/BCSDLab/KOIN_BATCH)가 계속 담당합니다.
+
+- `apps/batch`에서 `pnpm run deploy`는 예약과 쓰기 권한이 없는 비교용 Worker만 배포합니다. `pnpm exec wrangler workflows trigger koin-public-notices-shadow`로 수집하고 `pnpm exec wrangler workflows instances describe koin-public-notices-shadow latest`로 결과를 확인합니다. 비공개 R2 `koin-public-notices-shadow`의 `runs/<실행 ID>/<게시판 ID>.json`을 기존 수집 결과와 비교합니다. 비교용 데이터는 3일 뒤 만료합니다.
+- `pnpm exec wrangler deploy --env stage`는 스테이지 전용입니다. `pnpm exec wrangler workflows trigger koin-public-notices-stage '{"commit":true}' --env stage`는 스테이지 Java에만 저장합니다. 운영과 서로 다른 `NOTICE_INGEST_TOKEN`(32바이트 난수의 소문자 16진수)을 사용하며, Java에는 해당 문자열의 SHA-256 검증값만 둡니다. 스테이지에서는 알림과 요약 전송을 하지 않습니다.
+- 운영은 Java 조회·저장과 스테이지 재실행을 확인하고 AWS 수집이 끝난 뒤 전환합니다. 기존 크론의 명령 앞에 `KOIN_PUBLIC_NOTICE_OWNER=worker`를 설정하고 `pnpm exec wrangler deploy --env production`을 실행합니다. `NOTICE_SLACK_WEBHOOK`은 버스·생협·강의 승인 알림 전용입니다. 원문은 내용 해시로만 읽을 수 있고 첨부 링크는 학교 주소를 유지합니다. 운영·스테이지의 `runs/` 기록만 7일 후 만료합니다.
+- 되돌릴 때는 운영 Workflow의 `schedules`를 비워 다시 배포하고 진행 중인 실행이 없는지 확인한 뒤 AWS 크론에서 소유자 변수를 제거합니다. 기존 본문을 읽는 Worker와 R2는 유지합니다. 저장 도중 실패한 게시판은 다음 수집에서 다시 처리하며 기존 글에는 신규 알림을 보내지 않습니다.
+
 ### 오늘의 주요 소식 · 공지 요약과 영어 번역
 
 메인에는 한국 시간 기준 하루에 한 편의 **오늘의 주요 소식**이 올라옵니다. 아우누리의 공개 일반·장학·학사 게시판에서 당일 조회수가 높은 공지 최대 3건을 골라 한영 기사로 엮습니다. 코인 합산 조회수는 쓰지 않습니다. 동률이면 코인 게시글 번호가 큰 순서로 고릅니다. 원문 공지를 펼치면 각 링크와 아우누리 조회수를 확인할 수 있습니다.
@@ -123,7 +132,7 @@ API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접�
 
 - `apps/api/drizzle`의 `0006_notice_summaries.sql`부터 `0012_notice_lease_precision.sql`까지 웹과 공유하는 D1에 순서대로 적용합니다. 운영·테스트 DB는 분리합니다. 원문과 기존 `article_ai_summaries`는 덮어쓰지 않습니다.
 - `pnpm --dir apps/api notice:deploy`는 전용 Worker `koin-notice-summary`만 배포합니다. 이 Worker와 Rocky Desktop의 `~/.local/share/koin-notice-summary/executor.token`에 같은 전용 `NOTICE_EXECUTOR_TOKEN`을 별도 등록합니다(무작위 32바이트를 소문자 16진수로 변환, 파일 권한 0600). 일반 API·오류 자동화·모델 키와 공유하지 않습니다.
-- 별도 발급한 `NOTICE_BATCH_TOKEN`은 운영 [KOIN_BATCH](https://github.com/BCSDLab/KOIN_BATCH)의 `BATCH_CONFIG['notice_batch_token']`과 Worker에만 설정합니다. `crawling/koreatech_article/run.sh`의 두 수집 작업에서 공개 게시판 3개의 저장과 철회 확인을 마치면 당일 조회수가 전달됩니다. 당일 완료 기록이 없으면 직전 기사 인용 공지의 철회·정정만 확인하고 새 글은 작성하지 않습니다.
+- `NOTICE_BATCH_TOKEN`은 요약 Worker와 운영 수집기 사이의 전송 전용 키입니다. 공개 게시판 3개의 저장과 철회 확인을 모두 마친 수집기만 당일 조회수를 전달합니다. 공지가 없는 날도 완료를 알립니다. 당일 완료 기록이 없으면 직전 기사 인용 공지의 철회·정정만 확인하고 새 글은 작성하지 않습니다.
 - 당일 결과가 전달된 뒤 `pnpm --dir apps/api notice:build`로 실행기를 빌드하고 Rocky Desktop에서 `apps/api/scripts/install-notice-summary.sh`에 `dist/notice-runner.mjs` 경로를 넘깁니다. 처리 전에 미완료 페이지부터 이어받고 새 공지와 정정본을 확인합니다. 00:01에는 사용량 지표만 갱신하며 모델을 부르지 않습니다.
 - 전용 Worker가 코인 공개 목록과 수집 결과를 대조해 요약·번역·기사 작성, 검증과 저장을 담당합니다. Rocky Desktop은 인증된 연결로 Luna 호출을 중계합니다. 본문에 글이 없으면 학교 포털의 공개 포스터를 읽습니다. 첨부파일이나 본문 링크는 열지 않습니다. 메인에서는 모델을 호출하지 않습니다.
 - `~/.local/share/koin-notice-summary/run --backfill 2026-12`는 한국 시간 기준 해당 월의 누락분과 정정본을 처리합니다. 원문이 같은 요약과 번역은 모델을 다시 호출하지 않고 재사용합니다. `run --status`로 실행 중에도 처리 현황을 확인합니다.
