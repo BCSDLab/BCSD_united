@@ -1,5 +1,15 @@
 import { timingSafeEqual } from 'node:crypto';
-import { MODEL, modelRequest, modelResponse, monthKey, portalReport, type Inference, type Receipt } from './contract';
+import { acceptBatch, collectedViews } from './batch';
+import {
+  dailyRequest,
+  koreanDate,
+  MODEL,
+  modelRequest,
+  modelResponse,
+  monthKey,
+  type Inference,
+  type Receipt,
+} from './contract';
 import { publishDaily } from './daily';
 import { EnglishValidationError, prepareEnglish, translateEnglish } from './english';
 import { readNoticeSource } from './feed';
@@ -7,10 +17,6 @@ import { monthlyNotices, processNotice } from './jobs';
 import { PosterError, transcribePosters } from './poster';
 import { claimNext, finish, keepTranslation, refreshFeed, saveSummary, state, sync, type EnglishResult } from './store';
 
-interface Env {
-  DB: D1Database;
-  NOTICE_EXECUTOR_TOKEN: string;
-}
 const reply = (value: unknown, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -140,19 +146,31 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
   return { id: job.id, summary, status: result.status, failure: result.failure, calls: result.usage.length };
 }
 
+const MAX_DAILY_REQUEST_CHARS = 256;
+
+async function executeDaily(db: D1Database, input: string, infer: Inference) {
+  const request = dailyRequest.parse(JSON.parse(input));
+  const views = await collectedViews(db, request);
+  if (!views) throw new Error('Notice collection changed during execution');
+  return publishDaily(db, { ...request, views }, infer);
+}
+
 function execute(db: D1Database, month: string | null, daily: boolean) {
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
   server.addEventListener(
     'message',
     async (event) => {
-      if (typeof event.data !== 'string' || (daily ? event.data.length > 256 * 1024 : event.data !== 'start')) {
+      if (
+        typeof event.data !== 'string' ||
+        (daily ? event.data.length > MAX_DAILY_REQUEST_CHARS : event.data !== 'start')
+      ) {
         server.close(4000, 'invalid request');
         return;
       }
       try {
         const result = daily
-          ? await publishDaily(db, portalReport.parse(JSON.parse(event.data)), inference(server))
+          ? await executeDaily(db, event.data, inference(server))
           : await executeOne(db, month, inference(server));
         if (server.readyState === WebSocket.OPEN) {
           server.send(JSON.stringify({ result }));
@@ -169,18 +187,25 @@ function execute(db: D1Database, month: string | null, daily: boolean) {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: NoticeSummaryEnv): Promise<Response> {
     const url = new URL(request.url);
+    const batch = url.pathname === '/batch';
+    const token = batch ? env.NOTICE_BATCH_TOKEN : env.NOTICE_EXECUTOR_TOKEN;
     const authorization = Buffer.from(request.headers.get('Authorization') ?? '');
-    const expected = Buffer.from(`Bearer ${env.NOTICE_EXECUTOR_TOKEN}`);
+    const expected = Buffer.from(`Bearer ${token}`);
     if (
-      !env.NOTICE_EXECUTOR_TOKEN ||
-      env.NOTICE_EXECUTOR_TOKEN.length < 32 ||
+      !token ||
+      token.length < 32 ||
       authorization.length !== expected.length ||
       !timingSafeEqual(authorization, expected)
     )
       return reply({ error: 'unauthorized' }, 401);
     if (url.search) return reply({ error: 'not-found' }, 404);
+    if (batch) {
+      if (request.method !== 'POST') return reply({ error: 'not-found' }, 404);
+      const status = await acceptBatch(env.DB, request, Date.now());
+      return reply({ accepted: status === 200 }, status);
+    }
     const [, action, month, ...rest] = url.pathname.split('/');
     if (rest.length || (month !== undefined && !monthKey.safeParse(month).success))
       return reply({ error: 'bad-path' }, 400);
@@ -193,7 +218,21 @@ export default {
     if (request.method !== 'POST') return reply({ error: 'not-found' }, 404);
     const now = Date.now();
     if (action === 'state' && !month) return reply(await state(env.DB, now));
-    if (action === 'sync' && !month) return reply(await refreshFeed(env.DB, now));
+    if (action === 'sync' && !month) {
+      const finished = await env.DB.prepare(
+        'SELECT max(finished_at) AS finished FROM notice_batch WHERE finished_at<=?',
+      )
+        .bind(now)
+        .first<number>('finished');
+      if (!finished || koreanDate(finished) !== koreanDate(now)) return reply({ error: 'batch-not-ready' }, 409);
+      try {
+        return reply(await refreshFeed(env.DB, now));
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('NOTICE_PUBLICATION_IN_PROGRESS'))
+          return reply({ error: 'publication-in-progress' }, 409);
+        throw error;
+      }
+    }
     if (action === 'backfill' && month) {
       const rows = await monthlyNotices(month);
       const count = await sync(env.DB, rows, now, 0, true);
@@ -206,4 +245,4 @@ export default {
     }
     return reply({ error: 'not-found' }, 404);
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<NoticeSummaryEnv>;

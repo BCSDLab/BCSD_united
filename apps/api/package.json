@@ -9,6 +9,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "notice:build": "bun build src/notice-summary/runner.ts --target=bun --outfile=dist/notice-runner.mjs",
+    "notice:types": "wrangler types src/notice-summary/worker-configuration.d.ts --config wrangler.notice-summary.jsonc --env-interface NoticeSummaryEnv --include-runtime=false",
     "notice:deploy": "wrangler deploy --config wrangler.notice-summary.jsonc",
     "test": "tsx --tsconfig tsconfig.json --test \"src/**/*.test.ts\" \"tests/**/*.test.ts\" && node --test \"scripts/*.test.mjs\"",
     "deploy": "wrangler deploy",

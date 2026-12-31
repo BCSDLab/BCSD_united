@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
@@ -15,41 +15,20 @@ const issueDate = {
   en: new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' }),
 };
 
-function useExpired(expiresAt: number) {
-  const subscribe = useCallback(
-    (notify: () => void) => {
-      if (!expiresAt || Date.now() >= expiresAt) return () => {};
-      const timer = window.setTimeout(notify, expiresAt - Date.now());
-      document.addEventListener('visibilitychange', notify);
-
-      return () => {
-        window.clearTimeout(timer);
-        document.removeEventListener('visibilitychange', notify);
-      };
-    },
-    [expiresAt],
-  );
-
-  // SSR은 서버에서 검증한 시각을 따르고, 하이드레이션 후에는 다음 폴링이나 분 단위 시계에 의존하지 않는다.
-  return useSyncExternalStore(
-    subscribe,
-    () => Date.now() >= expiresAt,
-    () => false,
-  );
-}
-
 export default function TodayNews() {
-  const { data, isError } = useQuery(todayNewsQuery);
+  const { data } = useQuery(todayNewsQuery);
   const [language, setLanguage] = useState<NoticeLanguage>('ko');
-  const expired = useExpired(data?.expiresAt ?? 0);
-  if (isError || !data || expired) return null;
+  if (!data) return null;
   const english = language === 'en';
+  const heading = data.isToday
+    ? { ko: '오늘의 주요 소식', en: 'Today’s highlights' }
+    : { ko: '최근 주요 소식', en: 'Latest highlights' };
 
   return (
     <section className={styles.news} aria-labelledby="today-news-title" lang={language}>
       <div className={styles.news__header}>
         <h2 className={styles.news__title} id="today-news-title">
-          {english ? 'Today’s highlights' : '오늘의 주요 소식'}
+          {heading[language]}
         </h2>
         <Link className={styles.news__more} to={ROUTES.Articles()}>
           {english ? 'All notices' : '공지 전체보기'} <ArrowRightIcon aria-hidden />
