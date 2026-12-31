@@ -31,6 +31,7 @@
     "ERROR_SOURCE_BRANCHES": "{\"sentry:koin-united-prod\":\"main\",\"sentry:koin-united-preview\":\"develop\",\"cloudflare:koin-web\":\"main\",\"cloudflare:koin-api\":\"main\"}",
     "CLOUDFLARE_SOURCES": "[{\"accountId\":\"abe06b869950de952decf9df29c6f1a3\",\"policyId\":\"3bcbfa2a0c04416ca7e3da038f77ac37\",\"workerName\":\"koin-web\",\"app\":\"web\"},{\"accountId\":\"abe06b869950de952decf9df29c6f1a3\",\"policyId\":\"3bcbfa2a0c04416ca7e3da038f77ac37\",\"workerName\":\"koin-api\",\"app\":\"api\"}]",
     "AUTOFIX_EXECUTOR_ID": "koin-rocky-umpc",
+    "ERROR_DELIVERY": "github-issue",
     "GITHUB_OWNER": "BCSDLab",
     "GITHUB_REPOSITORY": "BCSD_united",
     "GITHUB_DISPATCH_APP_ID": "5522353",

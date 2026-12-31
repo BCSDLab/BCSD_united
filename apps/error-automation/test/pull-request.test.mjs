@@ -59,6 +59,7 @@ const errorIdentity = {
 function env(overrides = {}) {
   return {
     ENVIRONMENT: 'production',
+    ERROR_DELIVERY: 'verified-fix',
     SENTRY_CLIENT_SECRET: 'local-sentry-secret',
     SENTRY_READ_TOKEN: 'local-read-secret',
     SENTRY_ORGANIZATION: 'bcsd',

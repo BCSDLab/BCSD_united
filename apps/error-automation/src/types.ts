@@ -44,6 +44,7 @@ export interface ErrorReceipt {
   reason: string | null;
   /** `outcome === 'failed'`일 때 사유에서 계산한 고정 분류. */
   failureCode: FailureCode | null;
+  issueUrl?: string;
   prUrl: string | null;
 }
 
@@ -212,4 +213,7 @@ export interface Env {
   AUTOFIX_QUEUE: DurableObjectNamespace<AutofixQueue>;
   AUTOFIX_EXECUTOR_ID: 'koin-rocky-umpc';
   AUTOFIX_EXECUTOR_TOKEN: string;
+  /** Only an explicit direct-verification deployment may pass provider jobs to /claim. */
+  ERROR_DELIVERY?: 'github-issue' | 'verified-fix';
+  ISSUE_EXECUTOR_TOKEN?: string;
 }
