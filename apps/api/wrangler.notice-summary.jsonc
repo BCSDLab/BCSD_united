@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
-  "secrets": { "required": ["NOTICE_EXECUTOR_TOKEN"] },
+  "secrets": { "required": ["NOTICE_EXECUTOR_TOKEN", "NOTICE_BATCH_TOKEN"] },
   "observability": { "enabled": true, "logs": { "invocation_logs": false }, "traces": { "enabled": true } },
   "d1_databases": [
     {

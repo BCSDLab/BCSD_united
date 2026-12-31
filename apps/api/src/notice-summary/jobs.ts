@@ -19,15 +19,20 @@ import {
 } from './contract';
 import { listNotices, type Notice } from './feed';
 
-// Keep today's entire ranking window and catch up after downtime, without importing the historical archive.
-export async function snapshot(latest: number, now: number, list = listNotices, firstPage = 1) {
-  const today = koreanDate(now);
+// Keep the displayed edition within the live listing so withdrawals are distinguishable from a date rollover.
+export async function snapshot(
+  latest: number,
+  now: number,
+  list = listNotices,
+  firstPage = 1,
+  since = koreanDate(now),
+) {
   const notices = new Map<number, Omit<Notice, 'updatedAt'>>();
   for (let page = firstPage; page < firstPage + 10; page++) {
     const { notices: rows, hasMore } = await list(page);
     let complete = false;
     for (const { updatedAt: _updatedAt, ...row } of rows) {
-      if (row.registeredAt < today && (!latest || row.id <= latest)) {
+      if (row.registeredAt < since && (!latest || row.id <= latest)) {
         complete = true;
         if (notices.size >= BATCH_SIZE) continue;
       }
