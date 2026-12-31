@@ -35,7 +35,10 @@ read_crontab() {
 }
 read_crontab "$stage/current"
 awk '!/# koin-notice-summary$/' "$stage/current" > "$stage/next"
-echo '*/5 * * * * $HOME/.local/share/koin-notice-summary/run > $HOME/.local/share/koin-notice-summary/last-run.log 2>&1 # koin-notice-summary' >> "$stage/next"
+# Rocky Desktop runs crond in KST. Do not change the timezone of other jobs in this crontab.
+[[ $(date +%z) == +0900 ]]
+echo '30 18 * * * $HOME/.local/share/koin-notice-summary/run > $HOME/.local/share/koin-notice-summary/last-run.log 2>&1 # koin-notice-summary' >> "$stage/next"
+echo '1 0 * * * $HOME/.local/share/koin-notice-summary/run --metrics > $HOME/.local/share/koin-notice-summary/metrics.log 2>&1 # koin-notice-summary' >> "$stage/next"
 mv -fT "$stage/runner.mjs" "$base/runner.mjs"
 mv -fT "$stage/run" "$base/run"
 if ! cmp -s "$stage/current" "$stage/next"; then

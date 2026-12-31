@@ -49,7 +49,7 @@
         {
           "refId": "C",
           "expr": "koin_notice_today_digests{job=\"node\",host=\"rocky-desktop\"}",
-          "legendFormat": "기사 작성·갱신",
+          "legendFormat": "일간 기사",
           "instant": true
         }
       ],
@@ -172,7 +172,7 @@
       "id": 4,
       "type": "stat",
       "title": "마지막 공지 동기화 이후",
-      "description": "",
+      "description": "한국 시간 매일 18:30에 수집이 완료된 공지를 처리합니다. 자정의 사용량 갱신은 동기화에 포함되지 않습니다.",
       "datasource": {
         "type": "prometheus",
         "uid": "secprom"

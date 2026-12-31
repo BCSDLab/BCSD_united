@@ -28,9 +28,10 @@ const portalBoard = z.literal([5, 6, 7]);
 export const dailyRequest = z.strictObject({
   date: z.iso.date(),
   syncedAt: z.int().positive(),
-  boards: z.array(portalBoard).max(3),
 });
-export const portalReport = dailyRequest.omit({ boards: true }).extend({
+export const batchSnapshot = z.strictObject({
+  date: z.iso.date(),
+  finishedAt: z.int().positive(),
   views: z
     .array(
       z.strictObject({
@@ -42,7 +43,7 @@ export const portalReport = dailyRequest.omit({ boards: true }).extend({
     )
     .max(1000),
 });
-export type PortalReport = z.infer<typeof portalReport>;
+export type PortalReport = z.infer<typeof dailyRequest> & Pick<z.infer<typeof batchSnapshot>, 'views'>;
 export const summaryItems = z
   .array(z.strictObject({ icon: z.string().min(1).max(8), text: z.string().trim().min(1).max(200) }))
   .max(3);
