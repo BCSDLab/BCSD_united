@@ -146,6 +146,8 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
   return { id: job.id, summary, status: result.status, failure: result.failure, calls: result.usage.length };
 }
 
+const MAX_DAILY_REQUEST_CHARS = 256;
+
 async function executeDaily(db: D1Database, input: string, infer: Inference) {
   const request = dailyRequest.parse(JSON.parse(input));
   const views = await collectedViews(db, request);
@@ -159,7 +161,10 @@ function execute(db: D1Database, month: string | null, daily: boolean) {
   server.addEventListener(
     'message',
     async (event) => {
-      if (typeof event.data !== 'string' || (daily ? event.data.length > 256 : event.data !== 'start')) {
+      if (
+        typeof event.data !== 'string' ||
+        (daily ? event.data.length > MAX_DAILY_REQUEST_CHARS : event.data !== 'start')
+      ) {
         server.close(4000, 'invalid request');
         return;
       }
