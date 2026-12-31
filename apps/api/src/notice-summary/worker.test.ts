@@ -5,7 +5,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { collectedViews } from './batch';
 import { MODEL, meter, type Receipt, type PortalReport } from './contract';
-import { publishDaily } from './daily';
+import { checkRetainedEdition, publishDaily } from './daily';
 import { claimNext, finish, refreshFeed, saveSummary, sync } from './store';
 import worker, { executeOne } from './worker';
 
@@ -23,6 +23,11 @@ function fixture(t: TestContext) {
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0008_notice_feed.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0009_notice_daily.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0010_notice_batch.sql'), 'utf8'));
+  sqlite.function('unixepoch', (precision) =>
+    precision === 'subsec' ? Date.now() / 1000 : Math.floor(Date.now() / 1000),
+  );
+  sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0011_notice_lease_clock.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0012_notice_lease_precision.sql'), 'utf8'));
   function prepare(sql: string, args: SQLInputValue[] = []) {
     const execute = () => ({ results: sqlite.prepare(sql).all(...args) });
     return {
@@ -733,6 +738,155 @@ test('with no new edition, a same-title correction to a retained citation invali
     .get()!;
   assert.equal(matching.n, 2);
   assert.equal(sqlite.prepare('SELECT sum(calls) n FROM notice_daily_runs').get()!.n, 1);
+});
+
+test('no batch: withdrawal hides the retained issue without advancing the cursor or spending tokens', async (t) => {
+  const { db, sqlite, report, send } = await dailyFixture(t);
+  await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  t.mock.method(Date, 'now', () => now + 86_400_000);
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      articles: [],
+      current_page: 1,
+      total_page: 0,
+      current_count: 0,
+      total_count: 0,
+    }),
+  );
+  assert.equal((await send('sync')).status, 409);
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, null);
+  assert.equal(sqlite.prepare('SELECT synced FROM notice_feed').get()!.synced, now);
+  assert.equal(sqlite.prepare('SELECT sum(calls) n FROM notice_ai_usage').get()!.n, 1);
+});
+
+test('missing batch checks continue past page ten and never mistake a failed response for a withdrawal', async (t) => {
+  const { db, sqlite, report, notices, send } = await dailyFixture(t);
+  await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  const tomorrow = now + 86_400_000;
+  t.mock.method(Date, 'now', () => tomorrow);
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  const missing = await send('sync');
+  assert.equal(missing.status, 409);
+  assert.deepEqual(await missing.json(), { error: 'batch-not-ready' });
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, now);
+  const list = async (page: number) => ({
+    notices: (page === 11 ? notices : [item(100 - page)]).map((row) => ({ ...row, updatedAt: row.registeredAt })),
+    hasMore: page < 12,
+  });
+  await checkRetainedEdition(db, tomorrow, list, async ({ id }) => ({
+    ...(await source()),
+    articleId: id,
+    portalNum: id + 100,
+    title: notices[id - 1]!.title,
+  }));
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, now);
+  await checkRetainedEdition(
+    db,
+    tomorrow + 1,
+    async (page) => {
+      const response = await list(page);
+      return { ...response, notices: response.notices.filter((entry) => entry.id !== 2) };
+    },
+    async () => assert.fail('missing citation cannot be revalidated'),
+  );
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, null);
+});
+
+test('no batch: a failed lookup preserves the issue, but a confirmed same-title edit hides the citation', async (t) => {
+  const { db, sqlite, report, notices } = await dailyFixture(t);
+  await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  const tomorrow = now + 86_400_000;
+  await assert.rejects(
+    checkRetainedEdition(db, tomorrow, async () => {
+      throw new Error('source unavailable');
+    }),
+    /unavailable/,
+  );
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, now);
+  await checkRetainedEdition(
+    db,
+    tomorrow,
+    async () => ({
+      notices: notices.map((row) => ({ ...row, updatedAt: row.registeredAt })),
+      hasMore: false,
+    }),
+    async ({ id }) => ({
+      ...(await source()),
+      articleId: id,
+      title: notices[id - 1]!.title,
+      portalNum: id + 100,
+      bodyVersion: (id === 2 ? 'a' : 'b').repeat(64),
+    }),
+  );
+  assert.equal(sqlite.prepare('SELECT status FROM notice_translations WHERE article_id=2').get()!.status, 'WAIT');
+  assert.equal(sqlite.prepare('SELECT status FROM notice_translations WHERE article_id=1').get()!.status, 'SUCCESS');
+  assert.equal(sqlite.prepare('SELECT sum(calls) n FROM notice_ai_usage').get()!.n, 1);
+});
+
+test('slow revalidation leaves the previous translation public without allowing a second verifier', async (t) => {
+  const { db, sqlite, report, notices } = await dailyFixture(t);
+  await publishDaily(db, { ...report, views: report.views.slice(0, 1) }, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  const tomorrow = now + 86_400_000;
+  t.mock.method(Date, 'now', () => tomorrow);
+  await refreshFeed(db, tomorrow, async () => ({
+    notices: notices.map((row) => ({ ...row, updatedAt: row.registeredAt })),
+    hasMore: false,
+  }));
+  const gate = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const recheck = executeOne(
+    db,
+    null,
+    async () => assert.fail('unchanged notice billed'),
+    async ({ id }) => {
+      started.resolve();
+      await gate.promise;
+      return { ...(await source()), articleId: id, title: notices[id - 1]!.title, portalNum: id + 100 };
+    },
+  );
+  await started.promise;
+  assert.equal(
+    sqlite.prepare("SELECT title_en FROM notice_translations WHERE article_id=1 AND status='SUCCESS'").get()!.title_en,
+    'Notice 1',
+  );
+  assert.equal(await claimNext(db, tomorrow, null), null);
+  gate.resolve();
+  assert.equal((await recheck).status, 'SUCCESS');
+  assert.equal(
+    sqlite.prepare('SELECT verified_at FROM notice_translations WHERE article_id=1').get()!.verified_at,
+    tomorrow,
+  );
+});
+
+test('a resumed feed can commit its original timestamp once the real publication lease has expired', async (t) => {
+  const { db, sqlite, notices } = await dailyFixture(t);
+  const started = now + 1000;
+  sqlite
+    .prepare(`INSERT INTO notice_daily(day,source_key,run_id,ready_at)
+    VALUES('2026-12-30','[]','abandoned',?)`)
+    .run(now + 300_550);
+  sqlite
+    .prepare('INSERT INTO notice_feed_pages(next_page,started_at,rows_json) VALUES(11,?,?)')
+    .run(started, JSON.stringify(notices));
+  const lastPage = async () => ({ notices: [], hasMore: false });
+  await assert.rejects(refreshFeed(db, started, lastPage), /NOTICE_PUBLICATION_IN_PROGRESS/);
+  const resumed = now + 300_551;
+  t.mock.method(Date, 'now', () => resumed);
+  const result = await refreshFeed(db, resumed, lastPage);
+  assert.equal(result.daily?.syncedAt, started);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM notice_feed_pages').get()!.n, 0);
 });
 
 test('parallel or late digest jobs cannot double bill, replace a newer snapshot or expose unverified data', async (t) => {

@@ -10,12 +10,22 @@ import {
   type Inference,
   type Receipt,
 } from './contract';
-import { publishDaily } from './daily';
+import { checkRetainedEdition, publishDaily } from './daily';
 import { EnglishValidationError, prepareEnglish, translateEnglish } from './english';
 import { readNoticeSource } from './feed';
 import { monthlyNotices, processNotice } from './jobs';
 import { PosterError, transcribePosters } from './poster';
-import { claimNext, finish, keepTranslation, refreshFeed, saveSummary, state, sync, type EnglishResult } from './store';
+import {
+  claimNext,
+  finish,
+  keepTranslation,
+  markTranslationChanged,
+  refreshFeed,
+  saveSummary,
+  state,
+  sync,
+  type EnglishResult,
+} from './store';
 
 const reply = (value: unknown, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -78,15 +88,23 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
     if (!(error instanceof Error && /^(?:KOIN (?:source|notice|content)|Invalid KOIN content)/.test(error.message)))
       throw error;
   }
-  if (source && source.title === job.title.normalize('NFC').trim() && source.version) {
-    if (
-      job.cachedTitle &&
-      job.fingerprint === source.fingerprint &&
-      (job.cachedBody ? job.cachedBody === source.bodyVersion : job.cachedVersion === source.version)
-    ) {
-      await keepTranslation(db, job, Date.now(), source);
-      return { id: job.id, status: 'SUCCESS', summary, failure: null, calls: 0 };
-    }
+  const usable = source && source.title === job.title.normalize('NFC').trim() && source.version;
+  if (job.cachedTitle && !source) {
+    await keepTranslation(db, job, Date.now());
+    return { id: job.id, status: 'FAILED', summary, failure: 'SOURCE', calls: 0 };
+  }
+  if (
+    source &&
+    usable &&
+    job.cachedTitle &&
+    job.fingerprint === source.fingerprint &&
+    (job.cachedBody ? job.cachedBody === source.bodyVersion : job.cachedVersion === source.version)
+  ) {
+    await keepTranslation(db, job, Date.now(), source);
+    return { id: job.id, status: 'SUCCESS', summary, failure: null, calls: 0 };
+  }
+  if (job.verifying) await markTranslationChanged(db, job);
+  if (source && usable) {
     result.version = source.version;
     result.bodyVersion = source.bodyVersion;
     result.portalNum = source.portalNum;
@@ -138,9 +156,6 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
         result.failure = error instanceof EnglishValidationError ? `EN_${error.category}` : 'INFERENCE';
       }
     }
-  } else if (job.cachedTitle && !source) {
-    await keepTranslation(db, job, Date.now());
-    return { id: job.id, status: 'FAILED', summary, failure: 'SOURCE', calls: 0 };
   }
   if (!(await finish(db, job, result, Date.now()))) throw new Error('Stale translation lease');
   return { id: job.id, summary, status: result.status, failure: result.failure, calls: result.usage.length };
@@ -224,7 +239,19 @@ export default {
       )
         .bind(now)
         .first<number>('finished');
-      if (!finished || koreanDate(finished) !== koreanDate(now)) return reply({ error: 'batch-not-ready' }, 409);
+      if (!finished || koreanDate(finished) !== koreanDate(now)) {
+        try {
+          await checkRetainedEdition(env.DB, now);
+        } catch (error) {
+          if (!(
+            error instanceof Error &&
+            /^(KOIN (source|notice|content)|Invalid KOIN content|Missing notice version)/.test(error.message)
+          ))
+            throw error;
+          console.error({ event: 'retained-edition-check-failed', error: error.message });
+        }
+        return reply({ error: 'batch-not-ready' }, 409);
+      }
       try {
         return reply(await refreshFeed(env.DB, now));
       } catch (error) {
