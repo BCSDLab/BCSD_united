@@ -1,6 +1,8 @@
+import { noticeBodyVersion } from '@koin/notice-source';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ArticleAiSummaryDto, SummarySource } from '@api/domains/community/summary';
 import { summaryItems } from './contract';
+import { portalPostNumber } from './portal';
 import { posterUrl } from './poster';
 
 export type Notice = {
@@ -9,7 +11,6 @@ export type Notice = {
   title: string;
   registeredAt: string;
   updatedAt: string;
-  hit: number;
 };
 
 const API = 'https://api.koreatech.in';
@@ -111,7 +112,6 @@ export async function listNotices(
       !row.title.trim() ||
       !date(row.registered_at) ||
       !date(row.updated_at) ||
-      !count(row.hit) ||
       row.is_reported === true
     )
       continue;
@@ -121,7 +121,6 @@ export async function listNotices(
       title: row.title,
       registeredAt: row.registered_at.slice(0, 10),
       updatedAt: row.updated_at,
-      hit: row.hit,
     });
   }
   return { notices, hasMore: page < result.total_page };
@@ -238,9 +237,13 @@ function contentUrl(content: string): string | null {
 }
 
 export interface NoticeSource extends SummarySource {
+  title: string;
+  registeredAt: string;
   html: string;
   posters: string[];
   version: string | null;
+  bodyVersion: string;
+  portalNum: number | null;
   existing: ArticleAiSummaryDto['items'];
 }
 
@@ -276,6 +279,8 @@ export async function readNoticeSource(
   return {
     html: content,
     posters,
+    bodyVersion: await noticeBodyVersion(content),
+    portalNum: portalPostNumber(notice.boardId, result.url),
     version:
       typeof result.translation_source_version === 'string' && /^[a-f0-9]{64}$/.test(result.translation_source_version)
         ? result.translation_source_version

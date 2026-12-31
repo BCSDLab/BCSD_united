@@ -8,7 +8,6 @@ const job = {
   boardId: 5,
   title: '교육 신청',
   registeredAt: '2026-12-30',
-  hit: 321,
   runId: crypto.randomUUID(),
 };
 const source = async () => ({

@@ -7,13 +7,14 @@ import { readNoticeCache } from '../src/api/articles/noticeCache.server';
 
 const version = 'b'.repeat(64);
 const fingerprint = 'a'.repeat(64);
-const original = { id: 42, boardId: 5, title: '등록금 안내', sourceVersion: version };
+const original = { id: 42, boardId: 5, title: '등록금 안내', sourceVersion: version, bodyVersion: 'd'.repeat(64) };
 
 function fixture(t: { after: (callback: () => void) => void }) {
   const sqlite = new DatabaseSync(':memory:');
   t.after(() => sqlite.close());
   sqlite.exec(readFileSync(new URL('../../api/drizzle/0006_notice_summaries.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../../api/drizzle/0007_notice_translations.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../../api/drizzle/0009_notice_daily.sql', import.meta.url), 'utf8'));
   const db = {
     prepare: (sql: string) => ({
       bind: (...values: SQLInputValue[]) => ({ first: async () => sqlite.prepare(sql).get(...values) }),
@@ -79,6 +80,15 @@ test('detail uses matching original title, fingerprint and article GET source ve
     ['신청 기간 안내', '1월 1일 신청'],
   );
   assert.equal((await readNoticeCache(db, original))?.english, null);
+});
+
+test('a portal script change preserves the English edition, but a changed notice body hides both stale summaries', async (t) => {
+  const { db, sqlite } = fixture(t);
+  sqlite.prepare('UPDATE notice_translations SET body_version=? WHERE article_id=42').run(original.bodyVersion);
+  const recrawled = { ...original, sourceVersion: 'c'.repeat(64) };
+  assert.equal((await readNoticeCache(db, recrawled))?.english?.title, 'Tuition notice');
+  assert.equal(await readNoticeCache(db, { ...original, bodyVersion: 'e'.repeat(64) }), null);
+  assert.equal((await readNoticeCache(db, { ...recrawled, sourceVersion: null }))?.english, null);
 });
 
 test('image-only notice can show English body without a summary and never displays stale Korean items', async (t) => {

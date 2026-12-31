@@ -1,6 +1,6 @@
 {
   "uid": "koin-notice-summary",
-  "title": "KOIN · 공지 요약 사용량",
+  "title": "KOIN · 공지 요약·번역·일간 기사 사용량",
   "tags": ["koin", "notice-summary"],
   "timezone": "Asia/Seoul",
   "schemaVersion": 39,
@@ -44,6 +44,12 @@
           "refId": "B",
           "expr": "koin_notice_today_translations{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "영어 번역",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "koin_notice_today_digests{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "기사 작성·갱신",
           "instant": true
         }
       ],
@@ -224,7 +230,7 @@
         },
         {
           "refId": "B",
-          "expr": "koin_notice_month_input{job=\"node\",host=\"rocky-desktop\"} + koin_notice_month_output{job=\"node\",host=\"rocky-desktop\"} - koin_notice_month_translation_tokens{job=\"node\",host=\"rocky-desktop\"}",
+          "expr": "koin_notice_month_input{job=\"node\",host=\"rocky-desktop\"} + koin_notice_month_output{job=\"node\",host=\"rocky-desktop\"} - koin_notice_month_translation_tokens{job=\"node\",host=\"rocky-desktop\"} - koin_notice_month_digest_tokens{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "한국어 요약",
           "instant": true
         },
@@ -232,6 +238,12 @@
           "refId": "C",
           "expr": "koin_notice_month_translation_tokens{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "영어 번역",
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "expr": "koin_notice_month_digest_tokens{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "일간 기사",
           "instant": true
         }
       ],
@@ -258,7 +270,7 @@
         },
         {
           "refId": "B",
-          "expr": "koin_notice_month_estimated_usd{job=\"node\",host=\"rocky-desktop\"} - koin_notice_month_translation_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "expr": "koin_notice_month_estimated_usd{job=\"node\",host=\"rocky-desktop\"} - koin_notice_month_translation_estimated_usd{job=\"node\",host=\"rocky-desktop\"} - koin_notice_month_digest_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "한국어 요약",
           "instant": true
         },
@@ -266,6 +278,12 @@
           "refId": "C",
           "expr": "koin_notice_month_translation_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "영어 번역",
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "expr": "koin_notice_month_digest_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "일간 기사",
           "instant": true
         }
       ],
@@ -310,6 +328,11 @@
           "refId": "D",
           "expr": "koin_notice_today_translation_tokens{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "영어 번역 (입력+출력 중)"
+        },
+        {
+          "refId": "E",
+          "expr": "koin_notice_today_digest_tokens{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "일간 기사 (입력+출력 중)"
         }
       ],
       "fieldConfig": {
@@ -339,7 +362,7 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "요약·영어 번역 및 모델 호출 · 한국 시간 자정 기준",
+      "title": "요약·영어 번역·일간 기사 및 모델 호출 · 한국 시간 자정 기준",
       "datasource": {
         "type": "prometheus",
         "uid": "secprom"
@@ -380,6 +403,11 @@
           "refId": "F",
           "expr": "koin_notice_today_translations{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "영어 번역 완료"
+        },
+        {
+          "refId": "G",
+          "expr": "koin_notice_today_digests{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "기사 작성·갱신"
         }
       ],
       "fieldConfig": {
@@ -433,8 +461,13 @@
         },
         {
           "refId": "C",
-          "expr": "koin_notice_today_estimated_usd{job=\"node\",host=\"rocky-desktop\"} - koin_notice_today_translation_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "expr": "koin_notice_today_estimated_usd{job=\"node\",host=\"rocky-desktop\"} - koin_notice_today_translation_estimated_usd{job=\"node\",host=\"rocky-desktop\"} - koin_notice_today_digest_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
           "legendFormat": "한국어 요약 USD"
+        },
+        {
+          "refId": "D",
+          "expr": "koin_notice_today_digest_estimated_usd{job=\"node\",host=\"rocky-desktop\"}",
+          "legendFormat": "일간 기사 USD"
         }
       ],
       "fieldConfig": {

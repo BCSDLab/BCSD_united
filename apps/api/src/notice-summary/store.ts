@@ -12,6 +12,7 @@ import {
 } from './contract';
 import { listNotices, type Notice } from './feed';
 import { snapshot } from './jobs';
+import { isPortalBoard } from './portal';
 
 export async function state(db: D1Database, now: number) {
   const today = koreanDate(now);
@@ -23,6 +24,9 @@ export async function state(db: D1Database, now: number) {
       sum(input_tokens) AS input, sum(cached_input_tokens) AS cached, sum(output_tokens) AS output,
       sum(CASE WHEN task='translation_en' THEN total_tokens ELSE 0 END) AS translation_tokens,
       sum(CASE WHEN task='translation_en' THEN estimated_nano_usd ELSE 0 END) AS translation_estimate,
+      sum(task='daily_news' AND status='SUCCESS') AS digests,
+      sum(CASE WHEN task='daily_news' THEN total_tokens ELSE 0 END) AS digest_tokens,
+      sum(CASE WHEN task='daily_news' THEN estimated_nano_usd ELSE 0 END) AS digest_estimate,
       sum(estimated_nano_usd) AS estimate, count(*)-count(estimated_nano_usd) AS unpriced
       FROM notice_ai_usage WHERE finished_at >= ?`);
   const [feed, daily, monthly] = await db.batch<Record<string, number | null>>([
@@ -50,9 +54,16 @@ export async function refreshFeed(db: D1Database, now: number, list = listNotice
       .prepare('INSERT OR IGNORE INTO notice_feed_pages(next_page,started_at,rows_json) VALUES (?,?,?)')
       .bind(window.nextPage, started, JSON.stringify(window.rows))
       .run();
-    return { synced: null, nextPage: window.nextPage };
+    return { synced: null, nextPage: window.nextPage, daily: null };
   }
-  if (page === 1) return { synced: await sync(db, window.rows, started, latest) };
+  async function publish(rows: typeof window.rows) {
+    const synced = await sync(db, rows, started, latest);
+    const date = koreanDate(started);
+    const boards = new Set<number>();
+    for (const row of rows) if (row.registeredAt === date && isPortalBoard(row.boardId)) boards.add(row.boardId);
+    return { synced, nextPage: null, daily: boards.size ? { date, syncedAt: started, boards: [...boards] } : null };
+  }
+  if (page === 1) return publish(window.rows);
   const previous = await db
     .prepare('SELECT rows_json FROM notice_feed_pages ORDER BY next_page')
     .all<{ rows_json: string }>();
@@ -61,7 +72,7 @@ export async function refreshFeed(db: D1Database, now: number, list = listNotice
     for (const row of syncRequest.parse(JSON.parse(part.rows_json))) if (!notices.has(row.id)) notices.set(row.id, row);
   }
   for (const row of window.rows) if (!notices.has(row.id)) notices.set(row.id, row);
-  return { synced: await sync(db, [...notices.values()], started, latest) };
+  return publish([...notices.values()]);
 }
 
 export async function sync(
@@ -74,35 +85,30 @@ export async function sync(
   if (!notices.length && backfill) return 0;
   const rows = syncRequest.parse(notices);
   const today = koreanDate(now);
-  const top = new Set(
-    rows
-      .filter((row) => row.registeredAt === today)
-      .sort((a, b) => b.hit - a.hit || b.id - a.id)
-      .slice(0, 3)
-      .map((row) => row.id),
-  );
   const writes: D1PreparedStatement[] = [];
   for (let offset = 0; offset < rows.length; offset += 250) {
     const batch = JSON.stringify(
       rows.slice(offset, offset + 250).map((row, index) => ({
         ...row,
-        queue: backfill || (latest === 0 ? offset + index < BATCH_SIZE : row.id > latest || top.has(row.id)),
+        queue: backfill || row.registeredAt === today || (latest === 0 ? offset + index < BATCH_SIZE : row.id > latest),
       })),
     );
     writes.push(
       db
         .prepare(`UPDATE notice_translations SET status='WAIT',attempt=0,ready_at=NULL,run_id=NULL,
-      title_en=NULL,content_en=NULL,summary_json=NULL,source_version=NULL,source_fingerprint=NULL,translated_at=NULL,failure=NULL
+      title_en=NULL,content_en=NULL,summary_json=NULL,source_version=NULL,body_version=NULL,source_fingerprint=NULL,translated_at=NULL,failure=NULL
       WHERE article_id IN (SELECT s.article_id FROM json_each(?) j JOIN notice_summaries s ON s.article_id=j.value->>'$.id'
-        WHERE s.title<>j.value->>'$.title' AND s.listed_at<=?)`)
+        WHERE (s.title<>j.value->>'$.title' OR s.board_id<>j.value->>'$.boardId') AND s.listed_at<=?)`)
         .bind(batch, now),
       db
         .prepare(`INSERT INTO notice_summaries(article_id,board_id,title,registered_at,hit,listed_at,status)
-      SELECT value->>'$.id',value->>'$.boardId',value->>'$.title',value->>'$.registeredAt',value->>'$.hit',?,
+      SELECT value->>'$.id',value->>'$.boardId',value->>'$.title',value->>'$.registeredAt',0,?,
         CASE WHEN value->>'$.queue' THEN 'WAIT' ELSE 'LISTED' END FROM json_each(?) WHERE true
       ON CONFLICT(article_id) DO UPDATE SET board_id=excluded.board_id, title=excluded.title,
-        registered_at=excluded.registered_at,hit=excluded.hit,listed_at=max(listed_at,excluded.listed_at),
-        status=CASE WHEN title<>excluded.title OR (status='LISTED' AND excluded.status='WAIT') THEN 'WAIT' ELSE status END,
+        registered_at=excluded.registered_at,listed_at=max(listed_at,excluded.listed_at),
+        portal_num=CASE WHEN title=excluded.title AND board_id=excluded.board_id THEN portal_num END,
+        hit=CASE WHEN title=excluded.title AND board_id=excluded.board_id THEN hit ELSE 0 END,
+        status=CASE WHEN title<>excluded.title OR board_id<>excluded.board_id OR (status='LISTED' AND excluded.status='WAIT') THEN 'WAIT' ELSE status END,
         summary_json=CASE WHEN title=excluded.title THEN summary_json END,
         summarized_at=CASE WHEN title=excluded.title THEN summarized_at END,
         source_fingerprint=CASE WHEN title=excluded.title THEN source_fingerprint END,
@@ -114,9 +120,11 @@ export async function sync(
       db
         .prepare(`INSERT INTO notice_translations(article_id,status)
       SELECT article_id,'WAIT' FROM notice_summaries WHERE status<>'LISTED' AND article_id IN (SELECT value->>'$.id' FROM json_each(?))
-      ON CONFLICT(article_id) DO UPDATE SET status='WAIT',failure=NULL,ready_at=NULL,attempt=0
-      WHERE notice_translations.failure='UNLISTED'`)
-        .bind(batch),
+      ON CONFLICT(article_id) DO UPDATE SET
+        status=CASE WHEN failure='UNLISTED' THEN 'WAIT' ELSE status END,
+        failure=NULL,ready_at=NULL,attempt=0,verified_at=NULL
+      WHERE failure='UNLISTED' OR (? AND status='SUCCESS')`)
+        .bind(batch, Number(backfill)),
     );
   }
   // Only a complete live sync owns the homepage and its high-water mark, including an empty listing.
@@ -127,8 +135,8 @@ export async function sync(
         .prepare(`UPDATE notice_feed SET latest=max(latest,?),synced=? WHERE id=1 AND (synced IS NULL OR synced<=?)`)
         .bind(highWater, now, now),
       db
-        .prepare(`UPDATE notice_translations SET status='SKIPPED',failure='UNLISTED',ready_at=NULL
-        WHERE status IN ('WAIT','FAILED') AND article_id IN (
+        .prepare(`UPDATE notice_translations SET status='SKIPPED',failure='UNLISTED',ready_at=NULL,run_id=NULL
+        WHERE status IN ('WAIT','FAILED','PROCESSING') AND article_id IN (
           SELECT article_id FROM notice_summaries WHERE registered_at=? AND listed_at>0 AND listed_at<?)`)
         .bind(today, now),
       db.prepare('DELETE FROM notice_feed_pages WHERE started_at<=?').bind(now),
@@ -143,16 +151,19 @@ export async function claimNext(db: D1Database, now: number, month: string | nul
   const row = await db
     .prepare(`UPDATE notice_translations SET status='PROCESSING',run_id=?,ready_at=?,attempt=attempt+1
     WHERE article_id=(SELECT t.article_id FROM notice_translations t JOIN notice_summaries s USING(article_id)
-      WHERE (t.status='WAIT' OR (t.status IN ('FAILED','PROCESSING') AND t.ready_at<=?))
+      WHERE (t.status='WAIT' OR (t.status IN ('FAILED','PROCESSING') AND t.ready_at<=?)
+        OR (t.status='SUCCESS' AND t.verified_at IS NULL AND (? IS NOT NULL OR s.registered_at=?)))
         AND (? IS NULL OR substr(s.registered_at,1,7)=?)
-      ORDER BY t.attempt, s.registered_at DESC, s.hit DESC, t.article_id DESC LIMIT 1)
+        AND (s.registered_at<>? OR s.listed_at=0 OR s.listed_at=(SELECT synced FROM notice_feed WHERE id=1))
+      ORDER BY t.status='SUCCESS',t.attempt,s.registered_at DESC,t.article_id DESC LIMIT 1)
     RETURNING article_id`)
-    .bind(runId, now + 20 * 60_000, now, month, month)
+    .bind(runId, now + 20 * 60_000, now, month, koreanDate(now), month, month, koreanDate(now))
     .first<{ article_id: number }>();
   if (!row) return null;
   const value = await db
-    .prepare(`SELECT s.article_id AS id,s.board_id AS boardId,s.title,s.registered_at AS registeredAt,s.hit,t.run_id AS runId,
-    s.source_fingerprint AS fingerprint,s.summary_json AS summary,s.status,t.title_en AS cachedTitle,t.source_version AS cachedVersion
+    .prepare(`SELECT s.article_id AS id,s.board_id AS boardId,s.title,s.registered_at AS registeredAt,t.run_id AS runId,
+    s.source_fingerprint AS fingerprint,s.summary_json AS summary,s.status,t.title_en AS cachedTitle,
+    t.source_version AS cachedVersion,t.body_version AS cachedBody
     FROM notice_summaries s JOIN notice_translations t USING(article_id) WHERE s.article_id=? AND t.run_id=?`)
     .bind(row.article_id, runId)
     .first<
@@ -162,18 +173,45 @@ export async function claimNext(db: D1Database, now: number, month: string | nul
         status: string;
         cachedTitle: string | null;
         cachedVersion: string | null;
+        cachedBody: string | null;
       }
     >();
   if (!value) return null;
-  const { fingerprint, summary, status, cachedTitle, cachedVersion, ...job } = value;
+  const { fingerprint, summary, status, cachedTitle, cachedVersion, cachedBody, ...job } = value;
   return {
     ...claim.parse(job),
     fingerprint,
     skipped: status === 'SKIPPED',
     cachedTitle,
     cachedVersion,
+    cachedBody,
     items: status === 'SUCCESS' && summary ? summaryItems.parse(JSON.parse(summary)) : [],
   };
+}
+
+/** 원문 검증만 마친 경우에는 기존 번역과 모델 원장을 덮어쓰지 않는다. */
+export async function keepTranslation(
+  db: D1Database,
+  job: NoticeClaim,
+  now: number,
+  source?: { version: string | null; bodyVersion: string; portalNum: number | null },
+) {
+  const writes: D1PreparedStatement[] = [];
+  if (source)
+    writes.push(
+      db
+        .prepare(`UPDATE notice_summaries SET portal_num=? WHERE article_id=? AND
+    EXISTS (SELECT 1 FROM notice_translations WHERE article_id=? AND run_id=? AND status='PROCESSING')`)
+        .bind(source.portalNum, job.id, job.id, job.runId),
+    );
+  writes.push(
+    db
+      .prepare(`UPDATE notice_translations SET status='SUCCESS',run_id=NULL,ready_at=NULL,attempt=0,
+    source_version=coalesce(?,source_version),body_version=coalesce(?,body_version),verified_at=?
+    WHERE article_id=? AND run_id=? AND status='PROCESSING' RETURNING article_id`)
+      .bind(source?.version ?? null, source?.bodyVersion ?? null, now, job.id, job.runId),
+  );
+  if (!(await db.batch(writes)).at(-1)!.results.length) throw new Error('Stale verification lease');
 }
 
 type Outcome = Pick<Receipt, 'status' | 'usage'> & { failure: string | null };
@@ -230,6 +268,8 @@ export async function saveSummary(db: D1Database, job: NoticeClaim, result: Rece
 
 export interface EnglishResult extends Outcome {
   version: string | null;
+  bodyVersion?: string;
+  portalNum?: number | null;
   fingerprint: string | null;
   translated?: { title: string; content: string; items: { icon: string; text: string }[] };
 }
@@ -238,18 +278,24 @@ export async function finish(db: D1Database, job: NoticeClaim, result: EnglishRe
   const records = await db.batch([
     ledger(db, 'notice_translation_runs', job, result, now),
     db
-      .prepare(`UPDATE notice_translations SET status=?,source_version=?,source_fingerprint=?,model=?,title_en=?,content_en=?,
-      summary_json=?,translated_at=?,run_id=NULL,failure=?,ready_at=CASE WHEN ?='FAILED' AND attempt<3 THEN ?+attempt*300000 END
+      .prepare(`UPDATE notice_summaries SET portal_num=? WHERE article_id=? AND board_id=? AND title=?
+      AND EXISTS (SELECT 1 FROM notice_translations WHERE article_id=? AND run_id=? AND status='PROCESSING')`)
+      .bind(result.portalNum ?? null, job.id, job.boardId, job.title, job.id, job.runId),
+    db
+      .prepare(`UPDATE notice_translations SET status=?,source_version=?,body_version=?,source_fingerprint=?,model=?,title_en=?,content_en=?,
+      summary_json=?,translated_at=?,verified_at=?,run_id=NULL,failure=?,ready_at=CASE WHEN ?='FAILED' AND attempt<3 THEN ?+attempt*300000 END
       WHERE article_id=? AND run_id=? AND status='PROCESSING' AND EXISTS
         (SELECT 1 FROM notice_summaries WHERE article_id=? AND title=?) RETURNING article_id`)
       .bind(
         result.status,
         result.version,
+        result.bodyVersion ?? null,
         result.fingerprint,
         MODEL,
         data?.title ?? null,
         data?.content ?? null,
         data ? JSON.stringify(data.items) : null,
+        data ? now : null,
         data ? now : null,
         result.failure,
         result.status,
@@ -260,5 +306,5 @@ export async function finish(db: D1Database, job: NoticeClaim, result: EnglishRe
         job.title,
       ),
   ]);
-  return records[1]!.results.length === 1;
+  return records[2]!.results.length === 1;
 }

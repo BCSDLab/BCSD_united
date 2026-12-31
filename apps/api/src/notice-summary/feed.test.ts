@@ -9,13 +9,12 @@ const notice: Notice = {
   title: '장학금 안내',
   registeredAt: '2026-12-30',
   updatedAt: '2026-12-30 20:22:55',
-  hit: 45,
 };
 const row = (changes: Record<string, unknown> = {}) => ({
   id: notice.id,
   board_id: notice.boardId,
   title: notice.title,
-  hit: notice.hit,
+  hit: 45,
   registered_at: notice.registeredAt,
   updated_at: notice.updatedAt,
   is_reported: false,
@@ -51,7 +50,7 @@ const reply = (value: unknown, status = 200) =>
   });
 const reader = (value: unknown) => (async () => reply(value)) as typeof fetch;
 
-test('aggregate list keeps observed public boards, hit and page boundary, not private or malformed rows', async () => {
+test('aggregate list ignores combined KOIN hits, retaining public boards and page boundaries', async () => {
   const rows = [
     row(),
     row({ id: 22167, board_id: 6, registered_at: '2026-12-30 09:31:00' }),
@@ -66,6 +65,7 @@ test('aggregate list keeps observed public boards, hit and page boundary, not pr
     row({ id: 6, is_reported: true }),
     row({ id: 7, title: ' ' }),
     row({ id: 8, registered_at: 'bad' }),
+    row({ id: 9, hit: undefined }),
   ];
   let requested = '';
   const read = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -78,7 +78,7 @@ test('aggregate list keeps observed public boards, hit and page boundary, not pr
   assert.equal(requested, 'https://api.koreatech.in/articles?boardId=4&page=1&limit=50');
   assert.deepEqual(
     first.notices.map((item) => item.boardId),
-    [5, 6, 7, 8, 9, 12],
+    [5, 6, 7, 8, 9, 12, 5, 5],
   );
   assert.deepEqual(first.notices[0], notice);
   assert.equal(first.notices[1]?.registeredAt, '2026-12-30');
@@ -162,6 +162,23 @@ test('fingerprint tracks edited title and body but not read counters, metadata o
     (await readNoticeSource(notice, reader(detail({ content: '<p>신청 기간: 1월 5일 ~ 2월 5일</p>' })))).fingerprint,
     first.fingerprint,
   );
+});
+
+test('portal metadata churn keeps the English edition but changed links or images require a new edition', async () => {
+  const source = (script: string, url: string) =>
+    readNoticeSource(
+      notice,
+      reader(
+        detail({
+          url: 'https://portal.koreatech.ac.kr/ctt/bb/bulletin?b=14&ls=60&ln=1&dm=r&p=37786',
+          content: `<html><head><script>${script}</script></head><div class="bc-s-post-ctnt-area"><a href="${url}">등록</a><img src="${url}"></div></html>`,
+        }),
+      ),
+    );
+  const first = await source('v1', 'https://example.org/start');
+  assert.equal(first.portalNum, 37786);
+  assert.equal((await source('v2', 'https://example.org/start')).bodyVersion, first.bodyVersion);
+  assert.notEqual((await source('v2', 'https://example.org/closed')).bodyVersion, first.bodyVersion);
 });
 
 test('Unicode entities and canonically equivalent text hash identically', async () => {

@@ -1,10 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
-import { MODEL, modelRequest, modelResponse, monthKey, type Inference, type Receipt } from './contract';
+import { MODEL, modelRequest, modelResponse, monthKey, portalReport, type Inference, type Receipt } from './contract';
+import { publishDaily } from './daily';
 import { EnglishValidationError, prepareEnglish, translateEnglish } from './english';
 import { readNoticeSource } from './feed';
 import { monthlyNotices, processNotice } from './jobs';
 import { PosterError, transcribePosters } from './poster';
-import { claimNext, finish, refreshFeed, saveSummary, state, sync, type EnglishResult } from './store';
+import { claimNext, finish, keepTranslation, refreshFeed, saveSummary, state, sync, type EnglishResult } from './store';
 
 interface Env {
   DB: D1Database;
@@ -72,7 +73,17 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
       throw error;
   }
   if (source && source.title === job.title.normalize('NFC').trim() && source.version) {
+    if (
+      job.cachedTitle &&
+      job.fingerprint === source.fingerprint &&
+      (job.cachedBody ? job.cachedBody === source.bodyVersion : job.cachedVersion === source.version)
+    ) {
+      await keepTranslation(db, job, Date.now(), source);
+      return { id: job.id, status: 'SUCCESS', summary, failure: null, calls: 0 };
+    }
     result.version = source.version;
+    result.bodyVersion = source.bodyVersion;
+    result.portalNum = source.portalNum;
     result.fingerprint = source.fingerprint;
     if (source.posters.length) {
       try {
@@ -121,23 +132,28 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
         result.failure = error instanceof EnglishValidationError ? `EN_${error.category}` : 'INFERENCE';
       }
     }
+  } else if (job.cachedTitle && !source) {
+    await keepTranslation(db, job, Date.now());
+    return { id: job.id, status: 'FAILED', summary, failure: 'SOURCE', calls: 0 };
   }
   if (!(await finish(db, job, result, Date.now()))) throw new Error('Stale translation lease');
   return { id: job.id, summary, status: result.status, failure: result.failure, calls: result.usage.length };
 }
 
-function execute(db: D1Database, month: string | null) {
+function execute(db: D1Database, month: string | null, daily: boolean) {
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
   server.addEventListener(
     'message',
     async (event) => {
-      if (event.data !== 'start') {
+      if (typeof event.data !== 'string' || (daily ? event.data.length > 256 * 1024 : event.data !== 'start')) {
         server.close(4000, 'invalid request');
         return;
       }
       try {
-        const result = await executeOne(db, month, inference(server));
+        const result = daily
+          ? await publishDaily(db, portalReport.parse(JSON.parse(event.data)), inference(server))
+          : await executeOne(db, month, inference(server));
         if (server.readyState === WebSocket.OPEN) {
           server.send(JSON.stringify({ result }));
           server.close(1000);
@@ -169,11 +185,11 @@ export default {
     if (rest.length || (month !== undefined && !monthKey.safeParse(month).success))
       return reply({ error: 'bad-path' }, 400);
     if (
-      action === 'execute' &&
+      (action === 'execute' || (action === 'daily' && !month)) &&
       request.method === 'GET' &&
       request.headers.get('Upgrade')?.toLowerCase() === 'websocket'
     )
-      return execute(env.DB, month ?? null);
+      return execute(env.DB, month ?? null, action === 'daily');
     if (request.method !== 'POST') return reply({ error: 'not-found' }, 404);
     const now = Date.now();
     if (action === 'state' && !month) return reply(await state(env.DB, now));

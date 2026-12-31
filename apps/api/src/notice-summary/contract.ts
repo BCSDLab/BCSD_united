@@ -23,8 +23,26 @@ export const notice = z.strictObject({
   boardId: z.literal([5, 6, 7, 8, 9, 12, 13]),
   title: z.string().trim().min(1).max(1000),
   registeredAt: z.iso.date(),
-  hit: z.int().nonnegative(),
 });
+const portalBoard = z.literal([5, 6, 7]);
+export const dailyRequest = z.strictObject({
+  date: z.iso.date(),
+  syncedAt: z.int().positive(),
+  boards: z.array(portalBoard).max(3),
+});
+export const portalReport = dailyRequest.omit({ boards: true }).extend({
+  views: z
+    .array(
+      z.strictObject({
+        boardId: portalBoard,
+        post: id,
+        title: z.string().trim().min(1).max(1000),
+        hit: z.int().nonnegative(),
+      }),
+    )
+    .max(1000),
+});
+export type PortalReport = z.infer<typeof portalReport>;
 export const summaryItems = z
   .array(z.strictObject({ icon: z.string().min(1).max(8), text: z.string().trim().min(1).max(200) }))
   .max(3);
