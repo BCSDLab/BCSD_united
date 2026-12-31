@@ -1,75 +1,99 @@
-import { useState } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
 import { todayNewsQuery } from 'api/articles/todayNews.functions';
-import type { Headline } from 'api/articles/todayNews.server';
 import ArrowRightIcon from 'assets/svg/common/arrow-right-icon.svg';
 import NoticeLanguageToggle, { type NoticeLanguage } from 'components/Articles/components/NoticeLanguageToggle';
-import { convertArticlesTag } from 'components/Articles/utils/convertArticlesTag';
 import ROUTES from 'static/routes';
-import useLiveNow from 'utils/hooks/state/useLiveNow';
-import { kstDateKey } from 'utils/ts/calendar';
 
 import styles from './TodayNews.module.scss';
 
 const views = new Intl.NumberFormat('ko-KR');
+const issueDate = {
+  ko: new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' }),
+  en: new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' }),
+};
 
-export default function TodayNews() {
-  const { data, isError } = useQuery(todayNewsQuery);
-  const now = useLiveNow();
-  if (isError || !data?.articles.length || now.getTime() >= data.expiresAt || data.date !== kstDateKey(now))
-    return null;
+function useExpired(expiresAt: number) {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (!expiresAt || Date.now() >= expiresAt) return () => {};
+      const timer = window.setTimeout(notify, expiresAt - Date.now());
+      document.addEventListener('visibilitychange', notify);
 
-  return (
-    <section className={styles.news} aria-labelledby="today-news-title">
-      <div className={styles.news__header}>
-        <h2 className={styles.news__title} id="today-news-title">
-          오늘의 주요 소식
-        </h2>
-        <Link className={styles.news__more} to={ROUTES.Articles()}>
-          공지 전체보기 <ArrowRightIcon aria-hidden />
-        </Link>
-      </div>
-      <ol className={styles.list}>
-        {data.articles.map((article, index) => (
-          <TodayNewsStory key={article.id} article={article} rank={index + 1} />
-        ))}
-      </ol>
-    </section>
+      return () => {
+        window.clearTimeout(timer);
+        document.removeEventListener('visibilitychange', notify);
+      };
+    },
+    [expiresAt],
+  );
+
+  // SSR은 서버에서 검증한 시각을 따르고, 하이드레이션 후에는 다음 폴링이나 분 단위 시계에 의존하지 않는다.
+  return useSyncExternalStore(
+    subscribe,
+    () => Date.now() >= expiresAt,
+    () => false,
   );
 }
 
-function TodayNewsStory({ article, rank }: { article: Headline; rank: number }) {
+export default function TodayNews() {
+  const { data, isError } = useQuery(todayNewsQuery);
   const [language, setLanguage] = useState<NoticeLanguage>('ko');
-  const isEnglish = language === 'en' && !!article.titleEn;
-  const summary = isEnglish ? article.summaryEn : article.summary;
+  const expired = useExpired(data?.expiresAt ?? 0);
+  if (isError || !data || expired) return null;
+  const english = language === 'en';
 
   return (
-    <li className={styles.list__item}>
-      <div className={styles.story}>
-        <span className={styles.story__rank} aria-hidden>
-          {rank}
-        </span>
-        <div className={styles.story__body}>
-          <div className={styles.story__meta}>
-            <span>{convertArticlesTag(article.boardId).slice(1, -1)}</span>
-            <span>조회 {views.format(article.hit)}회</span>
-            {article.titleEn && <NoticeLanguageToggle language={language} onChange={setLanguage} />}
-          </div>
-          <Link className={styles.story__link} to={ROUTES.ArticlesDetail({ id: String(article.id) })} preload={false}>
-            <strong className={styles.story__title} lang={isEnglish ? 'en' : 'ko'}>
-              {isEnglish ? article.titleEn : article.title}
-            </strong>
-            {summary && (
-              <p className={styles.story__summary} lang={isEnglish ? 'en' : 'ko'}>
-                <span className={styles.story__label}>{isEnglish ? 'AI summary' : 'AI 요약'}</span>
-                {summary}
-              </p>
-            )}
-          </Link>
-        </div>
+    <section className={styles.news} aria-labelledby="today-news-title" lang={language}>
+      <div className={styles.news__header}>
+        <h2 className={styles.news__title} id="today-news-title">
+          {english ? 'Today’s highlights' : '오늘의 주요 소식'}
+        </h2>
+        <Link className={styles.news__more} to={ROUTES.Articles()}>
+          {english ? 'All notices' : '공지 전체보기'} <ArrowRightIcon aria-hidden />
+        </Link>
       </div>
-    </li>
+      <article className={styles.issue} aria-labelledby="daily-headline" key={data.date}>
+        <header className={styles.issue__header}>
+          <div className={styles.issue__byline}>
+            <time dateTime={data.date}>{issueDate[language].format(new Date(data.date))}</time>
+            <span>{english ? 'AI brief' : 'AI 브리핑'}</span>
+          </div>
+          <NoticeLanguageToggle language={language} onChange={setLanguage} />
+        </header>
+        <h3 className={styles.issue__headline} id="daily-headline">
+          {english ? data.titleEn : data.title}
+        </h3>
+        <p className={styles.issue__body}>{english ? data.bodyEn : data.body}</p>
+        <details className={styles.sources}>
+          <summary className={styles.sources__toggle}>
+            {english
+              ? `Sources (${data.sources.length}) · Awoonuri views`
+              : `원문 공지 ${data.sources.length}건 · 아우누리 조회수 기준`}
+            <ArrowRightIcon aria-hidden />
+          </summary>
+          <ul>
+            {data.sources.map((source) => (
+              <li key={source.id}>
+                <Link
+                  className={styles.sources__link}
+                  to={ROUTES.ArticlesDetail({ id: String(source.id) })}
+                  preload={false}
+                >
+                  <span>{english ? source.titleEn : source.title}</span>
+                  <span className={styles.sources__views}>
+                    {english
+                      ? `${views.format(source.hit)} ${source.hit === 1 ? 'view' : 'views'}`
+                      : `조회 ${views.format(source.hit)}회`}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </article>
+    </section>
   );
 }

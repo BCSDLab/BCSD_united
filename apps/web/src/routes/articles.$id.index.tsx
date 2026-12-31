@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { noticeBodyVersion } from '@koin/notice-source';
 import { traceOperation } from '@koin/telemetry/runtime';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
@@ -36,9 +37,11 @@ function ArticlesDetailPage({
   const [language, setLanguage] = useState<NoticeLanguage>('ko');
   const english = language === 'en' ? noticeCache?.english : null;
   const isNotice = isPublicNoticeBoard(article.board_id);
+  const showOriginalSummary =
+    !isNotice || (!noticeCache?.english && (!noticeCache?.koreanSummary || article.ai_summary.status === 'SUCCESS'));
   const summary = english
     ? english.summary
-    : (noticeCache?.koreanSummary ?? (article.ai_summary?.status === 'SUCCESS' ? article.ai_summary.items : null));
+    : (noticeCache?.koreanSummary ?? (article.ai_summary.status === 'SUCCESS' ? article.ai_summary.items : null));
   const contentLanguage = english ? 'en' : 'ko';
 
   return (
@@ -57,10 +60,10 @@ function ArticlesDetailPage({
         hit={article.hit}
         isNew={article.isNew}
       />
-      {isNotice ? (
-        summary && <NoticeSummary items={summary} language={english ? 'en' : 'ko'} />
-      ) : (
+      {showOriginalSummary ? (
         <ArticleAiSummary articleId={article.id} aiSummary={article.ai_summary} />
+      ) : (
+        summary && <NoticeSummary items={summary} language={english ? 'en' : 'ko'} />
       )}
       <ArticleContent
         content={english?.content ?? article.content}
@@ -84,14 +87,17 @@ const loadPage = definePageLoad(async ({ params }, cacheControl, serverRequest) 
     const [hotArticles, noticeCache] = await Promise.all([
       withStaticFetchRetry('article.hot', () => getHotArticles()).catch(() => []),
       isPublicNoticeBoard(article.board_id)
-        ? getNoticeCache({
-            data: {
-              id: article.id,
-              boardId: article.board_id,
-              title: article.title,
-              sourceVersion: article.translation_source_version,
-            },
-          })
+        ? noticeBodyVersion(article.content).then((bodyVersion) =>
+            getNoticeCache({
+              data: {
+                id: article.id,
+                boardId: article.board_id,
+                title: article.title,
+                sourceVersion: article.translation_source_version,
+                bodyVersion,
+              },
+            }),
+          )
         : Promise.resolve(null),
     ]);
     const serverTime = new Date(serverRequest.now);
