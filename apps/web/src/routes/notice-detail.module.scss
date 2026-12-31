@@ -1,0 +1,11 @@
+@use "src/utils/scss/media" as media;
+
+.language {
+  display: flex;
+  justify-content: flex-end;
+  margin: 12px 0;
+
+  @include media.media-breakpoint(mobile) {
+    margin: 12px 24px 0;
+  }
+}

@@ -21,6 +21,7 @@
   "dependencies": {
     "@bcsdlab/utils": "^0.0.15",
     "@hookform/resolvers": "^6.0.2",
+    "@koin/notice-source": "workspace:*",
     "@koin/telemetry": "workspace:*",
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/core": "3.2.0",

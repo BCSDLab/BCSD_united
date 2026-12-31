@@ -8,12 +8,15 @@
     "build": "wrangler deploy --dry-run --outdir dist",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "notice:build": "bun build src/notice-summary/runner.ts --target=bun --outfile=dist/notice-runner.mjs",
+    "notice:deploy": "wrangler deploy --config wrangler.notice-summary.jsonc",
     "test": "tsx --tsconfig tsconfig.json --test \"src/**/*.test.ts\" \"tests/**/*.test.ts\" && node --test \"scripts/*.test.mjs\"",
     "deploy": "wrangler deploy",
     "deploy:preview": "wrangler preview"
   },
   "dependencies": {
     "@hono/swagger-ui": "0.6.5",
+    "@koin/notice-source": "workspace:*",
     "@koin/telemetry": "workspace:*",
     "bcryptjs": "3.0.3",
     "drizzle-orm": "0.45.4",
@@ -27,7 +30,9 @@
   "devDependencies": {
     "@aws-sdk/client-s3": "3.1197.0",
     "@types/node": "^24.19.5",
+    "@types/ws": "^8.18.2",
     "drizzle-kit": "0.31.11",
-    "mysql2": "3.27.0"
+    "mysql2": "3.27.0",
+    "ws": "^8.23.4"
   }
 }

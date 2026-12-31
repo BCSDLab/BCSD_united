@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 
 import { articleQueries } from 'api/articles/queries';
+import { todayNewsQuery } from 'api/articles/todayNews.functions';
 import { authQueries } from 'api/auth/queries';
 import type { BannersResponse } from 'api/banner/entity';
 import { bannerQueries } from 'api/banner/queries';
@@ -137,6 +138,7 @@ const loadPage = definePageLoad(async ({ queryClient }, cacheControl, serverRequ
 
   const [userSemester] = await Promise.all([
     prefetchTimetable(),
+    queryClient.prefetchQuery(todayNewsQuery),
     queryClient.prefetchQuery(weatherQueries.info()),
     queryClient.prefetchQuery(storeQueries.counts()),
     queryClient.prefetchQuery(storeQueries.eventCount()),
