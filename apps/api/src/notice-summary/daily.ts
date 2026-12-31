@@ -1,4 +1,3 @@
-import { DAILY_NEWS_LIFETIME_MS } from '@koin/notice-source';
 import { koreanDate, meter, MODEL, summaryItems, type Inference, type PortalReport, type TokenUsage } from './contract';
 import { writeDigest } from './digest';
 import { readNoticeSource } from './feed';
@@ -54,7 +53,7 @@ async function selectSources(db: D1Database, { date, syncedAt, views }: PortalRe
     .slice(0, 3);
 }
 
-/** 조회수·수정 시각은 본문 정정을 구별할 수 없다. 상위 원문만 15분마다 다시 읽는다. */
+/** 이번 수집 이후 검증하지 않은 원문은 발행 전에 대조한다. */
 async function verifySource(
   db: D1Database,
   row: Candidate,
@@ -62,7 +61,7 @@ async function verifySource(
   now: number,
   load: typeof readNoticeSource,
 ) {
-  if (row.verifiedAt > now - 15 * 60_000) return true;
+  if (row.verifiedAt >= report.syncedAt) return true;
   const source = await load(row);
   if (!source.version) throw new Error('Missing notice version');
   const unchanged =
@@ -97,49 +96,29 @@ async function verifySource(
   return false;
 }
 
-/** 조회수는 매번 갱신하되, 같은 날 같은 원문 조합이면 다시 작성하지 않는다. */
+/** 원문 순위나 내용이 바뀌어도 KST 발행일마다 모델 호출을 한 번만 선점한다. */
 export async function publishDaily(db: D1Database, report: PortalReport, infer: Inference, load = readNoticeSource) {
   const now = Date.now();
   const { date, syncedAt } = report;
   const idle = { status: 'idle' } as const;
-  if (koreanDate(now) !== date || koreanDate(syncedAt) !== date || syncedAt <= now - DAILY_NEWS_LIFETIME_MS)
-    return idle;
+  if (syncedAt > now || koreanDate(now) !== date || koreanDate(syncedAt) !== date) return idle;
+  if (await db.prepare('SELECT 1 FROM notice_daily WHERE day=?').bind(date).first()) return idle;
   const sources = await selectSources(db, report);
+  if (!sources.length) return idle;
   const valid = await Promise.all(sources.map((row) => verifySource(db, row, report, now, load)));
-  if (!sources.length || valid.includes(false)) {
-    await db
-      .prepare(`UPDATE notice_daily SET checked_at=NULL WHERE day=? AND (SELECT synced FROM notice_feed WHERE id=1)=?`)
-      .bind(date, syncedAt)
-      .run();
-    return idle;
-  }
+  if (valid.includes(false)) return idle;
   const key = JSON.stringify(
     sources.map(({ id, version, fingerprint }) => ({ id, version, fingerprint })).sort((a, b) => a.id - b.id),
   );
   const runId = crypto.randomUUID();
-  const writes = sources.map(({ id, hit, post }) =>
-    db
-      .prepare(`UPDATE notice_summaries SET hit=?
-    WHERE article_id=? AND portal_num=? AND listed_at=? AND listed_at=(SELECT synced FROM notice_feed WHERE id=1)`)
-      .bind(hit, id, post, syncedAt),
-  );
-  const batch = await db.batch([
-    ...writes,
-    db
-      .prepare(`UPDATE notice_daily SET checked_at=? WHERE day=? AND source_key=? AND title IS NOT NULL
-      AND (SELECT synced FROM notice_feed WHERE id=1)=?`)
-      .bind(syncedAt, date, key, syncedAt),
-    db
-      .prepare(`INSERT INTO notice_daily(day,source_key,run_id,ready_at,attempt)
-      SELECT ?,?,?,?,1 WHERE (SELECT synced FROM notice_feed WHERE id=1)=?
-      ON CONFLICT(day) DO UPDATE SET source_key=excluded.source_key,run_id=excluded.run_id,ready_at=excluded.ready_at,
-        title=NULL,body=NULL,title_en=NULL,body_en=NULL,checked_at=NULL,
-        attempt=CASE WHEN source_key=excluded.source_key THEN attempt+1 ELSE 1 END
-      WHERE source_key<>excluded.source_key OR (title IS NULL AND ready_at<=? AND attempt<3)
-      RETURNING day`)
-      .bind(date, key, runId, now + 5 * 60_000, syncedAt, now),
-  ]);
-  if (!batch.at(-1)!.results.length) return idle;
+  // A timeout may already have spent tokens. Never reclaim a date, even with a different source set.
+  const claimed = await db
+    .prepare(`INSERT INTO notice_daily(day,source_key,run_id,attempt)
+      SELECT ?,?,?,1 WHERE (SELECT synced FROM notice_feed WHERE id=1)=?
+      ON CONFLICT(day) DO NOTHING RETURNING day`)
+    .bind(date, key, runId, syncedAt)
+    .first();
+  if (!claimed) return idle;
 
   const usage: (TokenUsage | null)[] = [];
   let article;
@@ -160,8 +139,17 @@ export async function publishDaily(db: D1Database, report: PortalReport, infer: 
   const status = article ? 'SUCCESS' : 'FAILED';
   const measured = meter(usage);
   const finished = Date.now();
-  // 늦게 도착한 결과도 사용량에는 포함하고, 새 기사의 임대를 덮지 못하게 한다.
+  // 실제 발행에 성공한 경우에만 조회수와 기사를 함께 공개한다.
+  const writes = article
+    ? sources.map(({ id, hit, post }) =>
+        db
+          .prepare(`UPDATE notice_summaries SET hit=?
+          WHERE article_id=? AND portal_num=? AND listed_at=? AND listed_at=(SELECT synced FROM notice_feed WHERE id=1)`)
+          .bind(hit, id, post, syncedAt),
+      )
+    : [];
   await db.batch([
+    ...writes,
     db
       .prepare(`INSERT INTO notice_daily_runs(run_id,day,model,status,failure,finished_at,calls,unmetered_calls,
       input_tokens,cached_input_tokens,output_tokens,estimated_nano_usd,usage_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
@@ -181,7 +169,7 @@ export async function publishDaily(db: D1Database, report: PortalReport, infer: 
         JSON.stringify(usage),
       ),
     db
-      .prepare(`UPDATE notice_daily SET title=?,body=?,title_en=?,body_en=?,checked_at=?,run_id=NULL,ready_at=?
+      .prepare(`UPDATE notice_daily SET title=?,body=?,title_en=?,body_en=?,checked_at=?,run_id=NULL
       WHERE day=? AND run_id=? AND (SELECT synced FROM notice_feed WHERE id=1)=?`)
       .bind(
         article?.title ?? null,
@@ -189,7 +177,6 @@ export async function publishDaily(db: D1Database, report: PortalReport, infer: 
         article?.titleEn ?? null,
         article?.bodyEn ?? null,
         article ? syncedAt : null,
-        article ? null : finished + 5 * 60_000,
         date,
         runId,
         syncedAt,

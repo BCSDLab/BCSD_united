@@ -3,17 +3,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { z } from 'zod';
-import {
-  BATCH_SIZE,
-  dailyRequest,
-  modelRequest,
-  monthKey,
-  portalReport,
-  type PortalReport,
-  type TokenUsage,
-} from './contract';
+import { dailyRequest, modelRequest, monthKey, type TokenUsage } from './contract';
 import { complete } from './luna';
-import { readPortalViews } from './portal';
 import { PosterError } from './poster';
 
 const host = 'koin-notice-summary.bcsdlab.workers.dev';
@@ -75,7 +66,7 @@ async function exportMetrics(current: z.infer<typeof state>) {
   await rename(temp, file);
 }
 
-async function execute(token: string, month?: string, daily?: PortalReport) {
+async function execute(token: string, month?: string, daily?: z.infer<typeof dailyRequest>) {
   const path = daily ? 'daily' : month ? `execute/${month}` : 'execute';
   const socket = new WebSocket(`wss://${host}/${path}`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -138,17 +129,33 @@ async function run() {
     if (!response.ok) throw new Error(`${path} returned ${response.status}`);
     return response.json<unknown>();
   };
-  if (process.argv[2] === '--status') {
-    console.log(JSON.stringify(state.parse(await request('state'))));
+  if (process.argv[2] === '--status' || process.argv[2] === '--metrics') {
+    const current = state.parse(await request('state'));
+    if (process.argv[2] === '--metrics') await exportMetrics(current);
+    console.log(JSON.stringify(current));
     return;
   }
   const month =
     process.argv[2] === '--backfill' && process.argv.length === 4 ? monthKey.parse(process.argv[3]) : undefined;
-  if (!month && process.argv.length !== 2) throw new Error('Usage: run [--status | --backfill YYYY-MM]');
-  const synced = await request(month ? `backfill/${month}` : 'sync');
-  console.log(JSON.stringify(synced));
-  const daily = !month && z.object({ daily: dailyRequest.nullish() }).parse(synced).daily;
-  const limit = month ? 500 : BATCH_SIZE;
+  if (!month && process.argv.length !== 2) throw new Error('Usage: run [--status | --metrics | --backfill YYYY-MM]');
+  let daily: z.infer<typeof dailyRequest> | null = null;
+  if (month) {
+    console.log(JSON.stringify(await request(`backfill/${month}`)));
+  } else {
+    const syncResult = z.object({ nextPage: z.int().positive().nullable(), daily: dailyRequest.nullable() });
+    let page = 1;
+    for (;;) {
+      const synced = syncResult.parse(await request('sync'));
+      if (!synced.nextPage) {
+        daily = synced.daily;
+        break;
+      }
+      if (synced.nextPage <= page) throw new Error('Notice cursor did not advance');
+      page = synced.nextPage;
+    }
+  }
+  // A whole day can contain more than five notices. Never publish a partially drained ranking.
+  const limit = 500;
   let attempts = 0;
   const work = async () => {
     while (attempts++ < limit) {
@@ -161,14 +168,10 @@ async function run() {
     const results = await Promise.allSettled(Array.from({ length: month ? 3 : 1 }, work));
     for (const result of results) if (result.status === 'rejected') throw result.reason;
     if (daily) {
-      const boards = await Promise.all(
-        daily.boards.map(async (boardId) => {
-          const rows = await readPortalViews(boardId, daily.date);
-          return Array.from(rows, ([post, view]) => ({ boardId, post, ...view }));
-        }),
-      );
-      const report = portalReport.parse({ date: daily.date, syncedAt: daily.syncedAt, views: boards.flat() });
-      console.log(JSON.stringify(await execute(token, undefined, report)));
+      if (attempts > limit) throw new Error('Incomplete daily notice queue');
+      const result = await execute(token, undefined, daily);
+      console.log(JSON.stringify(result));
+      if (result.status === 'FAILED') throw new Error('Daily notice publication failed');
     }
   } finally {
     const current = state.parse(await request('state'));

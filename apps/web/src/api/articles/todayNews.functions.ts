@@ -10,6 +10,5 @@ export const todayNewsQuery = queryOptions({
   queryKey: ['articles', 'today-news'],
   queryFn: () => getTodayNews(),
   staleTime: 60_000,
-  refetchInterval: 5 * 60_000,
   retry: false,
 });

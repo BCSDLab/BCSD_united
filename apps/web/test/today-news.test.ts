@@ -60,16 +60,42 @@ test('one KST edition contains one bilingual story with portal-ranked citations,
       titleEn: `Campus news ${id}`,
       hit: id === 1 ? 11 : 50,
     })),
-    expiresAt: updated + 20 * 60_000,
+    isToday: true,
   });
-  assert.equal(await readTodayNews(db, new Date(updated + 20 * 60_000)), null);
-  const late = Date.parse('2026-12-30T14:58:00Z');
-  sqlite.prepare('UPDATE notice_feed SET synced=?').run(late);
-  sqlite.prepare('UPDATE notice_summaries SET listed_at=?').run(late);
-  sqlite.prepare('UPDATE notice_daily SET checked_at=?').run(late);
+  assert.deepEqual(await readTodayNews(db, new Date(updated + 20 * 60_000)), issue);
   const midnight = Date.parse('2026-12-30T15:00:00Z');
-  assert.equal((await readTodayNews(db, new Date(late)))?.expiresAt, midnight);
-  assert.equal(await readTodayNews(db, new Date(midnight)), null);
+  const previous = { ...issue, isToday: false };
+  assert.deepEqual(await readTodayNews(db, new Date(midnight)), previous);
+  sqlite.prepare('UPDATE notice_feed SET synced=?').run(midnight);
+  sqlite.prepare('UPDATE notice_summaries SET listed_at=?').run(midnight);
+  sqlite.exec(`INSERT INTO notice_daily(day,source_key,run_id)
+    VALUES('2026-12-31','[]','running')`);
+  assert.deepEqual(await readTodayNews(db, new Date(midnight + 3_600_000)), previous);
+  sqlite.exec('UPDATE notice_daily SET run_id=NULL');
+  assert.deepEqual(await readTodayNews(db, new Date('2027-01-02T15:00:00Z')), previous);
+});
+
+test('a new complete edition replaces the prior one and a withdrawal never revives an older edition', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const tomorrow = updated + 86_400_000;
+  sqlite.prepare('UPDATE notice_feed SET synced=?').run(tomorrow);
+  sqlite.prepare('UPDATE notice_summaries SET listed_at=?').run(tomorrow);
+  sqlite.exec(`INSERT INTO notice_summaries(article_id,board_id,title,registered_at,hit,listed_at,status,portal_num,source_fingerprint)
+    VALUES(4,5,'새 학사 일정','2026-12-31',120,${tomorrow},'SUCCESS',209,'new');
+    INSERT INTO notice_translations(article_id,status,body_version,title_en,source_fingerprint)
+    VALUES(4,'SUCCESS','v4','New calendar','new');
+    INSERT INTO notice_daily(day,source_key,title,body,title_en,body_en,checked_at)
+    VALUES('2026-12-31','[{"id":4,"version":"v4","fingerprint":"new"}]','새 주요 소식','본문','New issue','Body',${tomorrow})`);
+  assert.equal((await readTodayNews(db, now))?.date, day);
+  const current = await readTodayNews(db, new Date(tomorrow));
+  assert.equal(current?.date, '2026-12-31');
+  assert.equal(current?.isToday, true);
+  assert.deepEqual(
+    current?.sources.map((source) => source.id),
+    [4],
+  );
+  sqlite.exec('UPDATE notice_summaries SET listed_at=0 WHERE article_id=4');
+  assert.equal(await readTodayNews(db, new Date(tomorrow)), null);
 });
 
 test('withdrawn, stale, unverified or edited sources hide the entire issue immediately', async (t) => {

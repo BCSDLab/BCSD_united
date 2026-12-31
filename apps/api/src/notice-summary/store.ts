@@ -41,14 +41,15 @@ export async function state(db: D1Database, now: number) {
 export async function refreshFeed(db: D1Database, now: number, list = listNotices) {
   const cursor = await db
     .prepare(`SELECT latest,
+    (SELECT day FROM notice_daily WHERE checked_at IS NOT NULL ORDER BY day DESC LIMIT 1) AS published,
     coalesce((SELECT max(next_page) FROM notice_feed_pages),1) AS page,
     coalesce((SELECT min(started_at) FROM notice_feed_pages),?) AS started
     FROM notice_feed WHERE id=1`)
     .bind(now)
-    .first<{ latest: number; page: number; started: number }>();
+    .first<{ latest: number; page: number; started: number; published: string | null }>();
   if (!cursor) throw new Error('Missing notice feed cursor');
-  const { latest, page, started } = cursor;
-  const window = await snapshot(latest, started, list, page);
+  const { latest, page, started, published } = cursor;
+  const window = await snapshot(latest, started, list, page, published ?? undefined);
   if (window.nextPage) {
     await db
       .prepare('INSERT OR IGNORE INTO notice_feed_pages(next_page,started_at,rows_json) VALUES (?,?,?)')
@@ -59,9 +60,15 @@ export async function refreshFeed(db: D1Database, now: number, list = listNotice
   async function publish(rows: typeof window.rows) {
     const synced = await sync(db, rows, started, latest);
     const date = koreanDate(started);
-    const boards = new Set<number>();
-    for (const row of rows) if (row.registeredAt === date && isPortalBoard(row.boardId)) boards.add(row.boardId);
-    return { synced, nextPage: null, daily: boards.size ? { date, syncedAt: started, boards: [...boards] } : null };
+    // Recheck same-title edits as part of the daily drain; unchanged bodies reuse the translation.
+    await db
+      .prepare(`UPDATE notice_translations SET verified_at=NULL
+      WHERE status='SUCCESS' AND verified_at<? AND article_id IN
+        (SELECT article_id FROM notice_summaries WHERE listed_at=? AND registered_at=?)`)
+      .bind(started, started, date)
+      .run();
+    const hasNews = rows.some((row) => row.registeredAt === date && isPortalBoard(row.boardId));
+    return { synced, nextPage: null, daily: hasNews ? { date, syncedAt: started } : null };
   }
   if (page === 1) return publish(window.rows);
   const previous = await db
@@ -209,7 +216,7 @@ export async function keepTranslation(
       .prepare(`UPDATE notice_translations SET status='SUCCESS',run_id=NULL,ready_at=NULL,attempt=0,
     source_version=coalesce(?,source_version),body_version=coalesce(?,body_version),verified_at=?
     WHERE article_id=? AND run_id=? AND status='PROCESSING' RETURNING article_id`)
-      .bind(source?.version ?? null, source?.bodyVersion ?? null, now, job.id, job.runId),
+      .bind(source?.version ?? null, source?.bodyVersion ?? null, source ? now : 0, job.id, job.runId),
   );
   if (!(await db.batch(writes)).at(-1)!.results.length) throw new Error('Stale verification lease');
 }

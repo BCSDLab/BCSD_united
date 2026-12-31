@@ -1,5 +1,3 @@
-export const DAILY_NEWS_LIFETIME_MS = 20 * 60_000;
-
 /** 아우누리가 매번 바꾸는 head 스크립트만 제외한다. 링크·이미지·표를 포함한 본문 전체는 그대로 비교한다. */
 export async function noticeBodyVersion(html: string) {
   const end = html.startsWith('<html><head>') ? html.indexOf('</head>') : -1;
