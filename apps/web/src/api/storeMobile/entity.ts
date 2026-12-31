@@ -35,9 +35,9 @@ export interface ShopDetailInfoResponse {
   phone: string;
   introduction: string | null;
   notice: string | null;
-  delivery_tips: DeliveryTips[] | [];
+  delivery_tips: DeliveryTips[];
   owner_info: OwnerInfo;
-  origins: OriginInfo[] | [];
+  origins: OriginInfo[];
 }
 
 interface Time {
