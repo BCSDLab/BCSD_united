@@ -16,9 +16,9 @@ const issueDate = {
 };
 
 export default function TodayNews() {
-  const { data } = useQuery(todayNewsQuery);
+  const { data, isError } = useQuery(todayNewsQuery);
   const [language, setLanguage] = useState<NoticeLanguage>('ko');
-  if (!data) return null;
+  if (isError || !data) return null;
   const english = language === 'en';
   const heading = data.isToday
     ? { ko: '오늘의 주요 소식', en: 'Today’s highlights' }
