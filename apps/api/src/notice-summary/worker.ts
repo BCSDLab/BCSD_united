@@ -240,7 +240,16 @@ export default {
         .bind(now)
         .first<number>('finished');
       if (!finished || koreanDate(finished) !== koreanDate(now)) {
-        await checkRetainedEdition(env.DB, now);
+        try {
+          await checkRetainedEdition(env.DB, now);
+        } catch (error) {
+          if (!(
+            error instanceof Error &&
+            /^(KOIN (source|notice|content)|Invalid KOIN content|Missing notice version)/.test(error.message)
+          ))
+            throw error;
+          console.error({ event: 'retained-edition-check-failed', error: error.message });
+        }
         return reply({ error: 'batch-not-ready' }, 409);
       }
       try {

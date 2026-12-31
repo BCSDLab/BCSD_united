@@ -23,8 +23,11 @@ function fixture(t: TestContext) {
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0008_notice_feed.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0009_notice_daily.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0010_notice_batch.sql'), 'utf8'));
-  sqlite.function('unixepoch', () => Math.floor(Date.now() / 1000));
+  sqlite.function('unixepoch', (precision) =>
+    precision === 'subsec' ? Date.now() / 1000 : Math.floor(Date.now() / 1000),
+  );
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0011_notice_lease_clock.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0012_notice_lease_precision.sql'), 'utf8'));
   function prepare(sql: string, args: SQLInputValue[] = []) {
     const execute = () => ({ results: sqlite.prepare(sql).all(...args) });
     return {
@@ -759,6 +762,42 @@ test('no batch: withdrawal hides the retained issue without advancing the cursor
   assert.equal(sqlite.prepare('SELECT sum(calls) n FROM notice_ai_usage').get()!.n, 1);
 });
 
+test('missing batch checks continue past page ten and never mistake a failed response for a withdrawal', async (t) => {
+  const { db, sqlite, report, notices, send } = await dailyFixture(t);
+  await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  const tomorrow = now + 86_400_000;
+  t.mock.method(Date, 'now', () => tomorrow);
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  const missing = await send('sync');
+  assert.equal(missing.status, 409);
+  assert.deepEqual(await missing.json(), { error: 'batch-not-ready' });
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, now);
+  const list = async (page: number) => ({
+    notices: (page === 11 ? notices : [item(100 - page)]).map((row) => ({ ...row, updatedAt: row.registeredAt })),
+    hasMore: page < 12,
+  });
+  await checkRetainedEdition(db, tomorrow, list, async ({ id }) => ({
+    ...(await source()),
+    articleId: id,
+    portalNum: id + 100,
+    title: notices[id - 1]!.title,
+  }));
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, now);
+  await checkRetainedEdition(
+    db,
+    tomorrow + 1,
+    async (page) => {
+      const response = await list(page);
+      return { ...response, notices: response.notices.filter((entry) => entry.id !== 2) };
+    },
+    async () => assert.fail('missing citation cannot be revalidated'),
+  );
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, null);
+});
+
 test('no batch: a failed lookup preserves the issue, but a confirmed same-title edit hides the citation', async (t) => {
   const { db, sqlite, report, notices } = await dailyFixture(t);
   await publishDaily(db, report, async (_prompt, record) => {
@@ -837,13 +876,13 @@ test('a resumed feed can commit its original timestamp once the real publication
   sqlite
     .prepare(`INSERT INTO notice_daily(day,source_key,run_id,ready_at)
     VALUES('2026-12-30','[]','abandoned',?)`)
-    .run(now + 300_000);
+    .run(now + 300_550);
   sqlite
     .prepare('INSERT INTO notice_feed_pages(next_page,started_at,rows_json) VALUES(11,?,?)')
     .run(started, JSON.stringify(notices));
   const lastPage = async () => ({ notices: [], hasMore: false });
   await assert.rejects(refreshFeed(db, started, lastPage), /NOTICE_PUBLICATION_IN_PROGRESS/);
-  const resumed = now + 301_000;
+  const resumed = now + 300_551;
   t.mock.method(Date, 'now', () => resumed);
   const result = await refreshFeed(db, resumed, lastPage);
   assert.equal(result.daily?.syncedAt, started);
