@@ -76,6 +76,13 @@ export async function sendAlert(hook, body) {
   } catch {
     throw new Error('Approval delivery uncertain');
   }
+  if (response.status === 429) {
+    await response.body?.cancel();
+    const after = response.headers.get('Retry-After') ?? '';
+    if (!/^[1-9]\d{0,2}$/.test(after) || Number(after) > 300) throw new Rejected('Invalid approval retry interval');
+    return Number(after);
+  }
   await requireSuccess(response, 'approval');
   if ((await response.text()).trim() !== 'ok') throw new Rejected('Approval not acknowledged');
+  return 0;
 }

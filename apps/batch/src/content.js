@@ -20,6 +20,10 @@ export async function serveContent(request, env) {
     'Content-Length': String(object.size),
     ETag: object.httpEtag,
   });
-  if (request.headers.get('If-None-Match') === object.httpEtag) return new Response(null, { status: 304, headers });
+  const tags = request.headers.get('If-None-Match');
+  if (tags && tags.split(',').some((tag) => tag.trim() === '*' || tag.trim().replace(/^W\//, '') === object.httpEtag)) {
+    if ('body' in object) await /** @type {R2ObjectBody} */ (object).body.cancel();
+    return new Response(null, { status: 304, headers });
+  }
   return new Response('body' in object ? /** @type {R2ObjectBody} */ (object).body : null, { headers });
 }

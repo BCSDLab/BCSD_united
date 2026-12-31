@@ -57,6 +57,8 @@ test('list includes pinned posts, deduplicates identical rows, rejects missing/c
   const parsed = parseList(5, list(5, [pinned, ...rows]));
   assert.equal(parsed.length, 60);
   assert.equal(parsed[0].post, 2400);
+  assert.throws(() => parseList(5, list(5, [pinned, rows[0], ...rows])), /Conflicting/);
+  assert.equal(parseList(5, list(5, rows).replaceAll('/ctt/bb/bulletin?', '?'))[0].post, 2400);
   assert.throws(() => parseList(5, list(5, rows.slice(0, 59))), /Incomplete/);
   assert.throws(() => parseList(5, list(5, [row(5, 2400, { pinned: true, hit: '99' }), ...rows])), /Conflicting/);
   assert.throws(
@@ -120,15 +122,27 @@ test('detail rejects wrong identity and invalid attachment file identity', () =>
   );
 });
 
+test('relative images, attachments and fragments use the article URL, not the portal root', () => {
+  const body = '<a href="#section">목차</a><img src="images/guide.jpg">';
+  const attachment =
+    '<ul id="tx_attach_list"><li><dt class="tx-name"><a href="?b=14&p=2400&a=fd&fs=3">파일</a></dt></li></ul>';
+  const item = parseDetail(5, 2400, detail(5, 2400, { body, attachment }));
+  assert.ok(item.content.includes(`${detailUrl(5, 2400).replaceAll('&', '&amp;')}#section`));
+  assert.ok(item.content.includes('https://portal.koreatech.ac.kr/ctt/bb/images/guide.jpg'));
+  assert.equal(item.attachments[0].url, `${origin}?b=14&p=2400&a=fd&fs=3`);
+});
+
 test('withdrawal requires the actual portal unavailable-page wording and structure', () => {
   const unavailable = `<div class="bc-s-poplayout"><h2>페이지 접근 안내</h2><p class="bc-s-boxgray">죄송합니다. 요청하신 페이지는 존재하지 않는 페이지입니다.</p></div>`;
-  assert.equal(isWithdrawn(wrap(5, unavailable)), true);
+  assert.equal(isWithdrawn(5, 2400, wrap(5, unavailable)), true);
+  assert.equal(isWithdrawn(5, 2400, detail(5, 2400, { body: unavailable })), false);
   for (const html of [
     '<html><body>Access is denied</body></html>',
     '<html><body><script>location.href="/login"</script></body></html>',
     '<html><body>500 Internal Server Error</body></html>',
     wrap(5, '<p>존재하지 않는 페이지입니다.</p>'),
-    detail(5, 2400, { body: unavailable }),
+    wrap(6, unavailable),
+    detail(5, 2399),
   ])
-    assert.equal(isWithdrawn(html), false);
+    assert.throws(() => isWithdrawn(5, 2400, html));
 });
