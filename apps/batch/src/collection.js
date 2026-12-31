@@ -4,7 +4,7 @@ import { detailUrl, isWithdrawn } from './portal.js';
 import { article, attachment, listing, readHtml, Rejected } from './source.js';
 
 /** @typedef {<T extends Rpc.Serializable<T>>(name:string, work:()=>Promise<T>, retry?:boolean) => Promise<T>} Run */
-/** @typedef {{env:Env,run:Run,observedAt:number,instanceId:string}} Collection */
+/** @typedef {{env:Env,run:Run,sleep:(key:string,seconds:number)=>Promise<void>,observedAt:number,instanceId:string}} Collection */
 
 /** @param {Collection} context @param {number} boardId */
 async function collect({ env, run, observedAt, instanceId }, boardId) {
@@ -30,8 +30,15 @@ async function collect({ env, run, observedAt, instanceId }, boardId) {
     const missing = await run(`candidates-${boardId}`, () => findCandidates(env, boardId, posts));
     for (const post of missing) {
       const url = detailUrl(boardId, post);
-      if (await run(`withdrawal-${boardId}-${post}`, async () => isWithdrawn(await readHtml(url))))
-        withdrawn.push(post);
+      const removed = await run(`withdrawal-${boardId}-${post}`, async () => {
+        const html = await readHtml(url);
+        try {
+          return isWithdrawn(boardId, post, html);
+        } catch {
+          throw new Rejected(`Unconfirmed withdrawal ${boardId}:${post}`);
+        }
+      });
+      if (removed) withdrawn.push(post);
     }
   }
   const snapshot = { boardId, observedAt, articles, withdrawn };
@@ -79,8 +86,14 @@ export async function runBatch(context) {
       if (!item) throw new Rejected('Unknown committed post');
       for (const { action, body } of alertsFor(item.title, id)) {
         try {
-          // Slack's incoming webhook has no idempotency key. Do not replay an ambiguous delivery.
-          await run(`approval-${action}-${id}`, () => sendAlert(webhook, body), false);
+          // Only an explicit rate-limit rejection proves that Slack did not accept the message.
+          const key = `approval-${action}-${id}`;
+          for (let attempt = 0; ; attempt++) {
+            const delay = await run(`${key}-${attempt}`, () => sendAlert(webhook, body), false);
+            if (!delay) break;
+            if (attempt === 2) throw new Rejected('Approval rate limit persisted');
+            await context.sleep(`${key}-delay-${attempt}`, delay);
+          }
         } catch (error) {
           failed.push(error);
         }

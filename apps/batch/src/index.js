@@ -31,6 +31,7 @@ export class PublicNotices extends WorkflowEntrypoint {
     return runBatch({
       env: this.env,
       run,
+      sleep: (name, seconds) => step.sleep(name, `${seconds} seconds`),
       observedAt: event.schedule?.scheduledTime ?? event.timestamp.getTime(),
       instanceId: event.instanceId,
     });

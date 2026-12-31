@@ -31,7 +31,6 @@ function portalPage(url) {
     return asHtml(
       `${title}<div class="bc-s-poplayout"><h2>페이지 접근 안내</h2><p class="bc-s-boxgray">죄송합니다. 요청하신 페이지는 존재하지 않는 페이지입니다.</p></div>`,
     );
-  if (post === 81) return asHtml('<h2>로그인이 필요한 서비스입니다.</h2>');
   const name = post === 60 && b === 14 ? '[수강신청] 2027학년도 1학기 수강신청 안내' : `공지 ${b}:${post}`;
   const files =
     post === 60
@@ -42,7 +41,7 @@ function portalPage(url) {
     <div class="bc-s-post-ctnt-area"><p>원문 ${post}</p></div>${files}`);
 }
 
-function scenario(t, mode, fail = false) {
+function scenario(t, mode, fail = '') {
   t.mock.method(Date, 'now', () => observedAt + 1500);
   const writes = new Map();
   const messages = [];
@@ -80,11 +79,19 @@ function scenario(t, mode, fail = false) {
     if (u.hostname === 'portal.koreatech.ac.kr') {
       assert.equal(init.headers['X-Koin-Service-Token'], undefined);
       assert.match(init.headers['User-Agent'], /^KOIN-/);
-      if (fail && u.searchParams.get('b') === '15' && u.searchParams.get('a') === 'fd') return asHtml('login required');
+      if (
+        u.searchParams.get('b') === '15' &&
+        ((fail === 'file' && u.searchParams.get('a') === 'fd') ||
+          (fail === 'withdrawal' && u.searchParams.get('p') === '81'))
+      )
+        return asHtml('login required');
       return portalPage(u);
     }
     if (u.hostname === 'hooks.slack.com') {
       approvals.push(JSON.parse(init.body));
+      if (fail === 'uncertain') throw new Error('connection reset');
+      if (fail === 'rate-limit' && approvals.length === 1)
+        return new Response('slow down', { status: 429, headers: { 'Retry-After': '37' } });
       return new Response('ok');
     }
     assert.notEqual(mode, 'shadow');
@@ -110,7 +117,19 @@ function scenario(t, mode, fail = false) {
       throw e;
     }
   };
-  return { context: { env, run, observedAt, instanceId: 'run-a' }, writes, messages, approvals, commits, attempts };
+  const delays = [];
+  const sleep = async (_key, seconds) => {
+    delays.push(seconds);
+  };
+  return {
+    context: { env, run, sleep, observedAt, instanceId: 'run-a' },
+    writes,
+    messages,
+    approvals,
+    commits,
+    attempts,
+    delays,
+  };
 }
 
 test('shadow archives all sources and hashes without credentials or any API calls', async (t) => {
@@ -129,7 +148,7 @@ test('shadow archives all sources and hashes without credentials or any API call
 });
 
 test('an incomplete file blocks its board and the daily snapshot, not successful boards', async (t) => {
-  const s = scenario(t, 'production', true);
+  const s = scenario(t, 'production', 'file');
   await assert.rejects(runBatch(s.context), /Unexpected portal document/);
   assert.deepEqual(s.commits.map((b) => b.boardId).sort(), [5, 7]);
   assert.ok(s.commits.every((b) => String(b.withdrawn) === '80'));
@@ -213,6 +232,31 @@ test('never trust a wrong board, mismatched commit count, new ID or overlapping 
   for (let i = 0; i < 4; i++) await assert.rejects(commitBoard(env, payload), Rejected);
 });
 
+test('an unconfirmed withdrawal never commits that board or announces a complete run', async (t) => {
+  const s = scenario(t, 'production', 'withdrawal');
+  await assert.rejects(runBatch(s.context), /Unconfirmed withdrawal 6:81/);
+  assert.deepEqual(s.commits.map((c) => c.boardId).sort(), [5, 7]);
+  assert.deepEqual(s.messages, []);
+});
+
+test('respect explicit Slack Retry-After without repeating a board commit', async (t) => {
+  const s = scenario(t, 'production', 'rate-limit');
+  await runBatch(s.context);
+  assert.deepEqual(s.delays, [37]);
+  assert.equal(s.approvals.length, 2);
+  assert.deepEqual(s.approvals[0], s.approvals[1]);
+  assert.equal(s.commits.length, 3);
+  assert.equal(s.messages.length, 1);
+});
+
+test('a lost webhook response is reported but never blindly resent', async (t) => {
+  const s = scenario(t, 'production', 'uncertain');
+  await assert.rejects(runBatch(s.context), /delivery uncertain/);
+  assert.equal(s.approvals.length, 1);
+  assert.deepEqual(s.delays, []);
+  assert.equal(s.messages.length, 1);
+});
+
 test('operators only get matching timetable, coop and registration approvals', () => {
   assert.equal(alertsFor('2027학년도 1학기 통학버스 운행계획 안내', 1)[0].action, 'bus');
   assert.equal(alertsFor('[생협] 동계방학 사업장 운영시간 안내', 2)[0].action, 'coop');
@@ -228,7 +272,7 @@ test('only the immutable public text address is readable; raw attachments, manif
     NOTICES: {
       async get(key) {
         assert.equal(key, path);
-        return { body: '본문', size: 6, httpEtag: '"v1"' };
+        return { body: new Response('본문').body, size: 6, httpEtag: '"v1"' };
       },
     },
   };
@@ -236,6 +280,10 @@ test('only the immutable public text address is readable; raw attachments, manif
   assert.equal(await res.text(), '본문');
   assert.equal(res.headers.get('content-type'), 'text/plain; charset=utf-8');
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  for (const tag of ['*', 'W/"v1"', '"other", "v1"']) {
+    const request = new Request(address + path, { headers: { 'If-None-Match': tag } });
+    assert.equal((await serveContent(request, env)).status, 304);
+  }
   for (const other of [
     path + '?debug=true',
     path.replace('board_5', 'board_8'),

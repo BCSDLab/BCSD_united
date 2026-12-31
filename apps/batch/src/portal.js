@@ -128,7 +128,7 @@ function documentFor(boardId, html) {
 
 /** @param {string} value @param {number} bulletin @param {number} post */
 function assertUrl(value, bulletin, post) {
-  const url = new URL(value, ORIGIN);
+  const url = new URL(value, ORIGIN + PATH);
   const params = url.searchParams;
   if (
     url.origin !== ORIGIN ||
@@ -163,8 +163,8 @@ export function parseList(boardId, html) {
     rows.length > 100
   )
     throw new Error('Incomplete or invalid portal list');
-  /** @type {Map<number, {entry:{post:number,hit:number,date:string}, signature:string, pinned:boolean}>} */ const entries =
-    new Map();
+  /** @type {Map<number, {entry:{post:number,hit:number,date:string}, signature:string, pinned:boolean, ordinary:boolean}>} */
+  const entries = new Map();
   let ordinary = 0;
   for (const row of rows) {
     const cells = children(row).filter((n) => element(n) && n.tagName === 'td');
@@ -182,9 +182,13 @@ export function parseList(boardId, html) {
       entry.hit,
     ]);
     const previous = entries.get(post);
-    if (previous && ((!pinned && !previous.pinned) || previous.signature !== signature))
-      throw new Error(`Conflicting duplicate post ${post}`);
-    if (!previous) entries.set(post, { entry, signature, pinned });
+    if (previous) {
+      if (previous.signature !== signature || (pinned ? previous.pinned : previous.ordinary))
+        throw new Error(`Conflicting duplicate post ${post}`);
+      previous.pinned = previous.ordinary = true;
+    } else {
+      entries.set(post, { entry, signature, pinned, ordinary: !pinned });
+    }
   }
   // Awoonuri counts the pinned rows towards ls=60, not in addition to the page.
   if (!ordinary) throw new Error('Incomplete portal list');
@@ -201,12 +205,12 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-/** @param {string} value @param {boolean} image */
-function safeUrl(value, image) {
+/** @param {string} value @param {boolean} image @param {string} base */
+function safeUrl(value, image, base) {
   if (image && /^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/]+={0,2}$/i.test(value)) return value;
   if (!value.trim() || /\p{Cc}/u.test(value)) return null;
   try {
-    const url = new URL(value, ORIGIN);
+    const url = new URL(value, base);
     if (
       url.protocol === 'https:' ||
       url.protocol === 'http:' ||
@@ -219,18 +223,20 @@ function safeUrl(value, image) {
   return null;
 }
 
-/** @param {Node} node @returns {string} */
-function sanitize(node) {
+/** @param {Node} node @param {string} base @returns {string} */
+function sanitize(node, base) {
   if ('value' in node) return escapeHtml(node.value);
   if (!element(node)) return '';
   if (DROP_TAGS.has(node.tagName) || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return '';
-  const inside = children(node).map(sanitize).join('');
+  const inside = children(node)
+    .map((child) => sanitize(child, base))
+    .join('');
   if (!SAFE_TAGS.has(node.tagName)) return inside;
   const attrs = [];
   for (const { name, value } of node.attrs) {
     if (SAFE_ATTRS.has(name)) attrs.push(` ${name}="${escapeHtml(value)}"`);
     else if ((name === 'href' && node.tagName === 'a') || (name === 'src' && node.tagName === 'img')) {
-      const url = safeUrl(value, name === 'src');
+      const url = safeUrl(value, name === 'src', base);
       if (url) attrs.push(` ${name}="${escapeHtml(url)}"`);
     }
   }
@@ -241,7 +247,7 @@ function sanitize(node) {
 /** @param {number} boardId @param {number} post @param {string} html @returns {{title:string,author:string,hit:number,registeredAt:string,content:string,attachments:{name:string,url:string}[]}} */
 export function parseDetail(boardId, post, html) {
   const bulletin = board(boardId)[0];
-  detailUrl(boardId, post);
+  const base = detailUrl(boardId, post);
   const doc = documentFor(boardId, html);
   const identity = one(doc, (n) => n.tagName === 'input' && attr(n, 'id') === 'postViewUrl');
   assertUrl(attr(identity, 'value'), bulletin, post);
@@ -280,7 +286,7 @@ export function parseDetail(boardId, post, html) {
       const raw = attr(anchors[0], 'href');
       let url;
       try {
-        url = new URL(raw, ORIGIN);
+        url = new URL(raw, base);
       } catch {
         throw new Error('Invalid attachment URL');
       }
@@ -304,23 +310,37 @@ export function parseDetail(boardId, post, html) {
       slots.add(fs);
       const canonical = `${ORIGIN}${PATH}?b=${bulletin}&p=${post}&a=fd&fs=${fs}`;
       for (const anchor of anchors.slice(1)) {
-        const other = new URL(attr(anchor, 'href'), ORIGIN);
+        const other = new URL(attr(anchor, 'href'), base);
         if (other.href !== url.href) throw new Error('Conflicting attachment links');
       }
       attachments.push({ name, url: canonical });
     }
   }
-  return { title, author, hit, registeredAt, content: `<html><head></head>${sanitize(area)}</html>`, attachments };
+  return {
+    title,
+    author,
+    hit,
+    registeredAt,
+    content: `<html><head></head>${sanitize(area, base)}</html>`,
+    attachments,
+  };
 }
 
-/** @param {string} html */
-export function isWithdrawn(html) {
-  const doc = parse(html);
-  const titles = all(doc, (n) => n.tagName === 'title');
+/** Unknown status (including a login prompt) must not turn into a completed board.
+ * @param {number} boardId @param {number} post @param {string} html */
+export function isWithdrawn(boardId, post, html) {
+  const doc = documentFor(boardId, html);
+  const tables = all(doc, (n) => n.tagName === 'table' && hasClass(n, 'kut-board-title-table'));
+  if (tables.length === 1 && tables[0].sourceCodeLocation?.endTag) {
+    const identity = one(doc, (n) => n.tagName === 'input' && attr(n, 'id') === 'postViewUrl');
+    assertUrl(attr(identity, 'value'), board(boardId)[0], post);
+    const body = one(doc, (n) => n.tagName === 'div' && hasClass(n, 'bc-s-post-ctnt-area'));
+    if (!body.sourceCodeLocation?.endTag) throw new Error('Incomplete portal detail body');
+    return false;
+  }
   const box = all(doc, (n) => n.tagName === 'div' && hasClass(n, 'bc-s-poplayout'));
-  return (
-    titles.length === 1 &&
-    [...BOARDS.values()].some(([, title]) => text(titles[0]).trim() === title) &&
+  if (
+    !tables.length &&
     box.length === 1 &&
     all(box[0], (n) => n.tagName === 'h2' && text(n).trim() === '페이지 접근 안내').length === 1 &&
     all(
@@ -329,7 +349,8 @@ export function isWithdrawn(html) {
         n.tagName === 'p' &&
         hasClass(n, 'bc-s-boxgray') &&
         text(n).replace(/\s+/g, ' ').trim() === '죄송합니다. 요청하신 페이지는 존재하지 않는 페이지입니다.',
-    ).length === 1 &&
-    all(doc, (n) => n.tagName === 'table' && hasClass(n, 'kut-board-title-table')).length === 0
-  );
+    ).length === 1
+  )
+    return true;
+  throw new Error('Unconfirmed portal withdrawal');
 }
