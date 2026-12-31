@@ -113,6 +113,22 @@ API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접�
 - 가져오기(workers.dev, `Authorization: Bearer <KOIN_DB_BRIDGE_TOKEN>`, 반복 실행 안전): 좋아요 `POST /internal/workers/dining-likes/import?from=YYYY-MM-DD&to=YYYY-MM-DD`(최대 62일), 품절·제보 `POST /internal/workers/dining-coop/import`(재전환은 `?force=1`). 완료된 가져오기에 뒤늦게 도착한 페이지는 `409 DINING_COOP_ALREADY_IMPORTED`로 거부하여 전환 후 저장한 사진·품절·제보를 보존합니다.
 - 소유권 전환 순서: 브리지·권한 배포 → Worker 배포(플래그·시크릿) → nginx `$koin_dining_coop_owner 1`(가져오기 전 coop 쓰기는 503) → 수 초 뒤 coop 가져오기. 되돌림: nginx 0 + 플래그 `false`(다음 cron에 MySQL 값). 전환 중 DO에서만 생긴 제보·품절·사진은 MySQL로 돌아가지 않습니다.
 
+### 오늘의 주요 소식 · 공지 요약과 영어 번역
+
+메인에는 한국 시간 기준 하루에 한 편의 **오늘의 주요 소식**이 올라옵니다. 아우누리의 공개 일반·장학·학사 게시판에서 당일 조회수가 높은 공지 최대 3건을 골라 한영 기사로 엮습니다. 코인 합산 조회수는 쓰지 않습니다. 동률이면 코인 게시글 번호가 큰 순서로 고릅니다. 원문 공지를 펼치면 각 링크와 아우누리 조회수를 확인할 수 있습니다.
+
+같은 날 선정 공지나 본문이 바뀌면 그날 기사를 갱신합니다. 조회수만 변하면 글을 다시 쓰지 않습니다. 공지가 철회되거나 집계 후 20분이 지나거나 자정이 되면 기사를 숨깁니다. 메인 조회는 공지 상세의 조회수를 올리지 않습니다.
+
+영어 번역이 준비된 공지는 상세에서 한국어와 영어를 전환할 수 있습니다. 아우누리의 머리말 스크립트만 바뀌면 번역을 유지하고 제목·본문·링크·이미지가 달라지면 이전 번역을 노출하지 않습니다. 번역 준비 전에는 원문 AI 요약과 기존 번역 기능을 유지합니다. 첨부파일은 원본을 유지합니다.
+
+- `apps/api/drizzle`의 `0006_notice_summaries.sql`부터 `0009_notice_daily.sql`까지 웹과 공유하는 D1에 순서대로 적용합니다. 운영·테스트 DB는 분리합니다. 원문과 기존 `article_ai_summaries`는 덮어쓰지 않습니다.
+- `pnpm --dir apps/api notice:deploy`는 전용 Worker `koin-notice-summary`만 배포합니다. 이 Worker와 Rocky Desktop의 `~/.local/share/koin-notice-summary/executor.token`에 같은 전용 `NOTICE_EXECUTOR_TOKEN`을 별도 등록합니다(무작위 32바이트를 소문자 16진수로 변환, 파일 권한 0600). 일반 API·오류 자동화·모델 키와 공유하지 않습니다.
+- `pnpm --dir apps/api notice:build` 후 Rocky Desktop에서 `apps/api/scripts/install-notice-summary.sh`에 `dist/notice-runner.mjs` 경로를 넘깁니다. 5분 간격으로 원격 전체공지 목록을 갱신하고 회차당 최대 5건을 처리합니다. 주요 소식에 쓰는 본문은 15분마다 다시 확인합니다.
+- 전용 Worker가 공개 공지 선별, 요약·번역·기사 작성, 검증과 저장을 담당합니다. Rocky Desktop은 아우누리 공개 목록의 조회수를 읽고 인증된 연결로 Luna 호출을 중계합니다. 본문에 글이 없으면 학교 포털의 공개 포스터를 읽습니다. 첨부파일이나 본문 링크는 열지 않습니다. 메인에서는 모델을 호출하지 않습니다.
+- `~/.local/share/koin-notice-summary/run --backfill 2026-12`는 한국 시간 기준 해당 월의 누락분과 정정본을 처리합니다. 원문이 같은 요약과 번역은 모델을 다시 호출하지 않고 재사용합니다. `run --status`로 실행 중에도 처리 현황을 확인합니다.
+- `notice_ai_usage`에서 `summary`, `translation_en`(포스터 문자 인식 포함), `daily_news`(한영 기사)를 구분합니다. 실패·재선별을 포함한 시도별 모델, 호출 수, 입력·캐시·출력 토큰과 호출별 `usage_json`을 저장합니다. 캐시 읽기는 입력에 이미 포함됩니다. 측정 불가 호출은 `unmetered_calls`로 구분합니다.
+- Grafana 대시보드는 `apps/api/scripts/notice-summary.grafana.json`입니다. API 환산액은 [GPT-6 Luna 단가](https://developers.openai.com/api/docs/models/gpt-6-luna)로 계산한 추정치이며 구독 실청구액이 아닙니다. 입력·캐시·출력 사용량을 확인할 수 없으면 금액을 표시하지 않습니다.
+
 ## 오류 추적
 
 - Worker/API/SSR 오류: Cloudflare Issues

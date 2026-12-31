@@ -1,0 +1,143 @@
+@use "src/utils/scss/media" as media;
+
+.news {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: #323232;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__title {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  &__more {
+    display: inline-flex;
+    align-items: center;
+    color: #6f6f6f;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.6;
+  }
+}
+
+.issue {
+  padding: 18px 22px 0;
+  background: #fff;
+  border: 0.5px solid #e6e6e6;
+  border-radius: 16px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+
+  &__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  &__byline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #6f6f6f;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+
+    span {
+      padding-left: 8px;
+      border-left: 1px solid #e6e6e6;
+      font-weight: 600;
+      color: #8709b3;
+    }
+  }
+
+  &__headline {
+    margin-top: 12px;
+    font-size: 20px;
+    line-height: 1.45;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #1f1f1f;
+    text-wrap: balance;
+  }
+
+  &__body {
+    margin: 8px 0 18px;
+    white-space: pre-line;
+    font-size: 15px;
+    line-height: 1.75;
+    color: #454545;
+  }
+
+  @include media.media-breakpoint(mobile) {
+    padding: 14px 16px 0;
+
+    &__headline {
+      font-size: 18px;
+    }
+
+    &__body {
+      font-size: 14px;
+    }
+  }
+}
+
+.sources {
+  border-top: 1px solid #eee;
+  font-size: 13px;
+  line-height: 1.5;
+
+  &__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 46px;
+    color: #606060;
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    svg {
+      transform: rotate(90deg);
+    }
+  }
+
+  &[open] &__toggle svg {
+    transform: rotate(-90deg);
+  }
+
+  &__link {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0 12px;
+    color: #323232;
+
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
+  }
+
+  &__views {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    color: #6f6f6f;
+    font-size: 12px;
+  }
+}

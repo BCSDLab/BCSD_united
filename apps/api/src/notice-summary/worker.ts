@@ -1,0 +1,209 @@
+import { timingSafeEqual } from 'node:crypto';
+import { MODEL, modelRequest, modelResponse, monthKey, portalReport, type Inference, type Receipt } from './contract';
+import { publishDaily } from './daily';
+import { EnglishValidationError, prepareEnglish, translateEnglish } from './english';
+import { readNoticeSource } from './feed';
+import { monthlyNotices, processNotice } from './jobs';
+import { PosterError, transcribePosters } from './poster';
+import { claimNext, finish, keepTranslation, refreshFeed, saveSummary, state, sync, type EnglishResult } from './store';
+
+interface Env {
+  DB: D1Database;
+  NOTICE_EXECUTOR_TOKEN: string;
+}
+const reply = (value: unknown, status = 200) =>
+  Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+
+// The authenticated runner is only a model transport. It cannot submit a URL, a summary or an arbitrary DB update.
+function inference(socket: WebSocket): Inference {
+  return async (prompt, record) => {
+    const id = crypto.randomUUID();
+    const packet = JSON.stringify(modelRequest.parse({ id, prompt }));
+    const { promise, resolve, reject } = Promise.withResolvers<string>();
+    function failed() {
+      reject(new Error('Model transport ended'));
+    }
+    function receive(event: MessageEvent) {
+      if (typeof event.data !== 'string' || event.data.length > 256 * 1024) {
+        failed();
+        return;
+      }
+      resolve(event.data);
+    }
+    const timer = setTimeout(failed, 150_000);
+    socket.addEventListener('message', receive);
+    socket.addEventListener('close', failed);
+    socket.addEventListener('error', failed);
+    let measured = null;
+    let requested = false;
+    try {
+      if (socket.readyState !== WebSocket.OPEN) throw new Error('Model transport ended');
+      socket.send(packet);
+      requested = true;
+      const answer = modelResponse.parse(JSON.parse(await promise));
+      if (answer.id !== id) throw new Error('Mismatched model reply');
+      if ('posterError' in answer && prompt.poster) {
+        requested = false;
+        throw new PosterError(answer.posterError);
+      }
+      if ('posterError' in answer) throw new Error('Unexpected media response');
+      measured = answer.usage;
+      if (answer.content === null) throw new Error('Inference unavailable');
+      return answer.content;
+    } finally {
+      if (requested) record(measured);
+      clearTimeout(timer);
+      socket.removeEventListener('message', receive);
+      socket.removeEventListener('error', failed);
+      socket.removeEventListener('close', failed);
+    }
+  };
+}
+
+export async function executeOne(db: D1Database, month: string | null, infer: Inference, load = readNoticeSource) {
+  const job = await claimNext(db, Date.now(), month);
+  if (!job) return { status: 'idle' };
+  const result: EnglishResult = { status: 'FAILED', failure: 'SOURCE', usage: [], fingerprint: null, version: null };
+  let summary = 'CACHED';
+  let source;
+  try {
+    source = await load(job);
+  } catch (error) {
+    if (!(error instanceof Error && /^(?:KOIN (?:source|notice|content)|Invalid KOIN content)/.test(error.message)))
+      throw error;
+  }
+  if (source && source.title === job.title.normalize('NFC').trim() && source.version) {
+    if (
+      job.cachedTitle &&
+      job.fingerprint === source.fingerprint &&
+      (job.cachedBody ? job.cachedBody === source.bodyVersion : job.cachedVersion === source.version)
+    ) {
+      await keepTranslation(db, job, Date.now(), source);
+      return { id: job.id, status: 'SUCCESS', summary, failure: null, calls: 0 };
+    }
+    result.version = source.version;
+    result.bodyVersion = source.bodyVersion;
+    result.portalNum = source.portalNum;
+    result.fingerprint = source.fingerprint;
+    if (source.posters.length) {
+      try {
+        // Poster transcription is preparation for the English body, including when a Korean summary already exists.
+        source.attachmentTexts = await transcribePosters(source.posters, infer, (u) => result.usage.push(u));
+      } catch (error) {
+        result.failure = error instanceof PosterError ? error.message : 'POSTER_INFERENCE';
+        summary = 'DEFERRED';
+      }
+    }
+    let items = source.fingerprint === job.fingerprint ? job.items : [];
+    const skipKnownEmpty =
+      job.skipped &&
+      job.fingerprint === source.fingerprint &&
+      !source.existing.length &&
+      !source.attachmentTexts.length;
+    if (summary !== 'DEFERRED' && !items.length && !skipKnownEmpty) {
+      const reuse = source.existing.length > 0;
+      const generated: Receipt = reuse
+        ? {
+            runId: job.runId,
+            articleId: job.id,
+            model: MODEL,
+            fingerprint: source.fingerprint,
+            status: 'SUCCESS',
+            failure: null,
+            items: source.existing,
+            usage: [],
+          }
+        : await processNotice(job, source, infer);
+      summary = reuse ? 'ORIGIN' : generated.status;
+      if (!(await saveSummary(db, job, generated, Date.now(), reuse))) throw new Error('Stale summary lease');
+      items = generated.items;
+      if (generated.status === 'FAILED') result.failure = `SUMMARY_${generated.failure}`;
+    }
+    if (summary !== 'FAILED' && summary !== 'DEFERRED') {
+      try {
+        const title = job.cachedVersion === source.version && job.cachedTitle ? job.cachedTitle : job.title;
+        const plan = prepareEnglish(title, source.html, items, source.attachmentTexts);
+        const translation = await translateEnglish(plan, (prompt) => infer(prompt, (u) => result.usage.push(u)));
+        if (Buffer.byteLength(translation.content) > 1_600_000) throw new EnglishValidationError('size');
+        result.translated = translation;
+        result.status = 'SUCCESS';
+        result.failure = null;
+      } catch (error) {
+        result.failure = error instanceof EnglishValidationError ? `EN_${error.category}` : 'INFERENCE';
+      }
+    }
+  } else if (job.cachedTitle && !source) {
+    await keepTranslation(db, job, Date.now());
+    return { id: job.id, status: 'FAILED', summary, failure: 'SOURCE', calls: 0 };
+  }
+  if (!(await finish(db, job, result, Date.now()))) throw new Error('Stale translation lease');
+  return { id: job.id, summary, status: result.status, failure: result.failure, calls: result.usage.length };
+}
+
+function execute(db: D1Database, month: string | null, daily: boolean) {
+  const [client, server] = Object.values(new WebSocketPair());
+  server.accept();
+  server.addEventListener(
+    'message',
+    async (event) => {
+      if (typeof event.data !== 'string' || (daily ? event.data.length > 256 * 1024 : event.data !== 'start')) {
+        server.close(4000, 'invalid request');
+        return;
+      }
+      try {
+        const result = daily
+          ? await publishDaily(db, portalReport.parse(JSON.parse(event.data)), inference(server))
+          : await executeOne(db, month, inference(server));
+        if (server.readyState === WebSocket.OPEN) {
+          server.send(JSON.stringify({ result }));
+          server.close(1000);
+        }
+      } catch (error) {
+        console.error({ event: 'notice-execution-failed', error: error instanceof Error ? error.name : 'unknown' });
+        if (server.readyState === WebSocket.OPEN) server.close(4001, 'execution failed');
+      }
+    },
+    { once: true },
+  );
+  return new Response(null, { status: 101, webSocket: client });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const authorization = Buffer.from(request.headers.get('Authorization') ?? '');
+    const expected = Buffer.from(`Bearer ${env.NOTICE_EXECUTOR_TOKEN}`);
+    if (
+      !env.NOTICE_EXECUTOR_TOKEN ||
+      env.NOTICE_EXECUTOR_TOKEN.length < 32 ||
+      authorization.length !== expected.length ||
+      !timingSafeEqual(authorization, expected)
+    )
+      return reply({ error: 'unauthorized' }, 401);
+    if (url.search) return reply({ error: 'not-found' }, 404);
+    const [, action, month, ...rest] = url.pathname.split('/');
+    if (rest.length || (month !== undefined && !monthKey.safeParse(month).success))
+      return reply({ error: 'bad-path' }, 400);
+    if (
+      (action === 'execute' || (action === 'daily' && !month)) &&
+      request.method === 'GET' &&
+      request.headers.get('Upgrade')?.toLowerCase() === 'websocket'
+    )
+      return execute(env.DB, month ?? null, action === 'daily');
+    if (request.method !== 'POST') return reply({ error: 'not-found' }, 404);
+    const now = Date.now();
+    if (action === 'state' && !month) return reply(await state(env.DB, now));
+    if (action === 'sync' && !month) return reply(await refreshFeed(env.DB, now));
+    if (action === 'backfill' && month) {
+      const rows = await monthlyNotices(month);
+      const count = await sync(env.DB, rows, now, 0, true);
+      const remaining =
+        await env.DB.prepare(`SELECT count(*) AS notices,sum(s.status='SUCCESS') AS summaries,sum(t.status='SUCCESS') AS english
+        FROM notice_summaries s LEFT JOIN notice_translations t USING(article_id) WHERE substr(s.registered_at,1,7)=?`)
+          .bind(month)
+          .first();
+      return reply({ month, synced: count, coverage: remaining });
+    }
+    return reply({ error: 'not-found' }, 404);
+  },
+} satisfies ExportedHandler<Env>;

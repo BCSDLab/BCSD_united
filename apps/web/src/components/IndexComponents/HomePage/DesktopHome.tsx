@@ -7,6 +7,7 @@ import Banner from 'components/ui/Banner';
 import UserInfoModal from 'components/ui/UserInfoModal';
 
 import HomeGreeting from './HomeGreeting';
+import TodayNews from './TodayNews';
 import type { HomePageProps } from './types';
 import styles from './HomePage.module.scss';
 
@@ -18,6 +19,7 @@ function DesktopHome({ bannersList, serverDining, serverNow, serverSemester }: H
         <HomeGreeting variant="desktop" />
         <div className={styles['left-container']}>
           <IndexCafeteria serverDining={serverDining} />
+          <TodayNews />
           <IndexBus />
           <IndexStore />
           <IndexArticles serverNow={serverNow} />

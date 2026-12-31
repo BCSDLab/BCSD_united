@@ -7,14 +7,19 @@ import styles from './ArticleContent.module.scss';
 interface ArticleContentProps {
   content: string;
   attachments?: Attachment[];
+  language?: 'ko' | 'en';
 }
 
-export default function ArticleContent({ content, attachments }: ArticleContentProps) {
+export default function ArticleContent({ content, attachments, language }: ArticleContentProps) {
   const safeContent = sanitizeHtml(content);
 
   return (
     <div className={styles.content}>
-      <div dangerouslySetInnerHTML={{ __html: safeContent }} className={`toastui-editor-contents ${styles.viewer}`} />
+      <div
+        dangerouslySetInnerHTML={{ __html: safeContent }}
+        className={`toastui-editor-contents ${styles.viewer}`}
+        lang={language}
+      />
       {attachments && attachments.length > 0 && (
         <div className={styles.attachments}>
           <span className={styles.attachments__title}>첨부파일</span>
