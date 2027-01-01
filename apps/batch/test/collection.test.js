@@ -14,6 +14,12 @@ const header = { 'Content-Type': 'text/html; charset=utf-8' };
 const asHtml = (value) => new Response(value, { headers: header });
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
+function restrictedPage(url) {
+  return asHtml(`<link href="/eXPortal/ctt/css/error.css">
+    <script>var requestUrl = "${url.pathname}${url.search}";</script>
+    <div id="postReadErrDiv" class="bc-s-poplayout"><h2>권한안내</h2><p class="bc-s-boxgray">Access is denied</p></div>`);
+}
+
 function portalPage(url) {
   const b = Number(url.searchParams.get('b'));
   const post = Number(url.searchParams.get('p'));
@@ -31,10 +37,7 @@ function portalPage(url) {
     return asHtml(
       `${title}<div class="bc-s-poplayout"><h2>페이지 접근 안내</h2><p class="bc-s-boxgray">죄송합니다. 요청하신 페이지는 존재하지 않는 페이지입니다.</p></div>`,
     );
-  if (post === 82)
-    return asHtml(`<link href="/eXPortal/ctt/css/error.css">
-    <script>var requestUrl = "${url.pathname}${url.search}";</script>
-    <div id="postReadErrDiv" class="bc-s-poplayout"><h2>권한안내</h2><p class="bc-s-boxgray">Access is denied</p></div>`);
+  if (post === 82) return restrictedPage(url);
   const name = post === 60 && b === 14 ? '[수강신청] 2027학년도 1학기 수강신청 안내' : `공지 ${b}:${post}`;
   const files =
     post === 60
@@ -77,6 +80,7 @@ function scenario(t, mode, fail = '') {
         },
       },
     });
+  let checkingAccess = false;
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     const u = new URL(input);
     assert.equal(init.redirect, 'manual');
@@ -89,6 +93,11 @@ function scenario(t, mode, fail = '') {
           (fail === 'withdrawal' && u.searchParams.get('p') === '81'))
       )
         return asHtml('login required');
+      if (u.searchParams.get('b') === '15') {
+        if (checkingAccess && fail === 'denied') return restrictedPage(u);
+        if (checkingAccess && fail === 'login') return asHtml('login required');
+        if (u.searchParams.get('p') === '82') checkingAccess = true;
+      }
       return portalPage(u);
     }
     if (u.hostname === 'hooks.slack.com') {
@@ -250,6 +259,18 @@ test('an unconfirmed withdrawal never commits that board or announces a complete
   assert.deepEqual(s.commits.map((c) => c.boardId).sort(), [5, 7]);
   assert.deepEqual(s.messages, []);
 });
+
+for (const failure of ['denied', 'login']) {
+  test(`a ${failure} control page stops the board before any withdrawals or publication`, async (t) => {
+    const s = scenario(t, 'production', failure);
+    await assert.rejects(
+      runBatch(s.context),
+      (error) => error instanceof Rejected && error.message === 'Board unavailable 6',
+    );
+    assert.deepEqual(s.commits.map((c) => c.boardId).sort(), [5, 7]);
+    assert.deepEqual(s.attempts, []);
+  });
+}
 
 test('respect explicit Slack Retry-After without repeating a board commit', async (t) => {
   const s = scenario(t, 'production', 'rate-limit');

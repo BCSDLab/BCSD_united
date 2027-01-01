@@ -45,10 +45,15 @@ async function collect({ env, run, observedAt, instanceId }, boardId) {
     if (restricted.length) {
       // A board-wide permission change is not evidence about individual posts.
       const current = rows[0].post;
-      const control = await run(`access-${boardId}`, async () =>
-        postVisibility(boardId, current, await readHtml(detailUrl(boardId, current))),
-      );
-      if (control !== 'visible') throw new Rejected(`Board unavailable ${boardId}`);
+      await run(`access-${boardId}`, async () => {
+        const html = await readHtml(detailUrl(boardId, current));
+        try {
+          if (postVisibility(boardId, current, html) === 'visible') return;
+        } catch {
+          // A login screen or an unfamiliar document cannot prove continued board access.
+        }
+        throw new Rejected(`Board unavailable ${boardId}`);
+      });
     }
   }
   const snapshot = { boardId, observedAt, articles, withdrawn };

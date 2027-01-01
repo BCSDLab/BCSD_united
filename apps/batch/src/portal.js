@@ -256,7 +256,10 @@ export function parseDetail(boardId, post, html) {
   let title = text(one(head, (n) => n.tagName === 'th'))
     .trim()
     .replace(/\s+/g, ' ');
-  if (title.startsWith('[일반공지]')) title = title.slice('[일반공지]'.length).trim();
+  if (title.startsWith('[일반공지]')) {
+    const subject = title.slice('[일반공지]'.length).trim();
+    if (boardId === 5 || subject) title = subject;
+  }
   if (!title) throw new Error('Missing portal title');
   const body = one(table, (n) => n.tagName === 'tbody');
   if (!table.sourceCodeLocation?.endTag) throw new Error('Incomplete portal detail metadata');

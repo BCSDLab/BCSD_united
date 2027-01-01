@@ -101,6 +101,14 @@ test('detail keeps Korean metadata, canonical attachments, and readable safe ric
   assert.equal(parseDetail(7, 2400, detail(7, 2400, { hit: '1234', title: '학사 안내' })).hit, 1234);
 });
 
+test('a title that only looks like the general board label is preserved on other boards', () => {
+  for (const id of [6, 7]) {
+    assert.equal(parseDetail(id, 2400, detail(id, 2400, { title: '[일반공지]' })).title, '[일반공지]');
+    assert.equal(parseDetail(id, 2400, detail(id, 2400)).title, '한글 제목');
+  }
+  assert.throws(() => parseDetail(5, 2400, detail(5, 2400, { title: '[일반공지]' })), /Missing portal title/);
+});
+
 test('detail rejects wrong identity and invalid attachment file identity', () => {
   assert.throws(() => parseDetail(5, 2400, detail(5, 2400, { identity: detailUrl(5, 2399) })), /post/);
   assert.throws(() => parseDetail(5, 2400, detail(5, 2400, { identity: detailUrl(6, 2400) })), /board/);
