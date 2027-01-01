@@ -14,7 +14,7 @@ const DESKTOP_TRANSPORT_LINKS = [
     key: 'timetable',
     title: '버스 시간표',
     subtitle: '노선 별 출발 시간',
-    link: ROUTES.BusCourseShuttle(),
+    link: ROUTES.BusTimetable(),
     SvgIcon: BusTimetableIcon,
     logging: {
       event_name: 'DA2' as const,

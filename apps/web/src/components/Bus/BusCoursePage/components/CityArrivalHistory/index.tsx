@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { cn } from '@bcsdlab/utils';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
@@ -19,6 +18,8 @@ const STATIONS: Array<{ value: CityBusStation; label: string }> = [
 interface CityArrivalHistoryProps {
   busNumber: number;
   directionType: DirectionType;
+  station: CityBusStation | null;
+  onStationChange: (station: CityBusStation) => void;
 }
 
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -33,11 +34,15 @@ const shiftTime = (base: string, minutes: number) => {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 };
 
-export default function CityArrivalHistory({ busNumber, directionType }: CityArrivalHistoryProps) {
+export default function CityArrivalHistory({
+  busNumber,
+  directionType,
+  station,
+  onStationChange,
+}: CityArrivalHistoryProps) {
   // 천안방면(from)은 코리아텍에서 타고, 병천방면(to)은 종합터미널에서 탄다.
   const direction: CityBusHistoryDirection = directionType === 'from' ? 'south' : 'north';
 
-  const [station, setStation] = useState<CityBusStation | null>(null);
   const selectedStation = station ?? (directionType === 'from' ? 'koreatech' : 'terminal');
 
   const { data, isPending, isError } = useQuery(
@@ -45,6 +50,7 @@ export default function CityArrivalHistory({ busNumber, directionType }: CityArr
   );
 
   const span = data?.window_minutes ?? 30;
+  const hasEstimates = data?.days.some((day) => day.arrivals.some((arrival) => arrival.estimated));
 
   return (
     <section className={styles.history} aria-labelledby="city-arrival-history-title">
@@ -68,7 +74,7 @@ export default function CityArrivalHistory({ busNumber, directionType }: CityArr
                 [styles.history__station]: true,
                 [styles['history__station--selected']]: item.value === selectedStation,
               })}
-              onClick={() => setStation(item.value)}
+              onClick={() => onStationChange(item.value)}
             >
               {item.label}
             </button>
@@ -117,7 +123,6 @@ export default function CityArrivalHistory({ busNumber, directionType }: CityArr
                           [styles.week__time]: true,
                           [styles['week__time--estimated']]: arrival.estimated,
                         })}
-                        title={arrival.estimated ? '조회 사이를 보간한 추정 시각' : undefined}
                       >
                         {arrival.estimated && '약 '}
                         {arrival.arrival_time.slice(0, 5)}
@@ -140,6 +145,11 @@ export default function CityArrivalHistory({ busNumber, directionType }: CityArr
             <span>{shiftTime(data.base_time, span)}</span>
           </div>
         </div>
+      )}
+      {hasEstimates && (
+        <p className={styles.history__explanation}>
+          ‘약’은 정류장 도착을 직접 확인하지 못해 당시 버스 위치나 도착 예정 정보로 계산한 시각이에요.
+        </p>
       )}
     </section>
   );

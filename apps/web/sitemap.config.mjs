@@ -29,7 +29,7 @@ export default {
   sitemapSize: 5000,
   changefreq: 'daily',
   priority: 0.7,
-  exclude: ['/404', '/_error', '/_app', '/_document', ...PRIVATE_PATHS],
+  exclude: ['/404', '/_error', '/_app', '/_document', '/bus', ...PRIVATE_PATHS],
   robotsTxtOptions: {
     policies: [
       {
