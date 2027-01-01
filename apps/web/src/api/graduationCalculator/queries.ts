@@ -7,7 +7,7 @@ import { calculateGraduationCredits, getCourseType, getGeneralEducation, getGrad
 
 export const graduationCalculatorQueryKeys = {
   all: ['graduation-calculator'] as const,
-  agreement: (isLoggedIn: boolean) => ['graduation-calculator', 'agreement', getViewerScope(isLoggedIn)] as const,
+  agreement: (userId: number | null) => ['graduation-calculator', 'agreement', userId] as const,
   creditsByCourseType: (isLoggedIn?: boolean) =>
     ['graduation-calculator', 'credits-by-course-type', getViewerScope(isLoggedIn)] as const,
   generalEducation: (isLoggedIn?: boolean) =>
@@ -27,11 +27,11 @@ export const graduationCalculatorQueryKeys = {
 };
 
 export const graduationCalculatorQueries = {
-  agreement: (isLoggedIn: boolean) =>
+  agreement: (userId: number | null) =>
     queryOptions({
-      queryKey: graduationCalculatorQueryKeys.agreement(isLoggedIn),
+      queryKey: graduationCalculatorQueryKeys.agreement(userId),
       queryFn: getGraduationAgreement,
-      enabled: isLoggedIn,
+      enabled: userId !== null,
       staleTime: 0,
       gcTime: 0,
       retry: false,
