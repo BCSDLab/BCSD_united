@@ -125,10 +125,12 @@ function safeUrl(raw: string | undefined, image = false): string | null {
   }
 }
 
-function visibleText(node: Node): string {
+function visibleText(node: Node, includeStruck = false): string {
   if (node.nodeName === '#text') return 'value' in node ? node.value : '';
-  if ('tagName' in node && (SKIP[node.tagName] || isStruckTag(node.tagName))) return '';
-  return children(node).map(visibleText).join(' ');
+  if ('tagName' in node && (SKIP[node.tagName] || (!includeStruck && isStruckTag(node.tagName)))) return '';
+  return children(node)
+    .map((child) => visibleText(child, includeStruck))
+    .join(' ');
 }
 
 const IDENTIFIER =
@@ -234,7 +236,7 @@ export function prepareEnglish(title: string, html: string, items: Item[], poste
     if (!('tagName' in node) || SKIP[node.tagName]) return '';
     if (isStruckTag(node.tagName)) {
       // 취소된 문구는 번역하되 원래 링크·이미지를 다시 활성화하지 않는다.
-      const deleted = cleanText(children(node).map(visibleText).join(' '));
+      const deleted = cleanText(visibleText(node, true));
       if (!deleted) return '';
       const label = splitText(deleted)
         .map((piece) => hole(piece.text) + piece.after)

@@ -214,6 +214,12 @@ test('struck text alone never implies completion and a confirmed status cannot b
   const inactive = { ...source, contentText: '', struckOnly: true };
   const empty = await generateSummary(inactive, 1, async () => assert.fail('no verified status'));
   assert.ok(empty.skipped);
+  for (const text of ['점검은 완료 예정입니다.', '점검은 아직 완료되지 않았습니다.']) {
+    await assert.rejects(
+      generateSummary({ ...inactive, title: '점검 공지(완료)' }, 1, async () => result(text)),
+      SummaryValidationError,
+    );
+  }
   await assert.rejects(
     generateSummary({ ...inactive, title: '점검 공지(완료)' }, 1, async () => result()),
     SummaryValidationError,
