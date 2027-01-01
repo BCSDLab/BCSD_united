@@ -188,7 +188,7 @@ export function timetableKv() {
 }
 
 /** node:sqlite로 DO SqlStorage를 흉내 낸 CityBusLive. db는 학습값 주입 등 직접 확인용이다. */
-export function memoryCityBus(mode: TrackingMode, key: string | undefined = 'test-key') {
+export function memoryCityBus(mode: TrackingMode, key: string | undefined = 'test-key', kv = timetableKv()) {
   const db = new DatabaseSync(':memory:');
   const sql = {
     exec: (query: string, ...bindings: SQLInputValue[]) => {
@@ -209,7 +209,7 @@ export function memoryCityBus(mode: TrackingMode, key: string | undefined = 'tes
         throw error;
       }
     },
-    { key, kv: timetableKv(), mode },
+    { key, kv, mode },
   );
   return { live, db };
 }
