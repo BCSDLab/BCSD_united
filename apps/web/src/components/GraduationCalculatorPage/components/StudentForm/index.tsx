@@ -10,7 +10,7 @@ import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
 
 import styles from './StudentForm.module.scss';
 
-function StudentForm() {
+function StudentForm({ onSaved }: { onSaved: () => void }) {
   const logger = useLogger();
   const isLoggedIn = useIsLoggedIn();
   const { data: academicInfo } = useSuspenseQuery(authQueries.userAcademicInfo(isLoggedIn));
@@ -43,7 +43,7 @@ function StudentForm() {
     setMajor('');
   };
 
-  const { mutate: updateAcademicInfo } = useUpdateAcademicInfo();
+  const { mutate: updateAcademicInfo } = useUpdateAcademicInfo(onSaved);
 
   const onSubmitForm = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
