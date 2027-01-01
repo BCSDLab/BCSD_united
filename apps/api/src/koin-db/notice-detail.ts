@@ -102,8 +102,14 @@ async function resolveContent(
     if (!object || object.size > MAX_CONTENT_BYTES) throw new Error('Notice content unavailable');
     return boundedText(new Response(object.body));
   }
-  if (LEGACY_CONTENT.test(trimmed))
-    return boundedText(await fetch(trimmed, { redirect: 'error', signal: AbortSignal.timeout(5_000) }));
+  if (LEGACY_CONTENT.test(trimmed)) {
+    const response = await fetch(trimmed, { redirect: 'manual', signal: AbortSignal.timeout(5_000) });
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      throw new Error(`Legacy notice body: HTTP ${response.status}`);
+    }
+    return boundedText(response);
+  }
   // Other URLs are never fetched. Inline HTML is returned exactly as stored by Java.
   return content;
 }

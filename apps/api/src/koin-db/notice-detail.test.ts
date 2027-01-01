@@ -238,6 +238,11 @@ test('legacy static content is bounded and only trusted URLs are fetched', async
   assert.equal((await jsonDetail(f.detail(100))).content, `${url}?unsafe=1`);
   assert.equal(fetches.mock.callCount(), 1);
   f.sqlite.prepare('UPDATE notice_articles SET content=? WHERE id=100').run(url);
+  fetches.mock.mockImplementation(async (_input, init) => {
+    assert.equal(init?.redirect, 'manual');
+    return Response.redirect('https://example.org/untrusted', 302);
+  });
+  await assert.rejects(f.detail(100), /HTTP 302/);
   fetches.mock.mockImplementation(async () => new Response('x'.repeat(4 * 1024 * 1024 + 1)));
   await assert.rejects(f.detail(100), /too large/);
 });
