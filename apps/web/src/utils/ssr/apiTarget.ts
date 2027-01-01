@@ -60,6 +60,8 @@ export function forwardedApiHeaders(request: Request): Headers {
 
 // 직접 연결은 nginx에서 이미 전환한 읽기 전용 경로의 부분집합이다. 상세의 조회수·검색어 기록은 제외한다.
 const PUBLIC_LIST = /^\?boardId=(?:[4-9]|12|13)&page=(?:[1-9]\d?|100)&limit=(?:[1-9]|[1-4]\d|50)$/;
+const PUBLIC_HEADER_TIMEOUT_MS = 5_000;
+// 허용 헤더와 Accept는 apps/api/src/koin-db/public-reads.ts의 ordinaryHeader·anonymousJsonRead와 함께 변경한다.
 const PUBLIC_HEADERS =
   /^(?:accept(?:-encoding|-language)?|connection|host|origin|referer|user-agent|priority|sec-(?:fetch|ch-ua)(?:-[\w-]+)?|cf-(?:connecting-ip|ipcountry|ray|visitor)|cdn-loop|x-(?:real-ip|forwarded-(?:for|proto|host|port)))$/i;
 
@@ -105,13 +107,20 @@ function anonymousJson(request: Request) {
 }
 
 async function fetchPublic(service: Fetcher, request: Request) {
+  request.signal.throwIfAborted();
+  // nginx와 같은 5초 내에 응답 헤더가 와야 한다. 대체 요청과 이미 받은 본문에는 이 제한을 적용하지 않는다.
+  const deadline = new AbortController();
+  const signal = AbortSignal.any([request.signal, deadline.signal]);
+  const timer = setTimeout(() => deadline.abort(), PUBLIC_HEADER_TIMEOUT_MS);
   let result: Response;
   try {
-    result = await service.fetch(request);
+    result = await service.fetch(request, { signal });
   } catch (error) {
     if (request.signal.aborted) throw error;
 
     return fetch(request);
+  } finally {
+    clearTimeout(timer);
   }
   if (result.status >= 500) {
     // 오류 본문은 이미 끊겼거나 취소가 지연될 수 있다. 정리 결과와 HTTP 대체 요청을 분리한다.

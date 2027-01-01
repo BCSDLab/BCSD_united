@@ -25,7 +25,7 @@ test('웹 서비스 바인딩은 운영 익명 공개 조회만 처리하고 쓰
   let fail: 'none' | 'error' | 'abort' | 'brokenBody' | 'lateCancel' | 'abortedResponse' = 'none';
   const cancellation = Promise.withResolvers<void>();
   let code = 200;
-  const controller = new AbortController();
+  let controller = new AbortController();
   const direct = t.mock.fn(async (r: Request) => {
     if (fail === 'brokenBody') {
       return new Response(
@@ -77,8 +77,11 @@ test('웹 서비스 바인딩은 운영 익명 공개 조회만 처리하고 쓰
   const ssr = await fetchApiRequest(new Request(`${main}/weather`, { headers: { Origin: 'https://koreatech.in' } }));
   assert.deepEqual(await ssr.json(), { resource: '/weather' });
   assert.equal(http.mock.callCount(), 0);
+  const json = await proxy('/weather', { Accept: 'application/json, text/plain, */*', 'Accept-Language': 'ko' });
+  assert.equal(json.headers.get('X-Koin-Transport'), 'service');
   const sent = direct.mock.callCount();
   for (const h of [
+    'Accept',
     'Cookie',
     'Authorization',
     'If-None-Match',
@@ -136,11 +139,58 @@ test('웹 서비스 바인딩은 운영 익명 공개 조회만 처리하고 쓰
     name: 'AbortError',
   });
   fail = 'abort';
+  controller = new AbortController();
   await assert.rejects(
     fetchApiRequest(new Request(`${main}/weather`, { signal: controller.signal })),
     /binding unavailable/,
   );
   assert.equal(http.mock.callCount(), before + 4);
+
+  await t.test('5초 동안 헤더가 없으면 바인딩만 중단하고 같은 HTTP 요청을 한 번 보낸다', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const signals: AbortSignal[] = [];
+    env.KOIN_PUBLIC_API = {
+      fetch: (_: Request, { signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
+        const { promise, reject } = Promise.withResolvers<Response>();
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        return promise;
+      },
+    };
+    const previous = http.mock.callCount();
+    const req = new Request(`${main}/dinings?date=270101`);
+    const pending = fetchApiRequest(req);
+    t.mock.timers.tick(4_999);
+    assert.equal(signals[0].aborted, false);
+    assert.equal(http.mock.callCount(), previous);
+    t.mock.timers.tick(1);
+    assert.deepEqual(await (await pending).json(), { path: req.url, method: 'GET' });
+    assert.equal(signals[0].aborted, true);
+    assert.equal(req.signal.aborted, false);
+    assert.equal(http.mock.callCount(), previous + 1);
+
+    const caller = new AbortController();
+    const cancelled = new Request(`${main}/weather`, { signal: caller.signal });
+    const reading = fetchApiRequest(cancelled);
+    caller.abort();
+    await assert.rejects(reading, { name: 'AbortError' });
+    await assert.rejects(fetchApiRequest(cancelled), { name: 'AbortError' });
+    t.mock.timers.tick(5_000);
+    assert.equal(signals.length, 2);
+    assert.equal(http.mock.callCount(), previous + 1);
+
+    env.KOIN_PUBLIC_API = {
+      fetch: async (_: Request, { signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
+        return Response.json({ ok: true });
+      },
+    };
+    const ready = await fetchApiRequest(req);
+    t.mock.timers.tick(5_000);
+    assert.equal(signals[2].aborted, false);
+    assert.deepEqual(await ready.json(), { ok: true });
+  });
+
   Object.assign(env, { KOIN_API: { fetch: async () => Response.json({ source: 'local' }) } });
   assert.deepEqual(await (await proxy('/weather')).json(), { source: 'local' });
 });
