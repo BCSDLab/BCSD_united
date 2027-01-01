@@ -16,6 +16,7 @@ import { tickCityBus } from '@api/koin-db/city-bus-realtime';
 import { syncDepartments } from '@api/koin-db/depts';
 import gateway from '@api/koin-db/gateway';
 import { syncDiningCache } from '@api/koin-db/dining';
+import { syncWeather } from '@api/koin-db/weather';
 import type { Bindings } from '@api/runtime';
 
 // Worker 진입 핸들러. Durable Object 클래스 export는 index.ts가 맡는다(cloudflare:workers 의존 분리, Node 테스트 가능).
@@ -75,6 +76,7 @@ const worker: ExportedHandler<Bindings, Job> = {
         syncDiningCache(env, new Date(event.scheduledTime)),
         tickCityBus(env, event.scheduledTime),
         syncDepartments(env, event.scheduledTime),
+        syncWeather(env, event.scheduledTime),
       ]);
       const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
       if (failures.length) throw new AggregateError(failures, 'Scheduled KOIN DB work failed');

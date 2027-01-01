@@ -99,7 +99,120 @@ test('leading zeros map to the canonical number like Java Long', async () => {
   const { bindings, store } = env({ [cityBusKey(400, '병천3리')]: snapshot(400, '병천3리', [['06:00']]) });
   const body = await served(await readCityBusTimetable(bindings, query('0400', '병천3리')));
   assert.equal(body.bus_info.number, 400);
-  assert.deepEqual(store.reads, ['bus:city:v1:400:병천3리']);
+  assert.deepEqual(store.reads, ['koin:bus:city:v2', 'bus:city:v1:400:병천3리']);
+});
+
+function complete() {
+  const updatedAt = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+  return (
+    [
+      [400, '병천3리', '06:00'],
+      [400, '종합터미널', '23:58'],
+      [402, '황사동', '06:05'],
+      [402, '종합터미널', '07:10'],
+      [405, '유관순열사사적지', '06:10'],
+      [405, '종합터미널', '06:25'],
+    ] as const
+  ).map(([number, direction, departure]) => ({
+    schemaVersion: 1,
+    kind: 'city_bus',
+    busNumber: number,
+    direction,
+    updatedAt,
+    records: DAYS.map((dayOfWeek, index) => ({
+      dayOfWeek,
+      departInfo: index === 0 ? [departure] : index === 1 ? ['00:10'] : [],
+    })),
+  }));
+}
+
+test('a complete fresh six-route snapshot wins without fetching the Pi key and retains all direction offsets', async () => {
+  const newData = complete();
+  for (const item of newData) {
+    const { bindings, store } = env({
+      'koin:bus:city:v2': newData,
+      [cityBusKey(item.busNumber, item.direction)]: snapshot(item.busNumber, item.direction, [['12:00']]),
+    });
+    const response = await readCityBusTimetable(bindings, query(String(item.busNumber), item.direction));
+    const body = await served(response);
+    assert.deepEqual(store.reads, ['koin:bus:city:v2']);
+    assert.equal(body.bus_info.number, item.busNumber);
+    assert.deepEqual(
+      [body.bus_info.depart_node, body.bus_info.arrival_node],
+      item.direction === '종합터미널' ? ['코리아텍', '천안 터미널'] : ['천안 터미널', '코리아텍'],
+    );
+    const offset = item.direction === '종합터미널' ? ({ 400: 6, 402: 13, 405: 7 } as const)[item.busNumber] : 0;
+    const minute =
+      (Number(item.records[0]!.departInfo[0]!.slice(0, 2)) * 60 +
+        Number(item.records[0]!.departInfo[0]!.slice(3)) +
+        offset) %
+      1440;
+    assert.deepEqual(
+      body.bus_timetables.map((record) => record.day_of_week),
+      DAYS,
+    );
+    assert.deepEqual(body.bus_timetables[0]!.depart_info, [
+      `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`,
+    ]);
+    assert.deepEqual(body.bus_timetables[1]!.depart_info, [
+      `${String(Math.floor((10 + offset) / 60)).padStart(2, '0')}:${String((10 + offset) % 60).padStart(2, '0')}`,
+    ]);
+    assert.deepEqual(
+      body.bus_timetables.slice(2).map((record) => record.depart_info),
+      [[], []],
+    );
+  }
+});
+
+test('incomplete, stale, mismatched or damaged new snapshots fall back to Pi; invalid Pi defers to Java', async () => {
+  const good = complete();
+  const corrupt = [
+    null,
+    good.slice(0, 5),
+    [...good.slice(0, 5), good[0]],
+    good.map((item, index) => (index === 0 ? { ...item, updatedAt: '2020-01-01 00:00:00' } : item)),
+    good.map((item) => ({ ...item, updatedAt: '2020-01-01 00:00:00' })),
+    good.map((item, index) => (index === 0 ? { ...item, records: item.records.slice(0, 3) } : item)),
+    good.map((item, index) => (index === 0 ? { ...item, direction: 'unknown' } : item)),
+    good.map((item, index) =>
+      index === 0
+        ? { ...item, records: item.records.map((record, i) => (i === 0 ? { ...record, departInfo: [] } : record)) }
+        : item,
+    ),
+    good.map((item, index) =>
+      index === 5
+        ? {
+            ...item,
+            records: item.records.map((record, i) => (i === 3 ? { ...record, departInfo: ['24:10'] } : record)),
+          }
+        : item,
+    ),
+  ];
+  const key = cityBusKey(400, '병천3리');
+  for (const value of corrupt) {
+    const { bindings, store } = env({ 'koin:bus:city:v2': value, [key]: snapshot(400, '병천3리', [['12:00']]) });
+    const body = await served(await readCityBusTimetable(bindings, query('400', '병천3리')));
+    assert.deepEqual(body.bus_timetables[0]!.depart_info, ['12:00']);
+    assert.deepEqual(store.reads, ['koin:bus:city:v2', key]);
+    const invalidPi = env({ 'koin:bus:city:v2': value, [key]: { wrong: true } });
+    assert.equal(await readCityBusTimetable(invalidPi.bindings, query('400', '병천3리')), null);
+  }
+});
+
+test('a failure reading only the new key retains the Pi fallback', async () => {
+  const old = snapshot(402, '황사동', [['06:05']]);
+  const reads: string[] = [];
+  const { bindings } = env({});
+  bindings.BATCH_KV = {
+    get: async (key: string) => {
+      reads.push(key);
+      if (key === 'koin:bus:city:v2') throw new Error('new key unavailable');
+      return old;
+    },
+  } as unknown as KVNamespace;
+  const body = await served(await readCityBusTimetable(bindings, query('402', '황사동')));
+  assert.deepEqual(body.bus_timetables[0]!.depart_info, ['06:05']);
+  assert.deepEqual(reads, ['koin:bus:city:v2', cityBusKey(402, '황사동')]);
 });
 
 test('noncanonical parameters, KV misses, KV errors and invalid snapshots defer to Java', async () => {

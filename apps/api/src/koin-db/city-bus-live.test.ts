@@ -28,6 +28,40 @@ const rows = (db: DatabaseSync, query: string) =>
     .all()
     .map((row) => ({ ...row }));
 
+test('daily tracking window uses the complete fresh batch before stale Pi keys', async (t) => {
+  mockTago(t);
+  t.mock.method(Date, 'now', () => NOW);
+  const updatedAt = new Date(NOW + 9 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+  const complete = (
+    [
+      [400, '병천3리'],
+      [400, '종합터미널'],
+      [402, '황사동'],
+      [402, '종합터미널'],
+      [405, '유관순열사사적지'],
+      [405, '종합터미널'],
+    ] as const
+  ).map(([busNumber, direction]) => ({
+    schemaVersion: 1,
+    kind: 'city_bus',
+    busNumber,
+    direction,
+    updatedAt,
+    records: ['평일', '주말', '공휴일', '임시'].map((dayOfWeek) => ({
+      dayOfWeek,
+      departInfo: ['03:40', '23:59'],
+    })),
+  }));
+  const kv = { get: async (key: string) => (key === 'koin:bus:city:v2' ? complete : null) } as unknown as KVNamespace;
+  const { live, db } = memoryCityBus('off', 'test-key', kv);
+  try {
+    await live.tick(NOW);
+    assert.deepEqual(live.routes()?.window, { start: 205, end: 1559 });
+  } finally {
+    db.close();
+  }
+});
+
 test('tracking mode defaults to location and accepts arrival/off', () => {
   assert.equal(trackingMode(undefined), 'location');
   assert.equal(trackingMode('arrival'), 'arrival');
