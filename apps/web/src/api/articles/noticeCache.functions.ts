@@ -12,6 +12,8 @@ const noticeRequest = z.object({
   bodyVersion: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
+export type NoticeCacheRequest = z.infer<typeof noticeRequest>;
+
 export const getNoticeCache = createServerFn({ method: 'GET' })
   .validator(noticeRequest)
   .handler(({ data }) => readNoticeCache(env.DB, data));

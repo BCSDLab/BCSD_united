@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { z } from 'zod';
-import { dailyRequest, modelRequest, monthKey, type TokenUsage } from './contract';
+import { dailyRequest, isDailyDue, modelRequest, monthKey, type TokenUsage } from './contract';
 import { complete } from './luna';
 import { PosterError } from './poster';
 
@@ -129,19 +129,34 @@ async function run() {
     if (!response.ok) throw new Error(`${path} returned ${response.status}`);
     return response.json<unknown>();
   };
-  if (process.argv[2] === '--status' || process.argv[2] === '--metrics') {
+  const metrics = async () => {
     const current = state.parse(await request('state'));
-    if (process.argv[2] === '--metrics') await exportMetrics(current);
+    if (process.argv[2] !== '--status') await exportMetrics(current);
     console.log(JSON.stringify(current));
-    return;
-  }
-  const month =
-    process.argv[2] === '--backfill' && process.argv.length === 4 ? monthKey.parse(process.argv[3]) : undefined;
-  if (!month && process.argv.length !== 2) throw new Error('Usage: run [--status | --metrics | --backfill YYYY-MM]');
+  };
+  if (process.argv.length === 3 && (process.argv[2] === '--status' || process.argv[2] === '--metrics'))
+    return metrics();
+  await runQueue(process.argv.slice(2), request, (month, daily) => execute(token, month, daily), metrics);
+}
+
+export async function runQueue(
+  args: string[],
+  request: (path: string) => Promise<unknown>,
+  executeJob: (month?: string, daily?: z.infer<typeof dailyRequest>) => Promise<{ status: string }>,
+  metrics: () => Promise<void>,
+) {
+  const [mode] = args;
+  const month = mode === '--backfill' && args.length === 2 ? monthKey.parse(args[1]) : undefined;
+  if (!month && (args.length !== 1 || (mode !== '--notices' && mode !== '--daily')))
+    throw new Error('Usage: run --notices | --daily | --status | --metrics | --backfill YYYY-MM');
   let daily: z.infer<typeof dailyRequest> | null = null;
   if (month) {
     console.log(JSON.stringify(await request(`backfill/${month}`)));
+  } else if (mode === '--notices') {
+    const { pending } = z.strictObject({ pending: z.boolean() }).parse(await request('updates'));
+    if (!pending) return;
   } else {
+    if (!isDailyDue(Date.now())) throw new Error('Daily news is not due before 18:30 KST');
     const syncResult = z.object({ nextPage: z.int().positive().nullable(), daily: dailyRequest.nullable() });
     let page = 1;
     let recovered = false;
@@ -161,7 +176,7 @@ async function run() {
   let attempts = 0;
   const work = async () => {
     while (attempts++ < limit) {
-      const result = await execute(token, month);
+      const result = await executeJob(month);
       if (result.status === 'idle') return;
       console.log(JSON.stringify(result));
     }
@@ -171,21 +186,20 @@ async function run() {
     for (const result of results) if (result.status === 'rejected') throw result.reason;
     if (daily) {
       if (attempts > limit) throw new Error('Incomplete daily notice queue');
-      const result = await execute(token, undefined, daily);
+      const result = await executeJob(undefined, daily);
       console.log(JSON.stringify(result));
       if (result.status === 'FAILED') throw new Error('Daily notice publication failed');
     }
   } finally {
-    const current = state.parse(await request('state'));
-    await exportMetrics(current);
-    console.log(JSON.stringify(current));
+    await metrics();
   }
 }
 
-run().catch((error: unknown) => {
-  console.error(
-    'Notice job failed:',
-    error instanceof z.ZodError ? 'invalid protocol' : error instanceof Error ? error.message : 'unknown error',
-  );
-  process.exitCode = 1;
-});
+if (import.meta.main)
+  run().catch((error: unknown) => {
+    console.error(
+      'Notice job failed:',
+      error instanceof z.ZodError ? 'invalid protocol' : error instanceof Error ? error.message : 'unknown error',
+    );
+    process.exitCode = 1;
+  });

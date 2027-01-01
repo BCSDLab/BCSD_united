@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { acceptBatch, collectedViews } from './batch';
 import {
   dailyRequest,
+  isDailyDue,
   koreanDate,
   MODEL,
   modelRequest,
@@ -13,11 +14,13 @@ import {
 import { checkRetainedEdition, publishDaily } from './daily';
 import { EnglishValidationError, prepareEnglish, translateEnglish } from './english';
 import { readNoticeSource } from './feed';
+import { discoverNotices } from './inbox';
 import { monthlyNotices, processNotice } from './jobs';
 import { PosterError, transcribePosters } from './poster';
 import {
   claimNext,
   finish,
+  hasPendingNotice,
   keepTranslation,
   markTranslationChanged,
   refreshFeed,
@@ -204,7 +207,7 @@ function execute(db: D1Database, month: string | null, daily: boolean) {
 export default {
   async fetch(request: Request, env: NoticeSummaryEnv): Promise<Response> {
     const url = new URL(request.url);
-    const batch = url.pathname === '/batch';
+    const batch = url.pathname === '/batch' || url.pathname === '/ingest';
     const token = batch ? env.NOTICE_BATCH_TOKEN : env.NOTICE_EXECUTOR_TOKEN;
     const authorization = Buffer.from(request.headers.get('Authorization') ?? '');
     const expected = Buffer.from(`Bearer ${token}`);
@@ -228,11 +231,23 @@ export default {
       (action === 'execute' || (action === 'daily' && !month)) &&
       request.method === 'GET' &&
       request.headers.get('Upgrade')?.toLowerCase() === 'websocket'
-    )
+    ) {
+      if (action === 'daily' && !isDailyDue(Date.now())) return reply({ error: 'daily-not-due' }, 409);
       return execute(env.DB, month ?? null, action === 'daily');
+    }
     if (request.method !== 'POST') return reply({ error: 'not-found' }, 404);
     const now = Date.now();
     if (action === 'state' && !month) return reply(await state(env.DB, now));
+    if (action === 'updates' && !month) {
+      try {
+        await discoverNotices(env.DB, now);
+      } catch (error) {
+        // 공개 목록에 장애가 나도 이미 등록한 공지와 재시도는 계속 처리한다.
+        if (!(error instanceof Error && error.message.startsWith('KOIN source'))) throw error;
+        console.error({ event: 'notice-discovery-failed', error: error.message });
+      }
+      return reply({ pending: await hasPendingNotice(env.DB, Date.now()) });
+    }
     if (action === 'sync' && !month) {
       const finished = await env.DB.prepare(
         'SELECT max(finished_at) AS finished FROM notice_batch WHERE finished_at<=?',
