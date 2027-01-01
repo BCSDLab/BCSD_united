@@ -2,10 +2,20 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
-test('web server handles canonical origins and Apple Universal Links before SSR', async (t) => {
-  const key = '.well-known/apple-app-site-association';
+test('web server handles canonical origins and mobile app links before SSR', async (t) => {
+  const appleKey = '.well-known/apple-app-site-association';
+  const androidKey = '.well-known/assetlinks.json';
   const association = { applinks: { details: [{ components: [{ '/': '*/lost-item*' }] }] } };
-  const files = new Map([[key, association]]);
+  const statements = [
+    {
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: { namespace: 'android_app', package_name: 'in.koreatech.koin.dev' },
+    },
+  ];
+  const files = new Map<string, unknown>([
+    [appleKey, association],
+    [androidKey, statements],
+  ]);
   const metadata = { httpEtag: '"aasa"' };
   const env = {
     KOIN_ENVIRONMENT: 'preview',
@@ -55,34 +65,47 @@ test('web server handles canonical origins and Apple Universal Links before SSR'
     assert.equal(response.status, 200);
   }
 
-  await t.test('both app domains serve the extensionless JSON directly, without SSR or a redirect', async () => {
-    for (const host of ['koreatech.in', 'stage.koreatech.in']) {
-      const url = `https://${host}/${key}`;
-      const response = await server.fetch(new Request(url));
-      assert.equal(response.status, 200);
-      assert.equal(response.headers.get('Content-Type'), 'application/json');
-      assert.equal(response.headers.get('Cache-Control'), 'public, max-age=300');
-      assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow');
-      assert.deepEqual(await response.json(), association);
+  for (const [key, expected] of files) {
+    await t.test(`${key} serves only its own JSON directly, without SSR or a redirect`, async () => {
+      for (const host of ['koreatech.in', 'stage.koreatech.in']) {
+        const url = `https://${host}/${key}`;
+        const response = await server.fetch(new Request(url));
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('Content-Type'), 'application/json');
+        assert.equal(response.headers.get('Cache-Control'), 'public, max-age=300');
+        assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+        assert.deepEqual(await response.json(), expected);
 
-      const head = await server.fetch(new Request(url, { method: 'HEAD' }));
-      assert.equal(head.status, 200);
-      assert.equal(head.headers.get('Content-Type'), 'application/json');
-      assert.equal(head.headers.get('X-Robots-Tag'), 'noindex, nofollow');
-      assert.equal(head.headers.get('ETag'), response.headers.get('ETag'));
-      assert.equal(head.body, null);
-    }
+        const head = await server.fetch(new Request(url, { method: 'HEAD' }));
+        assert.equal(head.status, 200);
+        assert.equal(head.headers.get('Content-Type'), 'application/json');
+        assert.equal(head.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+        assert.equal(head.headers.get('ETag'), response.headers.get('ETag'));
+        assert.equal(head.body, null);
+
+        const put = await server.fetch(new Request(url, { method: 'PUT' }));
+        assert.equal(put.status, 405);
+        assert.equal(put.headers.get('Allow'), 'GET, HEAD');
+      }
+    });
+  }
+
+  await t.test('other well-known objects are not exposed', async () => {
+    files.set('.well-known/private.json', { private: true });
+    const response = await server.fetch(new Request('https://stage.koreatech.in/.well-known/private.json'));
+    assert.equal(response.body, null);
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
   });
 
-  await t.test('the association is read-only and missing data never becomes a cached HTML response', async () => {
-    const url = `https://koreatech.in/${key}`;
-    const put = await server.fetch(new Request(url, { method: 'PUT' }));
-    assert.equal(put.status, 405);
-    assert.equal(put.headers.get('Allow'), 'GET, HEAD');
-
-    files.clear();
-    const missing = await server.fetch(new Request(url));
-    assert.equal(missing.status, 503);
+  await t.test('an unconfigured Android preview never falls back to the Apple association', async () => {
+    files.delete(androidKey);
+    const missing = await server.fetch(new Request(`https://stage.koreatech.in/${androidKey}`));
+    assert.equal(missing.status, 404);
     assert.equal(missing.headers.get('Cache-Control'), 'no-store');
+
+    files.delete(appleKey);
+    const unavailable = await server.fetch(new Request(`https://stage.koreatech.in/${appleKey}`));
+    assert.equal(unavailable.status, 503);
+    assert.equal(unavailable.headers.get('Cache-Control'), 'no-store');
   });
 });
