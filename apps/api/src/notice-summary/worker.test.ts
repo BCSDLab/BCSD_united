@@ -525,6 +525,41 @@ test('public image-only notices use measured transcription for both the Korean s
   assert.equal(sqlite.prepare('SELECT sum(total_tokens) AS n FROM notice_ai_usage').get()!.n, 360);
 });
 
+test('a closed notice replaces cached and upstream invitations, then reuses the corrected result', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const title = '[마감] 교육 신청';
+  const notice = { ...item(42), title };
+  const existing = [{ icon: 'x', text: '교육을 신청해 주세요.' }];
+  const load = async () => ({ ...(await source()), title, existing });
+  const { fingerprint, version, bodyVersion } = await load();
+  await sync(db, [notice], now, 0);
+  sqlite
+    .prepare(`UPDATE notice_summaries SET status='SUCCESS',source_fingerprint=?,summary_json=?`)
+    .run(fingerprint, JSON.stringify(existing));
+  sqlite
+    .prepare(
+      `UPDATE notice_translations SET status='SUCCESS',title_en='Closed',source_version=?,body_version=?,source_fingerprint=?`,
+    )
+    .run(version, bodyVersion, fingerprint);
+  const corrected = await executeOne(
+    db,
+    null,
+    async (prompt, record) => {
+      record(usage);
+      if (prompt.user.includes('texts'))
+        return JSON.stringify(['Registration is closed.', 'Please register for the course.']);
+      return JSON.stringify({ items: [{ icon_key: 'NOTICE', text: '교육 신청이 마감되었습니다.' }] });
+    },
+    load,
+  );
+  assert.equal(corrected.status, 'SUCCESS');
+  const stored = sqlite.prepare('SELECT summary_json FROM notice_summaries WHERE article_id=42').get()!;
+  assert.equal(JSON.parse(String(stored.summary_json))[0].text, '교육 신청이 마감되었습니다.');
+  await sync(db, [notice], now + 1, 42, true);
+  const verified = await executeOne(db, '2026-12', async () => assert.fail('corrected notice billed twice'), load);
+  assert.equal(verified.status, 'SUCCESS');
+});
+
 test('a real upstream summary is reused; a missing version never publishes an unpinned translation', async (t) => {
   const { db, sqlite } = fixture(t);
   await sync(db, [item(42)], now, 0);

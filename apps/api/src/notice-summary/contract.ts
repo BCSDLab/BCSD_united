@@ -1,5 +1,5 @@
+import { posterUrl } from '@koin/notice-source';
 import { z } from 'zod';
-import { posterUrl } from './poster';
 
 export const MODEL = 'openai-codex/gpt-6-luna';
 export const BATCH_SIZE = 5;

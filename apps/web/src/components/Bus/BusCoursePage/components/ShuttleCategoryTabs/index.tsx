@@ -1,5 +1,12 @@
 import { cn } from '@bcsdlab/utils';
 
+import {
+  LAST_SHUTTLE_ROUTE,
+  lastShuttleSelection,
+  SHUTTLE_CATEGORIES,
+} from 'components/Bus/BusCoursePage/recentTimetable';
+import { isomorphicLocalStorage } from 'utils/ts/env';
+
 import styles from './ShuttleCategoryTabs.module.scss';
 
 interface ShuttleCategoryTabsProps {
@@ -7,12 +14,10 @@ interface ShuttleCategoryTabsProps {
   onChange: (v: string) => void;
 }
 
-const courseCategory = ['전체', '주중노선', '주말노선', '순환노선'];
-
 export function ShuttleCategoryTabs({ category, onChange }: ShuttleCategoryTabsProps) {
   return (
     <div className={styles['course-category']}>
-      {courseCategory.map((value) => (
+      {SHUTTLE_CATEGORIES.map((value) => (
         <button
           key={value}
           className={cn({
@@ -20,7 +25,11 @@ export function ShuttleCategoryTabs({ category, onChange }: ShuttleCategoryTabsP
             [styles['course-category__button--selected']]: value === category,
           })}
           type="button"
-          onClick={() => onChange(value)}
+          aria-pressed={value === category}
+          onClick={() => {
+            isomorphicLocalStorage.setJSONItem(LAST_SHUTTLE_ROUTE, { ...lastShuttleSelection(), category: value });
+            onChange(value);
+          }}
         >
           {value}
         </button>

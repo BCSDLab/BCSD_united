@@ -1,26 +1,9 @@
+import { posterUrl } from '@koin/notice-source';
 import { z } from 'zod';
 import type { Inference, TokenUsage } from './contract';
 
 const MAX_BYTES = 2_500_000;
 const transcription = z.strictObject({ lines: z.array(z.string().trim().min(1).max(1800)).max(180) });
-
-/** Only the public portal's inline-image operation. User links, downloads and other hosts are never fetched. */
-export function posterUrl(raw: string): string | null {
-  if (raw.length > 2048 || !raw.startsWith('https://portal.koreatech.ac.kr/ctt/bb/bulletin?')) return null;
-  const url = new URL(raw);
-  const q = url.searchParams;
-  if (
-    url.hash ||
-    q.size !== 4 ||
-    q.get('a') !== 'id' ||
-    !/^\d+$/.test(q.get('b') ?? '') ||
-    !/^\d+$/.test(q.get('p') ?? '')
-  )
-    return null;
-  const name = q.get('fn') ?? '';
-  if (!/^[^/\\\p{Cc}]+\.(?:jpe?g|png)$/iu.test(name) || /%(?:2f|5c)/i.test(name)) return null;
-  return url.href;
-}
 
 export class PosterError extends Error {}
 

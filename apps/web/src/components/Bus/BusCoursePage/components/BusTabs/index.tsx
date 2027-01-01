@@ -1,18 +1,15 @@
+import { useEffect } from 'react';
 import { cn } from '@bcsdlab/utils';
 import { useRouter, useLocation } from '@tanstack/react-router';
 
+import { BUS_TAB_ROUTES, LAST_TIMETABLE_TAB } from 'components/Bus/BusCoursePage/recentTimetable';
 import BusNotice from 'components/Bus/BusNotice';
 import { BUS_TYPES } from 'static/bus';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
+import { isomorphicLocalStorage } from 'utils/ts/env';
 
 import styles from './BusTabs.module.scss';
-
-const BUS_TAB_ROUTES: Record<(typeof BUS_TYPES)[number]['key'], string> = {
-  shuttle: ROUTES.BusCourseShuttle(),
-  express: ROUTES.BusCourseExpress(),
-  city: ROUTES.BusCourseCity(),
-};
 
 export default function BusTabs() {
   const router = useRouter();
@@ -22,13 +19,21 @@ export default function BusTabs() {
   const pathParts = routeLocation.pathname.split('/');
   const selectedTab = pathParts[2] ?? 'shuttle';
 
+  useEffect(() => {
+    isomorphicLocalStorage.setItem(LAST_TIMETABLE_TAB, selectedTab);
+  }, [selectedTab]);
+
   const onClickBusTab = (type: (typeof BUS_TYPES)[number]) => {
     logger.actionEventClick({
       event_name: 'DA1',
       event_label: 'bus__bus_timetable__filter__bus_type__click',
       value: type.tabValue,
     });
-    router.navigate({ href: BUS_TAB_ROUTES[type.key], replace: true });
+    if (type.key === 'shuttle' && selectedTab !== 'shuttle') {
+      router.navigate({ to: ROUTES.BusTimetable(), search: { tab: 'shuttle' }, replace: true });
+    } else {
+      router.navigate({ href: BUS_TAB_ROUTES[type.key], replace: true });
+    }
   };
 
   return (
