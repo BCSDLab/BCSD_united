@@ -81,6 +81,13 @@ test('list includes pinned posts, deduplicates identical rows, rejects missing/c
   assert.throws(() => parseList(5, list(6, sixty(6))), /board/);
 });
 
+test('collector preserves cancellation semantics instead of turning old applications into active instructions', () => {
+  const body = '<p><strike onclick="bad()">지금 신청</strike><s>3명</s><del>내일</del></p>';
+  const notice = parseDetail(5, 2400, detail(5, 2400, { body }));
+  assert.match(notice.content, /<strike>지금 신청<\/strike><s>3명<\/s><del>내일<\/del>/);
+  assert.doesNotMatch(notice.content, /onclick/);
+});
+
 test('detail keeps Korean metadata, canonical attachments, and readable safe rich HTML', () => {
   const attachment = `<ul id="tx_attach_list"><li><dl><dt class="tx-name"><a href="/ctt/bb/bulletin?b=14&amp;p=2400&amp;a=fd&amp;fs=2">신청서.hwp(29 KB)</a><a href="/ctt/bb/bulletin?b=14&amp;p=2400&amp;a=fd&amp;fs=2">다운로드</a></dt></dl></li></ul>`;
   const body = `<table><tbody><tr><td>한글 &amp; 표</td></tr></tbody></table><img src="data:image/png;base64,AABB" onerror="alert(1)"><img src="/upload/a.png"><a href="javascript:alert(1)" onclick="evil()">안전</a><a href="/help">도움</a><script>alert(1)</script><iframe src="https://bad.example">hidden</iframe>`;
@@ -99,13 +106,6 @@ test('detail keeps Korean metadata, canonical attachments, and readable safe ric
   assert.doesNotMatch(result.content, /onerror|onclick|javascript:|alert\(1\)|iframe|<script/);
   assert.equal(parseDetail(6, 2400, detail(6, 2400, { title: '[교외장학] 지원 안내' })).title, '[교외장학] 지원 안내');
   assert.equal(parseDetail(7, 2400, detail(7, 2400, { hit: '1234', title: '학사 안내' })).hit, 1234);
-});
-
-test('collector preserves cancellation semantics instead of turning old applications into active instructions', () => {
-  const body = '<p><strike onclick="bad()">지금 신청</strike><s>3명</s><del>내일</del></p>';
-  const notice = parseDetail(5, 2400, detail(5, 2400, { body }));
-  assert.match(notice.content, /<strike>지금 신청<\/strike><s>3명<\/s><del>내일<\/del>/);
-  assert.doesNotMatch(notice.content, /onclick/);
 });
 
 test('detail rejects wrong identity and invalid attachment file identity', () => {
