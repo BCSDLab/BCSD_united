@@ -16,7 +16,7 @@ import {
   ShopSummary,
 } from './APIDetail';
 
-export const getShopCategories = APIClient.of(StoreCategories);
+export const getShopCategories = () => APIClient.request(new StoreCategories());
 
 export const getShopListV3 = APIClient.of(ShopListV3);
 

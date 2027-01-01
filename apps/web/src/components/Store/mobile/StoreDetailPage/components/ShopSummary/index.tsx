@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
 import type { ShopInfoSummaryResponse } from 'api/storeMobile/entity';
@@ -43,8 +43,8 @@ export default function ShopSummary({
   phone,
 }: ShopSummaryProps) {
   const logger = useLogger();
-  const { data: shopEvents } = useSuspenseQuery(storeMobileQueries.events(String(shopInfoSummary.shop_id)));
-  const latestEvent = shopEvents?.events[0];
+  const { data: shopEvents } = useQuery(storeMobileQueries.events(String(shopInfoSummary.shop_id)));
+  const eventLabel = shopEvents ? (shopEvents.events[0]?.title ?? '아직 이벤트/공지가 없어요') : '이벤트/공지 보기';
 
   const handleShopInfoClick = () => {
     logger.actionEventClick({
@@ -136,7 +136,7 @@ export default function ShopSummary({
           onClick={handleBenefitEntryClick}
         >
           <SpeakerIcon className={styles.icon} />
-          <span className={styles.card__event}>{latestEvent?.title ?? '아직 이벤트/공지가 없어요'}</span>
+          <span className={styles.card__event}>{eventLabel}</span>
           <div className={styles.card__chevron}>
             <ChevronRightIcon fill="#727272" className={styles.icon} />
           </div>

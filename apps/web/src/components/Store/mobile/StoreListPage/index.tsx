@@ -1,6 +1,6 @@
 import { startTransition, useCallback, useEffect, useOptimistic } from 'react';
 import { cn } from '@bcsdlab/utils';
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearch } from '@tanstack/react-router';
 
 import type { ShopCategory } from 'api/storeMobile/entity';
@@ -10,6 +10,7 @@ import CloseIcon from 'assets/svg/Store/close-icon.svg';
 import DownArrowIcon from 'assets/svg/Store/down-arrow-icon.svg';
 import OpenIcon from 'assets/svg/Store/open-icon.svg';
 import PlanetIcon from 'assets/svg/Store/planet-closed-icon.svg';
+import CategoryRetry from 'components/Store/CategoryRetry';
 import BottomModal, {
   BottomModalContent,
   BottomModalFooter,
@@ -47,7 +48,7 @@ export default function StoreListPage() {
   const { category: selectedCategory, sort: selectedSort, filter: selectedFilter } = parseListQuery(optimisticSearch);
   const { sorter, filter } = getListRequestParams(selectedSort, selectedFilter);
 
-  const { data: categories } = useSuspenseQuery(storeMobileQueries.categories());
+  const categories = useQuery(storeMobileQueries.categories());
   // 정렬·필터마다 요청이 다르다. 이전 조건의 목록을 남기지 않고 새 조건의 첫 응답 전까지 스켈레톤을 보인다
   const { data: shopList, isPending: isShopListPending } = useQuery(storeMobileQueries.list(sorter, filter));
 
@@ -58,7 +59,7 @@ export default function StoreListPage() {
   });
 
   const categoryName =
-    categories.shop_categories.find((category) => category.id === selectedCategory)?.name || '전체보기';
+    categories.data?.shop_categories.find((category) => category.id === selectedCategory)?.name || '전체보기';
 
   const replaceQuery = (key: 'category' | 'sort' | 'filter', value: string | null) => {
     const nextQuery = { ...optimisticSearch };
@@ -102,7 +103,7 @@ export default function StoreListPage() {
       value: category.name,
       duration_time: getLoggingTime('selectedCategoryTime'),
       event_category: 'shop_category_click',
-      previous_page: categories.shop_categories.find((item) => item.id === selectedCategory)?.name || '전체보기',
+      previous_page: categoryName,
       current_page: category.name,
     });
 
@@ -134,8 +135,9 @@ export default function StoreListPage() {
           <SearchBar />
         </div>
 
+        {categories.isLoadingError && <CategoryRetry retry={categories.refetch} />}
         <div className={styles.categories}>
-          {categories.shop_categories.map((category) => {
+          {categories.data?.shop_categories.map((category) => {
             const isSelected = selectedCategory === category.id;
 
             return (

@@ -1,3 +1,4 @@
+import 'utils/ts/objectHasOwn';
 import 'sentryClient';
 
 import { startTransition } from 'react';

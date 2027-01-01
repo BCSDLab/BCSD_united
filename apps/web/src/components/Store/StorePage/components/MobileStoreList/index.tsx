@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
 import type { StoreListV2 } from 'api/store/entity';
@@ -25,7 +25,7 @@ export default function MobileStoreList(mobileStoreListProps: MobileStoreListPro
   const logger = useLogger();
 
   const { searchParams } = useParamsHandler();
-  const { data: categories } = useSuspenseQuery(storeQueries.categories());
+  const { data: categories } = useQuery(storeQueries.categories());
   const selectedCategory = Number(searchParams.get('category'));
   const koreanCategory = categories?.shop_categories.find((category) => category.id === selectedCategory)?.name;
 
