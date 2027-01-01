@@ -58,6 +58,10 @@ function scenario(t, mode, fail = '') {
   const env = {
     MODE: mode,
     NOTICES: {
+      async head(key) {
+        const bytes = writes.get(key);
+        return bytes && { size: bytes.length, checksums: { toJSON: () => ({ sha256: hash(bytes) }) } };
+      },
       async put(k, v, opts) {
         if (opts?.sha256) assert.equal(hash(v), opts.sha256);
         writes.set(k, v);
@@ -158,6 +162,89 @@ test('shadow archives all sources and hashes without credentials or any API call
     assert.equal(item.hit, b + 109);
   }
   assert.deepEqual([...s.messages, ...s.approvals, ...s.commits], []);
+});
+
+test('a new run archives its own receipt but never rewrites identical content or attachment slots', async (t) => {
+  const { context, writes } = scenario(t, 'shadow');
+  await runBatch(context);
+  const put = t.mock.method(context.env.NOTICES, 'put');
+  await runBatch({ ...context, instanceId: 'run-b' });
+  assert.deepEqual(
+    put.mock.calls.map((call) => call.arguments[0]).sort(),
+    [5, 6, 7].map((id) => `runs/run-b/${id}.json`),
+  );
+  for (const id of [5, 6, 7]) assert.equal(writes.get(`runs/run-a/${id}.json`), writes.get(`runs/run-b/${id}.json`));
+});
+
+test('same-size slot replacements are saved and unchanged multipart content is compared without a new upload', async (t) => {
+  const file = { name: 'report.pdf', url: 'https://portal.koreatech.ac.kr/ctt/bb/bulletin?b=14&p=90&a=fd&fs=1' };
+  let archived = Buffer.from('before');
+  const writes = [];
+  const bucket = {
+    async head() {
+      return {
+        size: archived.length,
+        etag: 'multipart',
+        checksums: { toJSON: () => ({ sha256: archived.length <= 5 * 1024 * 1024 ? hash(archived) : undefined }) },
+      };
+    },
+    async get() {
+      return { body: new Response(archived).body };
+    },
+    async put(key, data) {
+      archived = Buffer.from(data);
+      writes.push(key);
+    },
+  };
+  let source = Buffer.from('update');
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(source, { headers: { 'Content-Disposition': 'attachment; filename=report.pdf' } }),
+  );
+  await attachment(bucket, 5, 90, file);
+  assert.deepEqual(archived, source);
+  assert.deepEqual(writes, ['attachments/board_5/90/1']);
+  archived = Buffer.alloc(5 * 1024 * 1024 + 1, 3);
+  source = archived;
+  assert.equal((await attachment(bucket, 5, 90, file)).sha256, hash(archived));
+  assert.equal(writes.length, 1);
+  source = Buffer.from('shrunk');
+  await attachment(bucket, 5, 90, file);
+  assert.deepEqual(archived, source);
+});
+
+test('a file changing between a multipart comparison and upload never replaces the old copy', async (t) => {
+  const file = { name: 'poster.pdf', url: 'https://portal.koreatech.ac.kr/ctt/bb/bulletin?b=14&p=90&a=fd&fs=2' };
+  const size = 5 * 1024 * 1024 + 1;
+  const bodies = [Buffer.alloc(size, 1), Buffer.alloc(size, 2)];
+  const actions = [];
+  const bucket = {
+    async head() {
+      return { size, checksums: { toJSON: () => ({}) }, customMetadata: { sha256: hash(Buffer.alloc(size)) } };
+    },
+    async createMultipartUpload() {
+      return {
+        async uploadPart(partNumber) {
+          actions.push('part');
+          return { partNumber };
+        },
+        async abort() {
+          actions.push('abort');
+        },
+        async complete() {
+          actions.push('complete');
+        },
+      };
+    },
+  };
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(bodies.shift(), { headers: { 'Content-Disposition': 'attachment; filename=poster.pdf' } }),
+  );
+  await assert.rejects(attachment(bucket, 5, 90, file), /changed during collection/);
+  assert.deepEqual(actions, ['part', 'abort']);
 });
 
 test('an incomplete file blocks its board and the daily snapshot, not successful boards', async (t) => {
@@ -338,6 +425,9 @@ test('chunked attachments retain exact bytes across 5 MiB boundaries, abort on i
   let completed = 0,
     aborted = 0;
   const bucket = {
+    async head() {
+      return null;
+    },
     async createMultipartUpload() {
       return {
         async uploadPart(partNumber, bytes) {

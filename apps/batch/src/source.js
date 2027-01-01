@@ -75,12 +75,28 @@ export async function article(bucket, board, post) {
   const bytes = new TextEncoder().encode(content);
   if (bytes.byteLength > 4 * MIB) throw new Rejected(`Java content limit exceeded for ${board}:${post}`);
   const contentSha256 = createHash('sha256').update(bytes).digest('hex');
-  await bucket.put(`articles/content/board_${board}/${contentSha256}.txt`, bytes, {
-    sha256: contentSha256,
-    onlyIf: { etagDoesNotMatch: '*' },
-    httpMetadata: { contentType: 'text/plain; charset=utf-8' },
-  });
+  const key = `articles/content/board_${board}/${contentSha256}.txt`;
+  if (!(await bucket.head(key))) {
+    await bucket.put(key, bytes, {
+      sha256: contentSha256,
+      onlyIf: { etagDoesNotMatch: '*' },
+      httpMetadata: { contentType: 'text/plain; charset=utf-8' },
+    });
+  }
   return { post, ...metadata, contentSha256 };
+}
+
+/** @param {ReadableStream<Uint8Array>} body */
+async function fingerprint(body) {
+  const hash = createHash('sha256');
+  let size = 0;
+  for await (const chunk of body) {
+    size += chunk.byteLength;
+    if (size > MAX_FILE) throw new Rejected('Portal attachment too large');
+    hash.update(chunk);
+  }
+  if (!size) throw new Rejected('Empty portal attachment');
+  return { size, sha256: hash.digest('hex') };
 }
 
 /**
@@ -91,6 +107,24 @@ export async function article(bucket, board, post) {
 export async function attachment(bucket, board, post, file) {
   const slot = new URL(file.url).searchParams.get('fs');
   const key = `attachments/board_${board}/${post}/${slot}`;
+  const existing = await bucket.head(key);
+  const storedHash = existing?.checksums.toJSON().sha256;
+  let expected;
+  if (existing && existing.size > PART_SIZE) {
+    // 멀티파트 ETag는 파일 전체의 체크섬이 아니다. 같은 슬롯의 변경 여부를 스트림으로 확인한다.
+    const current = await fingerprint(await download(file.url, true));
+    if (current.size === existing.size) {
+      let digest = storedHash ?? existing.customMetadata?.sha256;
+      if (!digest) {
+        const previous = await bucket.get(key, { onlyIf: { etagMatches: existing.etag } });
+        if (!previous || !('body' in previous)) throw new Error('Attachment changed during comparison');
+        digest = (await fingerprint(previous.body)).sha256;
+      }
+      if (digest === current.sha256) return { ...file, sha256: digest };
+    }
+    // 대용량 파일의 실제 변경 때만 원문을 다시 읽고, 도중에 바뀌면 게시하지 않는다.
+    expected = current.sha256;
+  }
   const body = await download(file.url, true);
   const hash = createHash('sha256');
   const parts = [];
@@ -105,7 +139,7 @@ export async function attachment(bucket, board, post, file) {
       hash.update(chunk);
       for (let offset = 0; offset < chunk.byteLength;) {
         if (used === PART_SIZE) {
-          upload ??= await bucket.createMultipartUpload(key);
+          upload ??= await bucket.createMultipartUpload(key, expected ? { customMetadata: { sha256: expected } } : {});
           parts.push(await upload.uploadPart(parts.length + 1, block));
           used = 0;
         }
@@ -122,11 +156,12 @@ export async function attachment(bucket, board, post, file) {
     }
     if (!size) throw new Rejected('Empty portal attachment');
     const sha256 = hash.digest('hex');
+    if (expected && expected !== sha256) throw new Rejected('Attachment changed during collection');
     const last = block.subarray(0, used);
     if (upload) {
       parts.push(await upload.uploadPart(parts.length + 1, last));
       await upload.complete(parts);
-    } else {
+    } else if (existing?.size !== size || storedHash !== sha256) {
       await bucket.put(key, last, { sha256 });
     }
     return { ...file, sha256 };
