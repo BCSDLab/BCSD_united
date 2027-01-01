@@ -1,8 +1,8 @@
 import { Link, useLocation, useRouter } from '@tanstack/react-router';
 
+import ChevronLeftIcon from 'assets/svg/Login/chevron-left.svg';
 import Logo from 'assets/svg/Login/logo.svg';
 import MobileLogo from 'assets/svg/Login/mobile-logo.svg';
-import Image from 'components/ui/Image';
 import ROUTES from 'static/routes';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 
@@ -16,14 +16,13 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className={styles.template}>
       {routeLocation.pathname === ROUTES.Auth() && (
-        <button type="button" className={styles['template__go-back']} onClick={() => router.history.back()}>
-          <Image
-            className={styles['template__left-arrow-image']}
-            src="https://static.koreatech.in/assets/ic-room/left-arrow.png"
-            alt="go back logo"
-            width={30}
-            height={30}
-          />
+        <button
+          type="button"
+          className={styles['template__go-back']}
+          onClick={() => router.history.back()}
+          aria-label="뒤로가기"
+        >
+          <ChevronLeftIcon aria-hidden="true" focusable="false" />
         </button>
       )}
       <div className={styles.template__content}>

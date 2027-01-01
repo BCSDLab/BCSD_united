@@ -11,6 +11,8 @@ test('image API enforces R2 source boundaries, redirects and cache policy', asyn
   const entries = new Map<string, Response>();
   let opens = 0;
   let writes = 0;
+  const failureLogs: unknown[][] = [];
+  t.mock.method(console, 'error', (...args: unknown[]) => failureLogs.push(args));
   const originalCaches = Object.getOwnPropertyDescriptor(globalThis, 'caches');
   Object.defineProperty(globalThis, 'caches', {
     configurable: true,
@@ -97,6 +99,120 @@ test('image API enforces R2 source boundaries, redirects and cache policy', asyn
   assert.equal((await image(legacy)).status, 200);
   assert.equal(fetched.length, legacyCalls);
   assert.equal(writes, 2);
+
+  await t.test('upstream 404 remains 404 and does not enter the successful image cache', async () => {
+    const source = 'https://static.koreatech.in/not-found.png?signature=private404';
+    upstream.set(source, () => new Response(null, { status: 404 }));
+    const before = { fetched: fetched.length, writes, logs: failureLogs.length };
+    const response = await image(source);
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal((await image(source)).status, 404);
+    assert.equal(fetched.length, before.fetched + 2);
+    assert.equal(writes, before.writes);
+    assert.deepEqual(failureLogs[before.logs], [
+      'image_request_failure',
+      { stage: 'origin', reason: 'upstream_status', originStatus: 404, redirectCount: 0, transformErrorCode: null },
+    ]);
+    assert.equal(JSON.stringify(failureLogs.slice(before.logs)).includes('private404'), false);
+  });
+
+  await t.test('upstream 5xx becomes 502 without caching the failure', async () => {
+    const source = 'https://static.koreatech.in/unavailable.png';
+    upstream.set(source, () => new Response(null, { status: 503 }));
+    const before = { fetched: fetched.length, writes, logs: failureLogs.length };
+    const response = await image(source);
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal((await image(source)).status, 502);
+    assert.equal(fetched.length, before.fetched + 2);
+    assert.equal(writes, before.writes);
+    assert.deepEqual(failureLogs[before.logs], [
+      'image_request_failure',
+      { stage: 'origin', reason: 'upstream_status', originStatus: 503, redirectCount: 0, transformErrorCode: null },
+    ]);
+  });
+
+  await t.test('a redirected origin failure reports the last status and redirect count', async () => {
+    const source = 'https://static.koreatech.in/redirect-to-failure.png';
+    const destination = 'https://stage-static.koreatech.in/failure.png';
+    upstream.set(source, () => Response.redirect(destination, 302));
+    upstream.set(destination, () => new Response(null, { status: 502 }));
+    const before = { fetched: fetched.length, writes, logs: failureLogs.length };
+    assert.equal((await image(source)).status, 502);
+    assert.deepEqual(fetched.slice(before.fetched), [source, destination]);
+    assert.equal(writes, before.writes);
+    assert.deepEqual(failureLogs[before.logs], [
+      'image_request_failure',
+      { stage: 'origin', reason: 'upstream_status', originStatus: 502, redirectCount: 1, transformErrorCode: null },
+    ]);
+  });
+
+  await t.test('a 200 response without a body fails without caching', async () => {
+    const source = 'https://static.koreatech.in/empty.png';
+    upstream.set(source, () => new Response(null, { status: 200 }));
+    const before = { fetched: fetched.length, writes, logs: failureLogs.length };
+    const response = await image(source);
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal((await image(source)).status, 502);
+    assert.equal(fetched.length, before.fetched + 2);
+    assert.equal(writes, before.writes);
+    assert.deepEqual(failureLogs[before.logs], [
+      'image_request_failure',
+      { stage: 'origin', reason: 'missing_body', originStatus: 200, redirectCount: 0, transformErrorCode: null },
+    ]);
+  });
+
+  await t.test('a coded transformation failure logs only the code and is not cached', async () => {
+    const source = 'https://static.koreatech.in/invalid.png?signature=privateTransform';
+    const originalInput = env.IMAGES.input;
+    env.IMAGES.input = () => ({
+      transform: () => ({
+        output: async () => {
+          throw Object.assign(new Error('raw transform detail'), { code: 1234 });
+        },
+      }),
+    });
+    try {
+      const before = { fetched: fetched.length, writes, logs: failureLogs.length };
+      const response = await image(source);
+      assert.equal(response.status, 502);
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+      assert.equal((await image(source)).status, 502);
+      assert.equal(fetched.length, before.fetched + 2);
+      assert.equal(writes, before.writes);
+      assert.deepEqual(failureLogs[before.logs], [
+        'image_request_failure',
+        {
+          stage: 'transform',
+          reason: 'transform_failed',
+          originStatus: 200,
+          redirectCount: 0,
+          transformErrorCode: 1234,
+        },
+      ]);
+      assert.equal(JSON.stringify(failureLogs.slice(before.logs)).includes('privateTransform'), false);
+      assert.equal(JSON.stringify(failureLogs.slice(before.logs)).includes('raw transform detail'), false);
+    } finally {
+      env.IMAGES.input = originalInput;
+    }
+  });
+
+  await t.test('a successful variant is cached and reused for the same negotiated format', async () => {
+    const source = 'https://static.koreatech.in/variant.png';
+    const before = { fetched: fetched.length, writes };
+    const first = await image(source, { accept: 'image/webp' });
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get('Vary'), 'Accept');
+    assert.equal((await image(source, { accept: 'image/webp' })).status, 200);
+    assert.equal(fetched.length, before.fetched + 1);
+    assert.equal(writes, before.writes + 1);
+    assert.equal((await image(source, { accept: 'image/avif' })).status, 200);
+    assert.equal(fetched.length, before.fetched + 2);
+    assert.equal(writes, before.writes + 2);
+  });
+
   assert.equal((await image(PREVIEW_R2 + '/old.png')).status, 400);
   env.KOIN_ENVIRONMENT = 'preview';
   assert.equal((await image(PREVIEW_R2 + '/old.png')).status, 200);
