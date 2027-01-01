@@ -194,6 +194,21 @@ test('Unicode entities and canonically equivalent text hash identically', async 
   assert.equal(a.fingerprint, b.fingerprint);
 });
 
+test('a fully struck notice keeps its status distinct from empty content without reviving old text or images', async () => {
+  const image = 'https://portal.koreatech.ac.kr/ctt/bb/bulletin?b=14&a=id&p=7&fn=old.png';
+  const read = (content: string) => readNoticeSource(notice, reader(detail({ title: '교육 모집 (마감)', content })));
+  const struck = await read(`<strike><b>지금 신청하세요.</b><img src="${image}"></strike><br>`);
+  assert.equal(struck.struckOnly, true);
+  assert.equal(struck.contentText, '');
+  assert.deepEqual(struck.posters, []);
+  const empty = await read('<p><strike>&nbsp;</strike><br></p>');
+  assert.equal(empty.struckOnly, false);
+  assert.notEqual(struck.fingerprint, empty.fingerprint);
+  const revised = await read('<s>5명</s> <ins>2명</ins>');
+  assert.equal(revised.struckOnly, false);
+  assert.equal(revised.contentText, '2명');
+});
+
 test('only in-body portal poster operations can provide image-only notice text', async () => {
   const portal = 'https://portal.koreatech.ac.kr/ctt/bb/bulletin?b=14&a=id&p=37765&fn=poster.jpg';
   const other = [

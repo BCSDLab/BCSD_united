@@ -101,6 +101,13 @@ test('detail keeps Korean metadata, canonical attachments, and readable safe ric
   assert.equal(parseDetail(7, 2400, detail(7, 2400, { hit: '1234', title: '학사 안내' })).hit, 1234);
 });
 
+test('collector preserves cancellation semantics instead of turning old applications into active instructions', () => {
+  const body = '<p><strike onclick="bad()">지금 신청</strike><s>3명</s><del>내일</del></p>';
+  const notice = parseDetail(5, 2400, detail(5, 2400, { body }));
+  assert.match(notice.content, /<strike>지금 신청<\/strike><s>3명<\/s><del>내일<\/del>/);
+  assert.doesNotMatch(notice.content, /onclick/);
+});
+
 test('detail rejects wrong identity and invalid attachment file identity', () => {
   assert.throws(() => parseDetail(5, 2400, detail(5, 2400, { identity: detailUrl(5, 2399) })), /post/);
   assert.throws(() => parseDetail(5, 2400, detail(5, 2400, { identity: detailUrl(6, 2400) })), /board/);

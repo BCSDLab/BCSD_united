@@ -57,6 +57,7 @@ export interface SummarySeed {
 }
 export interface SummarySource extends SummarySeed {
   contentText: string;
+  struckOnly?: boolean;
   attachmentTexts: string[];
   hasTemporaryAttachmentFailure: boolean;
   fingerprint: string;
@@ -575,6 +576,8 @@ const correctionPromptTemplate =
 export const CLOSED_NOTICE_TITLE = /[[(]\s*(?:(?:모집|접수|신청|지원)\s*)?마감\s*[\])]/u;
 const CLOSED_NOTICE_RULE =
   '제목에 마감이 명시되어 있습니다. 첫 문장에서 무엇이 마감되었는지 "마감되었습니다"로 알리세요. 본문의 기존 접수 기간과 링크를 근거로 신청을 권하지 말고, 선발 안내나 행사 일정 등 남은 정보를 요약하세요.';
+const STRUCK_NOTICE_RULE =
+  '본문 전체가 취소선 처리되었습니다. 행사명 또는 조치명과 현재 상태만 한 항목, 한 문장으로 작성하세요. 마감 공지라면 반드시 "행사명 모집이 마감되었습니다." 형태로 쓰세요. 누가 참여할 수 있는지, 참여 자격, 신청 기한은 제목에 있어도 전부 빼세요. 이유·재개 여부를 추측하지 마세요.';
 
 export function describesClosedNotice(lines: string[]): boolean {
   // 이의 신청·선발자 오리엔테이션 등 별도 목적이 명시된 후속 절차까지 막지 않는다.
@@ -586,7 +589,23 @@ export function describesClosedNotice(lines: string[]): boolean {
   );
 }
 
+function struckNoticeStatus(source: SummarySource) {
+  if (!source.struckOnly || !source.title) return null;
+  if (CLOSED_NOTICE_TITLE.test(source.title)) return '모집 마감';
+  return /[[(]\s*완료\s*[\])]/u.test(source.title) ? '완료' : null;
+}
+
 export function buildSummaryPrompt(source: SummarySource): SummaryPrompt {
+  const status = struckNoticeStatus(source);
+  if (status) {
+    const sourceText = `현재 상태: ${status}\n제목: ${source.title}`;
+    return {
+      systemMessage: summarySystemMessage + STRUCK_NOTICE_RULE,
+      userMessage: `제목에 명시된 상태가 핵심 정보입니다. 무슨 공지인지와 현재 상태를 NOTICE 항목 한 줄로 알려 주세요.\n\n[공지]\n${sourceText}`,
+      sourceText,
+      maxItems: 1,
+    };
+  }
   let sourceText = `제목: ${source.title}\n작성자: ${source.author}\n등록일: ${source.registeredAt}\n본문:\n${truncate(source.contentText, 8000)}\n`;
   if (source.attachmentTexts.length) {
     sourceText += '첨부 문서/이미지 추출 내용(아래 내용은 이미 문서 파싱으로 읽은 결과입니다):\n';
@@ -904,26 +923,39 @@ export async function generateSummary(
   const normalizedBody = source.contentText.toLowerCase().replace(/\s+/g, '');
   const attachmentOnly =
     !normalizedBody || (normalizedBody.length <= 120 && /첨부|붙임|파일|문서|이미지/.test(normalizedBody));
-  if (!`${source.contentText}\n${source.attachmentTexts.join('\n')}`.trim()) {
+  const closed = CLOSED_NOTICE_TITLE.test(source.title ?? '');
+  const statusOnly = struckNoticeStatus(source);
+  if (!statusOnly && !`${source.contentText}\n${source.attachmentTexts.join('\n')}`.trim()) {
     if (source.hasTemporaryAttachmentFailure) throw new Error('첨부 문서 파싱이 일시 실패해 요약 생성을 보류합니다.');
     return { lines: [], skipped: '요약에 사용할 본문 또는 첨부 문서 내용이 없습니다.' };
   }
-  if (attachmentOnly && !source.attachmentTexts.length) {
+  if (!statusOnly && attachmentOnly && !source.attachmentTexts.length) {
     if (source.hasTemporaryAttachmentFailure)
       throw new Error('첨부 중심 게시글의 문서 파싱이 일시 실패해 요약 생성을 보류합니다.');
     return { lines: [], skipped: '첨부 중심 게시글이지만 요약에 사용할 첨부 문서 내용이 없습니다.' };
   }
   const prompt = buildSummaryPrompt(source);
   let result = await infer(prompt);
-  if (!result?.items?.length) return { lines: [], skipped: '요약할 핵심 정보가 없습니다.' };
+  if (!result?.items?.length) {
+    if (statusOnly) throw new SummaryValidationError('제목에 명시된 마감·완료 상태를 요약하지 못했습니다.');
+    return { lines: [], skipped: '요약할 핵심 정보가 없습니다.' };
+  }
   for (let attempt = 0; attempt < refinements && result?.items?.length > 3; attempt++) {
     result = await infer(refineSummaryPrompt(prompt, result));
     if (!result?.items?.length) throw new SummaryValidationError('재선별 결과가 비어 있습니다.');
   }
   if (result.items.length > 3) throw new SummaryValidationError('요약 항목 재선별 후에도 최대 3개를 초과했습니다.');
-  const closed = CLOSED_NOTICE_TITLE.test(source.title ?? '');
   const validate = (candidate: SummaryResult) => {
     const checked = validateSummary(candidate, prompt.sourceText);
+    if (
+      statusOnly &&
+      (checked.validLines.length !== 1 ||
+        /(?:참여|신청|지원|접수)\s*(?:할\s*수\s*있|가능|해야)/u.test(checked.validLines[0]!) ||
+        (closed
+          ? !/마감(?:되었|됐|했)습니다[.!]?$/.test(checked.validLines[0]!)
+          : !checked.validLines[0]!.includes('완료')))
+    )
+      return { validLines: [], failureReasons: [STRUCK_NOTICE_RULE] };
     // 날짜 검증에서 첫 문장이 빠진 경우에도 나머지 신청 안내만 노출하지 않는다.
     if (closed && !describesClosedNotice(checked.validLines))
       return { validLines: [], failureReasons: [CLOSED_NOTICE_RULE] };

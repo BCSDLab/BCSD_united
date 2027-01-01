@@ -178,7 +178,7 @@ export async function readNoticeSource(
   const url = contentUrl(content);
   if (url) content = await boundedText(url, read, 'content');
   const title = result.title.normalize('NFC').trim();
-  const { text: cleaned, posters, fingerprint, bodyVersion } = await noticeSource(title, content);
+  const { text: cleaned, posters, fingerprint, bodyVersion, struckOnly } = await noticeSource(title, content);
   const contentText = cleaned.slice(0, MAX_SOURCE_CHARS);
   const existing = summaryItems.safeParse(
     record(result.ai_summary) && result.ai_summary.status === 'SUCCESS' ? result.ai_summary.items : [],
@@ -186,6 +186,7 @@ export async function readNoticeSource(
   return {
     html: content,
     posters,
+    struckOnly,
     bodyVersion,
     portalNum: portalPostNumber(notice.boardId, result.url),
     version:

@@ -26,10 +26,11 @@ const ignored: Record<string, true> = {
   iframe: true,
   object: true,
   svg: true,
-  del: true,
-  s: true,
-  strike: true,
 };
+
+export function isStruckTag(tag: string) {
+  return tag === 'del' || tag === 's' || tag === 'strike';
+}
 const blocks: Record<string, true> = {
   address: true,
   article: true,
@@ -77,12 +78,18 @@ function noticeBody(markup: string) {
   const parts: string[] = [];
   const images = new Set<string>();
   const resources: string[] = [];
-  const walk = (node: HtmlNode): void => {
+  let struckText = false;
+  const walk = (node: HtmlNode, struck = false): void => {
     if (node.nodeName === '#text' && 'value' in node) {
-      parts.push(node.value);
+      if (struck) struckText ||= !!node.value.trim();
+      else parts.push(node.value);
       return;
     }
     if ('tagName' in node && ignored[node.tagName]) return;
+    if (struck || ('tagName' in node && isStruckTag(node.tagName))) {
+      if (!struckText && 'childNodes' in node) for (const child of node.childNodes) walk(child, true);
+      return;
+    }
     if ('tagName' in node && (node.tagName === 'img' || node.tagName === 'source')) {
       const candidates = node.attrs.find((attr) => attr.name === 'srcset')?.value;
       if (candidates) resources.push('srcset', candidates);
@@ -109,17 +116,18 @@ function noticeBody(markup: string) {
     .replace(/[\s\u00a0]+/gu, ' ')
     .trim();
   const posterOnly = !text || (text.length <= 120 && /첨부|붙임|파일|문서|이미지/.test(text));
-  return { text, posters: posterOnly ? [...images] : [], resources };
+  return { text, posters: posterOnly ? [...images] : [], resources, struckOnly: struckText && !text && !images.size };
 }
 
 export async function noticeSource(title: string, html: string) {
   const markup = noticeBodyMarkup(html);
-  const { text, posters, resources } = noticeBody(markup);
+  const { text, posters, resources, struckOnly } = noticeBody(markup);
+  const heading = title.normalize('NFC').trim();
   const [bodyVersion, fingerprint] = await Promise.all([
     digest(markup),
-    digest([title.normalize('NFC').trim(), text, ...posters].join('\n')),
+    digest(struckOnly ? JSON.stringify({ heading, struckOnly }) : [heading, text, ...posters].join('\n')),
   ]);
-  return { text, posters, bodyVersion, fingerprint, resources };
+  return { text, posters, bodyVersion, fingerprint, resources, struckOnly };
 }
 
 /** 번역에는 원문의 링크와 이미지가 원래 순서대로 보존된다. */
