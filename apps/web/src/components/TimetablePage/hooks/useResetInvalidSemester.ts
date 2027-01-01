@@ -15,6 +15,6 @@ export default function useResetInvalidSemester() {
   useEffect(() => {
     if (semesterOptionList.length === 0) return;
     if (isSemesterInList(semesterOptionList, semester)) return;
-    resetSemester(semesterOptionList[0].value);
+    resetSemester(semester, semesterOptionList[0].value);
   }, [semesterOptionList, semester, resetSemester]);
 }
