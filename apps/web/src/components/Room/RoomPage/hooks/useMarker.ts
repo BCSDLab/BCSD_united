@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 
 import type { LandList } from 'api/room/entity';
 import MarkerIcon from 'components/Room/components/MarkerIcon';
@@ -36,15 +36,17 @@ function useMarker({ getMap, lands, onSelect, onSelectCluster, selectedRoomId }:
     });
   });
 
-  useEffect(() => {
+  // 지도 destroy보다 먼저 리스너, 애니메이션, 마커를 해제한다.
+  useLayoutEffect(() => {
     const map = getMap();
-    if (!map || !lands || !window.naver?.maps) return;
+    const maps = window.naver?.maps;
+    if (!map || !lands || !maps) return;
 
     const removeCluster = (key: string) => {
       const cluster = clustersRef.current.get(key);
       if (!cluster) return;
 
-      window.naver.maps.Event.removeListener(cluster.clickListener);
+      maps.Event.removeListener(cluster.clickListener);
       cluster.marker.setMap(null);
       clustersRef.current.delete(key);
     };
@@ -59,8 +61,8 @@ function useMarker({ getMap, lands, onSelect, onSelectCluster, selectedRoomId }:
     const created = lands.flatMap((land) => {
       if (!hasValidCoordinates(land)) return [];
 
-      const marker = new window.naver.maps.Marker({
-        position: new window.naver.maps.LatLng(land.latitude, land.longitude),
+      const marker = new maps.Marker({
+        position: new maps.LatLng(land.latitude, land.longitude),
         title: land.name,
         map,
         visible: false,
@@ -113,7 +115,7 @@ function useMarker({ getMap, lands, onSelect, onSelectCluster, selectedRoomId }:
           const centerMarker = markersById.get(group[0].id);
           if (!centerMarker) return;
 
-          marker = new window.naver.maps.Marker({
+          marker = new maps.Marker({
             position: centerMarker.getPosition(),
             map,
             visible: false,
@@ -158,10 +160,10 @@ function useMarker({ getMap, lands, onSelect, onSelectCluster, selectedRoomId }:
       });
     };
     updateClustersRef.current = updateClusters;
-    const idleListener = window.naver.maps.Event.addListener(map, 'idle', updateClusters);
+    const idleListener = maps.Event.addListener(map, 'idle', updateClusters);
 
     return () => {
-      window.naver.maps.Event.removeListener([idleListener, ...clickListeners]);
+      maps.Event.removeListener([idleListener, ...clickListeners]);
       updateClustersRef.current = null;
       animator.clear();
       clearMarkers();

@@ -1,3 +1,4 @@
+import 'utils/ts/objectHasOwn';
 import 'sentryClient';
 
 import { startTransition, type ErrorInfo } from 'react';

@@ -25,29 +25,96 @@ function allowedSource(url: URL, origin: string, r2Prefix: URL | null): boolean 
   return url.protocol === 'https:' && !url.port && Object.hasOwn(HOSTS, url.hostname);
 }
 
-async function fetchImage(source: URL, request: Request, r2Prefix: URL | null, r2Source: boolean): Promise<Response> {
+interface ImageFetchResult {
+  response: Response;
+  originStatus: number | null;
+  redirectCount: number;
+  reason?:
+    | 'redirect_not_allowed'
+    | 'redirect_missing_location'
+    | 'redirect_invalid_location'
+    | 'redirect_limit'
+    | 'fetch_failed';
+}
+
+function logImageFailure(
+  stage: 'origin' | 'transform',
+  reason: string,
+  originStatus: number | null,
+  redirectCount: number,
+  transformErrorCode: number | null = null,
+) {
+  console.error('image_request_failure', { stage, reason, originStatus, redirectCount, transformErrorCode });
+}
+
+async function fetchImage(
+  source: URL,
+  request: Request,
+  r2Prefix: URL | null,
+  r2Source: boolean,
+): Promise<ImageFetchResult> {
   let url = source;
-  for (let redirects = 0; redirects <= 3; redirects += 1) {
-    if (!allowedSource(url, new URL(request.url).origin, r2Prefix) || isR2ImageSource(url, r2Prefix) !== r2Source)
-      return new Response(null, { status: 400 });
-    const response =
-      url.origin === new URL(request.url).origin
-        ? await env.ASSETS.fetch(new Request(url))
-        : await fetch(url, { redirect: 'manual', headers: { Accept: 'image/*' }, signal: AbortSignal.timeout(10_000) });
-    if (response.status < 300 || response.status >= 400) return response;
+  let originStatus: number | null = null;
+  const origin = new URL(request.url).origin;
+  for (let redirects = 0; ; redirects += 1) {
+    if (!allowedSource(url, origin, r2Prefix) || isR2ImageSource(url, r2Prefix) !== r2Source)
+      return {
+        response: new Response(null, { status: 400 }),
+        originStatus,
+        redirectCount: redirects,
+        reason: 'redirect_not_allowed',
+      };
+    let response: Response;
+    try {
+      response =
+        url.origin === origin
+          ? await env.ASSETS.fetch(new Request(url))
+          : await fetch(url, {
+              redirect: 'manual',
+              headers: { Accept: 'image/*' },
+              signal: AbortSignal.timeout(10_000),
+            });
+    } catch {
+      return {
+        response: new Response(null, { status: 502 }),
+        originStatus: null,
+        redirectCount: redirects,
+        reason: 'fetch_failed',
+      };
+    }
+    originStatus = response.status;
+    if (response.status < 300 || response.status >= 400) return { response, originStatus, redirectCount: redirects };
     await response.body?.cancel();
+    const redirectCount = redirects + 1;
+    if (redirectCount > 3)
+      return { response: new Response(null, { status: 502 }), originStatus, redirectCount, reason: 'redirect_limit' };
     const location = response.headers.get('location');
-    if (!location) return new Response(null, { status: 502 });
+    if (!location)
+      return {
+        response: new Response(null, { status: 502 }),
+        originStatus,
+        redirectCount,
+        reason: 'redirect_missing_location',
+      };
     try {
       const next = new URL(location, url);
-      if (isR2ImageSource(next, r2Prefix) && hasExplicitPort(location)) return new Response(null, { status: 400 });
+      if (isR2ImageSource(next, r2Prefix) && hasExplicitPort(location))
+        return {
+          response: new Response(null, { status: 400 }),
+          originStatus,
+          redirectCount,
+          reason: 'redirect_not_allowed',
+        };
       url = next;
     } catch {
-      return new Response(null, { status: 502 });
+      return {
+        response: new Response(null, { status: 502 }),
+        originStatus,
+        redirectCount,
+        reason: 'redirect_invalid_location',
+      };
     }
   }
-
-  return new Response(null, { status: 502 });
 }
 
 async function optimizeImage(request: Request): Promise<Response> {
@@ -90,14 +157,25 @@ async function optimizeImage(request: Request): Promise<Response> {
     if (cached) return cached;
   }
 
-  const upstream = await fetchImage(source, request, r2Prefix, r2Source);
+  const {
+    response: upstream,
+    originStatus,
+    redirectCount,
+    reason,
+  } = await fetchImage(source, request, r2Prefix, r2Source);
   // 업로드 메타데이터에 잘못된 MIME 목록이 있어도 실제 이미지 바이트는 디코더가 검증한다.
   if (!upstream.ok || !upstream.body) {
     await upstream.body?.cancel();
+    logImageFailure(
+      'origin',
+      reason ?? (upstream.ok ? 'missing_body' : 'upstream_status'),
+      originStatus,
+      redirectCount,
+    );
 
     return new Response('Image source is unavailable', {
       status: upstream.status === 404 ? 404 : 502,
-      headers: r2Source ? { 'Cache-Control': 'no-store' } : undefined,
+      headers: { 'Cache-Control': 'no-store' },
     });
   }
   let received = 0;
@@ -114,13 +192,19 @@ async function optimizeImage(request: Request): Promise<Response> {
   try {
     output = await env.IMAGES.input(limited).transform({ width, fit: 'scale-down' }).output({ format, quality });
   } catch (error) {
-    if (error instanceof Error && 'code' in error && typeof error.code === 'number') {
-      return new Response('Image transformation failed', {
-        status: 502,
-        headers: r2Source ? { 'Cache-Control': 'no-store' } : undefined,
-      });
-    }
-    throw error;
+    const code = error instanceof Error && 'code' in error && typeof error.code === 'number' ? error.code : null;
+    logImageFailure(
+      'transform',
+      received > MAX_IMAGE_BYTES ? 'image_too_large' : 'transform_failed',
+      originStatus,
+      redirectCount,
+      code,
+    );
+
+    return new Response('Image transformation failed', {
+      status: 502,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
   const response = output.response({
     headers: {

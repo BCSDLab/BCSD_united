@@ -17,6 +17,7 @@ import { TimetableEditButton } from 'components/TimetablePage/components/MobileH
 import useTimetableFrameList from 'components/TimetablePage/hooks/useTimetableFrameList';
 import DefaultPage from 'components/TimetablePage/MainTimetablePage/DefaultPage';
 import { isKoinError } from 'interfaces/APIError';
+import { TIMETABLE_SEMESTER_COOKIE_KEY } from 'static/url';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useGoBack from 'utils/hooks/routing/useGoBack';
@@ -24,11 +25,12 @@ import useScrollToTop from 'utils/hooks/ui/useScrollToTop';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
 import { createPageLoader, definePageLoad, type PageLoadContext } from 'utils/ssr/pageLoader';
 import type { ServerRequestContext } from 'utils/ssr/requestContext';
-import { getRecentSemester, getSemesterFromQuery, resolveTimetableSemester } from 'utils/timetable/semester';
+import { getSemesterFromQuery, resolveInitialTimetableSemester } from 'utils/timetable/semester';
+import { parseSemesterCookie } from 'utils/timetable/semesterCookie';
 import { isomorphicSessionStorage } from 'utils/ts/env';
 import getElapsedSeconds from 'utils/ts/getElapsedSeconds';
 import { isUnauthorizedError } from 'utils/ts/httpError';
-import { useSemester } from 'utils/zustand/semester';
+import { SemesterProvider, useSemester } from 'utils/zustand/semester';
 
 import styles from 'pages/timetable/TimetablePage.module.scss';
 
@@ -53,21 +55,22 @@ async function prefetchTimetableData(
   userType: ServerRequestContext['userType'],
   query: PageLoadContext['search'],
   validatedFrameId: number | null,
-  recentSemester: Semester,
-): Promise<void> {
+  savedSemester: Semester | null,
+  now: Date,
+): Promise<Semester> {
   // 학기·학과 목록은 사용자 학기와 무관하므로 먼저 띄워 두고 각 분기에서 기다린다. prefetchQuery는 실패해도 reject하지 않는다
   const baseTimetablePrefetch = prefetchBaseTimetableData(queryClient);
 
   try {
     const mySemesterData = await queryClient.fetchQuery(timetableQueries.mySemester(isLoggedIn, { userType }));
     const userSemester = mySemesterData?.semesters?.[0];
-    const semester = resolveTimetableSemester(query.year, query.term, userSemester);
+    const semester = resolveInitialTimetableSemester(query.year, query.term, savedSemester, userSemester, now);
 
-    if (!semester) {
-      setDefaultTimetableFrameList(queryClient, isLoggedIn, recentSemester);
+    if (!userSemester && !savedSemester && !getSemesterFromQuery(query.year, query.term)) {
+      setDefaultTimetableFrameList(queryClient, isLoggedIn, semester);
       await baseTimetablePrefetch;
 
-      return;
+      return semester;
     }
 
     let timetableFrameList: TimetableFrameListResponse;
@@ -82,7 +85,7 @@ async function prefetchTimetableData(
       setDefaultTimetableFrameList(queryClient, isLoggedIn, semester);
       await baseTimetablePrefetch;
 
-      return;
+      return semester;
     }
 
     const mainFrame = timetableFrameList.find((frame) => frame.is_main);
@@ -97,16 +100,17 @@ async function prefetchTimetableData(
     }
 
     await Promise.all(prefetchPromises);
+
+    return semester;
   } catch (error) {
     const isAuthError = isUnauthorizedError(error);
     const isForbiddenError = isKoinError(error) && error.status === 403;
     if (!isAuthError && !isForbiddenError) throw error;
-    setDefaultTimetableFrameList(
-      queryClient,
-      isLoggedIn,
-      getSemesterFromQuery(query.year, query.term) ?? recentSemester,
-    );
+    const semester = resolveInitialTimetableSemester(query.year, query.term, savedSemester, undefined, now);
+    setDefaultTimetableFrameList(queryClient, isLoggedIn, semester);
     await baseTimetablePrefetch;
+
+    return semester;
   }
 }
 
@@ -164,25 +168,31 @@ function TimetablePage() {
   );
 }
 
-const loadPage = definePageLoad(async ({ search: query, queryClient }, cacheControl, serverRequest) => {
+const loadPage = definePageLoad(async ({ search: query, queryClient, getCookie }, cacheControl, serverRequest) => {
   const frameId = Number(query.timetableFrameId);
   const validatedFrameId = isValidTimetableFrameId(frameId) ? frameId : null;
+  const savedSemester = parseSemesterCookie(getCookie(TIMETABLE_SEMESTER_COOKIE_KEY));
+  const now = new Date(serverRequest.now);
+  const hasExplicitPreference = savedSemester !== null || getSemesterFromQuery(query.year, query.term) !== null;
 
+  let initialSemester: Semester;
   if (serverRequest.isLoggedIn) {
-    await prefetchTimetableData(
+    initialSemester = await prefetchTimetableData(
       queryClient,
       serverRequest.isLoggedIn,
       serverRequest.userType,
       query,
       validatedFrameId,
-      getRecentSemester(new Date(serverRequest.now)),
+      savedSemester,
+      now,
     );
   } else {
-    setDefaultTimetableFrameList(queryClient, false, getRecentSemester(new Date(serverRequest.now)));
-    cacheControl.enablePublicCache();
+    initialSemester = resolveInitialTimetableSemester(query.year, query.term, savedSemester, undefined, now);
+    setDefaultTimetableFrameList(queryClient, false, initialSemester);
+    if (!savedSemester) cacheControl.enablePublicCache();
   }
 
-  return {};
+  return { initialSemester, hasExplicitPreference };
 });
 
 const getPageData = createServerFn({ method: 'GET', strict: { output: false } })
@@ -198,7 +208,16 @@ export const Route = createFileRoute('/timetable/')({
 });
 
 function RouteComponent() {
-  const page = <TimetablePage />;
+  const { initialSemester, hasExplicitPreference } = Route.useLoaderData();
+  const page = (
+    <SemesterProvider
+      key={`${initialSemester.year}-${initialSemester.term}-${hasExplicitPreference}`}
+      initialSemester={initialSemester}
+      hasExplicitPreference={hasExplicitPreference}
+    >
+      <TimetablePage />
+    </SemesterProvider>
+  );
 
   return <SSRLayout mobileHeader="page">{page}</SSRLayout>;
 }
