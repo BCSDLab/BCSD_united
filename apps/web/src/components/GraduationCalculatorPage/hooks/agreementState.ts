@@ -1,3 +1,4 @@
+import { isHttpError } from 'interfaces/APIError';
 import type { LanguageCode } from 'static/language';
 import { getErrorStatus } from 'utils/ts/httpError';
 
@@ -36,13 +37,23 @@ export const agreementMessages = {
 
 export type AgreementFailure = 'missingInfo' | 'legacy' | 'unauthorized' | 'transient';
 
+/** 같은 세션에서 확인한 동의는 재조회 실패가 일시적인 경우에만 유지한다. */
+export function hasCurrentAgreement(isLoggedIn: boolean, agreed: boolean | undefined, error: unknown): boolean {
+  if (!isLoggedIn || agreed !== true) return false;
+  if (!error) return true;
+  const status = getErrorStatus(error);
+  if (status !== undefined) return status === 429 || status >= 500;
+
+  return isHttpError(error) && (error.code === 'TIMEOUT' || error.code === 'NETWORK_ERROR');
+}
+
 export function classifyAgreementFailure(error: unknown): AgreementFailure {
   const status = getErrorStatus(error);
   if (status === 404) return 'missingInfo';
   if (status === 409) return 'legacy';
   if (status === 401 || status === 403) return 'unauthorized';
 
-  // Unstructured 500, timeouts and lost responses cannot prove whether the write committed.
+  // 500·시간 초과·연결 종료만으로는 동의 저장 여부를 판단할 수 없다.
   return 'transient';
 }
 

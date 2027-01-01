@@ -17,6 +17,7 @@ import {
   agreementMessages,
   classifyAgreementFailure,
   agreementReadFailure,
+  hasCurrentAgreement,
 } from 'components/GraduationCalculatorPage/hooks/agreementState';
 import useAgreeGraduationCreidts from 'components/GraduationCalculatorPage/hooks/useAgreeGraduationCreidts';
 import PageLayout from 'components/layout';
@@ -57,7 +58,7 @@ function GraduationCalculatorComponent() {
   const mainFrame = timetableFrameList.find((frame) => frame.is_main === true);
   const agreement = useAgreeGraduationCreidts();
   const status = useQuery(graduationCalculatorQueries.agreement(isLoggedIn));
-  const agreed = isLoggedIn && status.isSuccess && status.data.agreed;
+  const agreed = hasCurrentAgreement(isLoggedIn, status.data?.agreed, status.error);
   const failure = agreement.isError ? classifyAgreementFailure(agreement.error) : null;
   const canAgree =
     status.isSuccess && !status.data.agreed && !status.isFetching && (failure === null || failure === 'missingInfo');
