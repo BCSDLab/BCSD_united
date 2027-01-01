@@ -81,6 +81,9 @@ const SKIP: Record<string, true> = {
   input: true,
   textarea: true,
   select: true,
+  del: true,
+  s: true,
+  strike: true,
 };
 
 export class EnglishValidationError extends Error {
@@ -241,6 +244,7 @@ export function prepareEnglish(title: string, html: string, items: Item[], poste
       const label = cleanText(visibleText(node));
       const images: string[] = [];
       const collectImages = (child: Node): void => {
+        if ('tagName' in child && SKIP[child.tagName]) return;
         if ('tagName' in child && child.tagName === 'img') {
           images.push(image(child));
         } else for (const nested of children(child)) collectImages(nested);

@@ -28,7 +28,7 @@ const mobileStoreLink = `${ROUTES.Store()}?category=1`;
 
 const transportCards = [
   {
-    href: ROUTES.BusCourseShuttle(),
+    href: ROUTES.BusTimetable(),
     title: '버스 시간표',
     description: '노선 별 출발 시간',
     Icon: BusTimeIcon,

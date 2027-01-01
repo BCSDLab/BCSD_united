@@ -138,13 +138,13 @@ export const busLink: BusLink[] = [
   },
   {
     label: '시간표 보러가기',
-    link: '/bus',
+    link: ROUTES.BusTimetable(),
     key: 'express',
     type: BUS_TYPES[1],
   },
   {
     label: '시간표 보러가기',
-    link: '/bus',
+    link: ROUTES.BusTimetable(),
     key: 'city',
     type: BUS_TYPES[2],
   },
@@ -177,7 +177,7 @@ export const BUS_LINKS = [
     key: 'timetable',
     title: '버스 시간표',
     subtitle: '바로가기',
-    link: ROUTES.BusCourseShuttle(),
+    link: ROUTES.BusTimetable(),
     SvgIcon: BusTimetable,
   },
   {

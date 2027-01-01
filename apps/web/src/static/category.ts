@@ -68,7 +68,7 @@ export const CATEGORY: Category[] = [
       },
       {
         title: '버스 시간표',
-        link: ROUTES.BusCourseShuttle(),
+        link: ROUTES.BusTimetable(),
         newFlag: false,
         planFlag: false,
         tag: null,

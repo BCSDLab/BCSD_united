@@ -130,7 +130,7 @@ const sections: CategorySection[] = [
     items: [
       {
         title: '버스 시간표',
-        href: ROUTES.BusCourseShuttle(),
+        href: ROUTES.BusTimetable(),
         Icon: BusTimeIcon,
         logging: {
           event_name: 'DA1',

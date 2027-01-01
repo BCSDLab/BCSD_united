@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { CLOSED_NOTICE_TITLE, describesClosedNotice } from '@api/domains/community/summary';
 import { acceptBatch, collectedViews } from './batch';
 import {
   dailyRequest,
@@ -89,6 +90,10 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
       throw error;
   }
   const usable = source && source.title === job.title.normalize('NFC').trim() && source.version;
+  const closed = CLOSED_NOTICE_TITLE.test(job.title);
+  const reusable = (items: typeof job.items) =>
+    items.length > 0 && (!closed || describesClosedNotice(items.map((item) => item.text)));
+  const cachedItems = reusable(job.items);
   if (job.cachedTitle && !source) {
     await keepTranslation(db, job, Date.now());
     return { id: job.id, status: 'FAILED', summary, failure: 'SOURCE', calls: 0 };
@@ -97,6 +102,7 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
     source &&
     usable &&
     job.cachedTitle &&
+    (!job.items.length || cachedItems) &&
     job.fingerprint === source.fingerprint &&
     (job.cachedBody ? job.cachedBody === source.bodyVersion : job.cachedVersion === source.version)
   ) {
@@ -118,14 +124,14 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
         summary = 'DEFERRED';
       }
     }
-    let items = source.fingerprint === job.fingerprint ? job.items : [];
+    let items = source.fingerprint === job.fingerprint && cachedItems ? job.items : [];
     const skipKnownEmpty =
       job.skipped &&
       job.fingerprint === source.fingerprint &&
       !source.existing.length &&
       !source.attachmentTexts.length;
     if (summary !== 'DEFERRED' && !items.length && !skipKnownEmpty) {
-      const reuse = source.existing.length > 0;
+      const reuse = reusable(source.existing);
       const generated: Receipt = reuse
         ? {
             runId: job.runId,
@@ -150,6 +156,13 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
         const translation = await translateEnglish(plan, (prompt) => infer(prompt, (u) => result.usage.push(u)));
         if (Buffer.byteLength(translation.content) > 1_600_000) throw new EnglishValidationError('size');
         result.translated = translation;
+        if (
+          job.verifying &&
+          cachedItems &&
+          summary === 'CACHED' &&
+          source.registeredAt.slice(0, 10) === job.registeredAt
+        )
+          result.reusedSummaryHtml = source.html;
         result.status = 'SUCCESS';
         result.failure = null;
       } catch (error) {
