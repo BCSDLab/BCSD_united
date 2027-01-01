@@ -4,7 +4,6 @@ import { cn } from '@bcsdlab/utils';
 import type { TimetableFrameInfo } from 'api/timetable/entity';
 import AddIcon from 'assets/svg/add-icon.svg';
 import BookMarkIcon from 'assets/svg/book-mark.svg';
-import BlueSettingIcon from 'assets/svg/setting-icon-blue.svg';
 import SettingIcon from 'assets/svg/setting-icon.svg';
 import type { Portal } from 'components/modal/Modal/PortalProvider';
 import SemesterList from 'components/TimetablePage/components/SemesterList';
@@ -146,7 +145,7 @@ export default function TimetableList({ currentFrameIndex, setCurrentFrameIndex 
                   handleTimetableSettingClick(defaultFrame);
                 }}
               >
-                {currentFrameIndex === defaultFrame.id || !defaultFrame.id ? <BlueSettingIcon /> : <SettingIcon />}
+                <SettingIcon />
                 설정
               </button>
             </div>
@@ -182,7 +181,7 @@ export default function TimetableList({ currentFrameIndex, setCurrentFrameIndex 
                   handleTimetableSettingClick(frame);
                 }}
               >
-                {currentFrameIndex === frame.id || !frame.id ? <BlueSettingIcon /> : <SettingIcon />}
+                <SettingIcon />
                 설정
               </button>
             </div>

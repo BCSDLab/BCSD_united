@@ -22,7 +22,7 @@
   font-family: Pretendard, sans-serif;
   font-size: 18px;
   font-weight: 600;
-  color: #175c8e;
+  color: var(--koin-primary-600);
   line-height: 1.6;
 }
 
@@ -38,7 +38,7 @@
   -webkit-tap-highlight-color: transparent;
 
   &:focus-visible {
-    outline: 2px solid #175c8e;
+    outline: 2px solid var(--koin-primary-600);
     outline-offset: 2px;
   }
 
@@ -80,7 +80,7 @@
   -webkit-tap-highlight-color: transparent;
 
   &:focus-visible {
-    outline: 2px solid #175c8e;
+    outline: 2px solid var(--koin-primary-600);
     outline-offset: 2px;
   }
 
@@ -95,7 +95,7 @@
   height: 48px;
   border-radius: 20px;
   border: none;
-  background: #175c8e;
+  background: var(--koin-primary-600);
   cursor: pointer;
   font-family: Pretendard, sans-serif;
   font-size: 16px;
@@ -106,11 +106,11 @@
   -webkit-tap-highlight-color: transparent;
 
   &:hover {
-    background: #134f7a;
+    background: var(--koin-primary-700);
   }
 
   &:focus-visible {
-    outline: 2px solid #175c8e;
+    outline: 2px solid var(--koin-primary-600);
     outline-offset: 2px;
   }
 }
@@ -136,11 +136,15 @@
   gap: 12px;
 
   > button {
-    &:hover,
+    &:hover {
+      border-color: var(--koin-primary-600);
+      color: var(--koin-primary-600);
+    }
+
     &[aria-pressed="true"] {
-      border-color: #175c8e;
-      background: #fff;
-      color: #175c8e;
+      border-color: var(--koin-primary-500);
+      background: var(--koin-primary-50);
+      color: var(--koin-primary-700);
     }
   }
 }
@@ -160,34 +164,26 @@
   }
 
   .header-title {
-    color: #b611f5;
+    color: var(--koin-primary-500);
   }
 
   .close-button:focus-visible {
-    outline-color: #b611f5;
+    outline-color: var(--koin-primary-500);
   }
 
   .reset-button:focus-visible {
-    outline-color: #b611f5;
+    outline-color: var(--koin-primary-500);
   }
 
   .apply-button {
-    background: #b611f5;
+    background: var(--koin-primary-500);
 
     &:hover {
-      background: #980ac9;
+      background: var(--koin-primary-600);
     }
 
     &:focus-visible {
-      outline-color: #b611f5;
-    }
-  }
-
-  .section-badges > button {
-    &:hover,
-    &[aria-pressed="true"] {
-      border-color: #b611f5;
-      color: #b611f5;
+      outline-color: var(--koin-primary-500);
     }
   }
 }

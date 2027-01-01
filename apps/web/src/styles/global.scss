@@ -5,6 +5,37 @@
 @import "quill/dist/quill.snow.css";
 @import "react-toastify/dist/ReactToastify.css";
 
+:root {
+  --koin-primary-25: #fbf7ff;
+  --koin-primary-50: #f5ebff;
+  --koin-primary-100: #ead3fe;
+  --koin-primary-200: #ddb1fe;
+  --koin-primary-300: #ce86fd;
+  --koin-primary-400: #c358fc;
+  --koin-primary-500: #b611f5;
+  --koin-primary-600: #980ac9;
+  --koin-primary-700: #7d08a4;
+  --koin-primary-800: #600481;
+  --koin-primary-900: #44025e;
+  --koin-border: #ded9e5;
+  --koin-violet-text: #6336b3;
+  --koin-violet-bg: #f0ebff;
+  --koin-checked-background: var(--koin-primary-600) url("../assets/svg/white-check-icon.svg") center no-repeat;
+  --toastify-color-info: var(--koin-primary-600);
+  --swiper-theme-color: var(--koin-primary-600);
+
+  accent-color: var(--koin-primary-600);
+}
+
+:where(:focus-visible) {
+  outline-color: var(--koin-primary-600);
+}
+
+::selection {
+  color: var(--koin-primary-900);
+  background: var(--koin-primary-100);
+}
+
 body {
   /* https://css-tricks.com/snippets/css/system-font-stack/ */
   font-family:
@@ -52,6 +83,24 @@ button {
 
 .quill {
   width: 100%;
+}
+
+.quill a {
+  color: var(--koin-primary-600);
+}
+
+.quill .ql-toolbar :is(button, .ql-picker-label, .ql-picker-item):is(:hover, :focus, .ql-active, .ql-selected) {
+  color: var(--koin-primary-600);
+
+  .ql-fill,
+  .ql-stroke.ql-fill {
+    fill: currentcolor;
+  }
+
+  .ql-stroke,
+  .ql-stroke-miter {
+    stroke: currentcolor;
+  }
 }
 
 .ql-container {

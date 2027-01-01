@@ -17,7 +17,7 @@
     width: 100%;
     display: flex;
     justify-content: space-between;
-    color: #175c8e;
+    color: var(--koin-primary-600);
     font-family: Pretendard, sans-serif;
     font-size: 20px;
     font-weight: 500;
@@ -34,7 +34,7 @@
       font-size: 14px;
       font-weight: 500;
       border-radius: 4px;
-      background: #175c8e;
+      background: var(--koin-primary-600);
       padding: 9px 14px;
 
       &--delete {
@@ -51,7 +51,7 @@
     gap: 20px;
     font-size: 18px;
     font-weight: 500;
-    border: 2px solid #175c8e;
+    border: 2px solid var(--koin-primary-600);
     border-left: none;
     border-right: none;
     padding: 20px 0;
@@ -173,7 +173,7 @@
         }
 
         &__link {
-          color: #3a70e2;
+          color: var(--koin-primary-600);
         }
 
         &--label {
@@ -198,7 +198,7 @@
 
     &__like-banner {
       border-radius: 4px;
-      background: #cff1f9;
+      background: var(--koin-primary-50);
       font-family: Pretendard, sans-serif;
       font-size: 14px;
       font-weight: 400;
@@ -260,7 +260,7 @@
       font-size: 14px;
       font-weight: 500;
       border-radius: 4px;
-      background: #175c8e;
+      background: var(--koin-primary-600);
       padding: 7px 14px;
 
       @include media.media-breakpoint(mobile) {
@@ -288,7 +288,7 @@
     gap: 10px;
     flex-shrink: 0;
     border-radius: 4px;
-    background: #175c8e;
+    background: var(--koin-primary-600);
     color: #fff;
     font-family: Pretendard, sans-serif;
     font-size: 14px;
@@ -337,8 +337,8 @@
   }
 
   &--active {
-    border-bottom: 1px solid #175c8e;
-    color: #175c8e;
+    border-bottom: 1px solid var(--koin-primary-600);
+    color: var(--koin-primary-600);
 
     @include media.media-breakpoint(mobile) {
       font-weight: 600;
@@ -348,7 +348,7 @@
 
 .up-floating-button {
   border-radius: 99px;
-  background: #175c8e;
+  background: var(--koin-primary-600);
   width: 60px;
   height: 60px;
   display: flex;

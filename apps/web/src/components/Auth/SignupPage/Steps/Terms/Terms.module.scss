@@ -24,7 +24,7 @@
 
 .divider {
   width: 640px;
-  border: 2px solid #175c8e;
+  border: 2px solid var(--koin-primary-600);
   margin: 40px 0;
 }
 
@@ -67,7 +67,7 @@
 
     @include media.media-breakpoint(mobile) {
       font-size: 0.875rem;
-      color: #b611f5;
+      color: var(--koin-primary-500);
     }
   }
 }
@@ -111,14 +111,14 @@
     padding: 16px 32px 16px 16px;
     resize: none;
     letter-spacing: 0;
-    border: 1px solid #d2dae2;
+    border: 1px solid var(--koin-border);
     line-height: 1.6;
     font-family: Pretendard, sans-serif;
     box-sizing: border-box;
 
     @include media.media-breakpoint(mobile) {
       padding: 12px 12px 10px;
-      border: 1px dashed #d2dae2;
+      border: 1px dashed var(--koin-border);
       font-size: 0.75rem;
     }
   }
@@ -136,7 +136,7 @@
   width: 320px;
   height: 64px;
   border-radius: 16px;
-  background-color: #175c8e;
+  background-color: var(--koin-primary-600);
   color: #fff;
   font-size: 1rem;
   font-weight: 500;
@@ -154,7 +154,7 @@
     height: 50px;
     border-radius: 8px;
     margin-bottom: 40px;
-    background-color: #b611f5;
+    background-color: var(--koin-primary-500);
   }
 }
 

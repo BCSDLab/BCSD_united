@@ -87,7 +87,7 @@
 
 .icon-wrapper {
   border-radius: 8px;
-  background: #f1f8ff;
+  background: var(--koin-primary-25);
   padding: 12px;
   width: 32px;
   height: 32px;
@@ -126,7 +126,7 @@
   background: #eee;
 
   & > th {
-    color: #072552;
+    color: var(--koin-primary-900);
     font-family: Pretendard, sans-serif;
     font-size: 14px;
     font-style: normal;
@@ -145,7 +145,7 @@
 }
 
 .table-body__td {
-  color: #072552;
+  color: var(--koin-primary-900);
   font-family: Pretendard, sans-serif;
   font-size: 14px;
   font-style: normal;
@@ -156,7 +156,7 @@
 }
 
 .closed {
-  color: #4590bb;
+  color: var(--koin-primary-600);
 }
 
 .info-cafeteria {
@@ -172,7 +172,7 @@
 }
 
 .info-description {
-  color: #041a44;
+  color: var(--koin-primary-900);
   font-family: Pretendard, sans-serif;
   font-size: 16px;
   font-style: normal;

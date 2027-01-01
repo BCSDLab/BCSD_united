@@ -15,12 +15,12 @@
   &--mine {
     @extend %container;
 
-    background: #175c8e08;
+    background: var(--koin-primary-25);
   }
 }
 
 .mine {
-  color: #175c8e;
+  color: var(--koin-primary-600);
   font-size: 14px;
   display: flex;
   gap: 5px;
@@ -106,8 +106,8 @@
   }
 
   &__menu {
-    border: 1px solid #6dbbdd;
-    color: #6dbbdd;
+    border: 1px solid var(--koin-primary-300);
+    color: var(--koin-primary-600);
     border-radius: 5px;
     padding: 5px 10px;
     font-size: 14px;

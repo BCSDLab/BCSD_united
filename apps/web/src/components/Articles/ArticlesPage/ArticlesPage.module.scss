@@ -44,7 +44,7 @@
     font-family: Pretendard, sans-serif;
     font-size: 32px;
     font-weight: 500;
-    color: #175c8e;
+    color: var(--koin-primary-600);
     margin: 0;
 
     @include media.media-breakpoint(mobile) {

@@ -23,22 +23,22 @@
     height: auto;
     padding: 12px 16px;
     box-shadow: 0 1px 6px rgb(0 0 0 / 10%);
-    border: solid 1px #d2dae2;
+    border: solid 1px var(--koin-border);
     display: flex;
     justify-content: center;
     flex: none;
 
     &:hover {
-      border: 1px #175c8e solid;
+      border: 1px var(--koin-primary-600) solid;
     }
 
     &--event {
       position: absolute;
       top: -10px;
       left: 5px;
-      border: 1px solid #6dbbdd;
+      border: 1px solid var(--koin-primary-300);
       border-radius: 100px;
-      color: #6dbbdd;
+      color: var(--koin-primary-600);
       width: 45px;
       height: 20px;
       display: flex;

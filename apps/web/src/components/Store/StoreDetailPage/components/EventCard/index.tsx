@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { cn } from '@bcsdlab/utils';
 
 import type { StoreEvent } from 'api/store/entity';
+import BbicoIcon from 'assets/svg/common/bbico-icon.svg';
 import HiddenInfoArrow from 'assets/svg/hidden-info-arrow.svg';
 import SeeInfoArrow from 'assets/svg/see-info-arrow.svg';
 import EventContent from 'components/Store/StoreDetailPage/components/EventContent';
@@ -47,13 +48,7 @@ export default function EventCard({ event }: { event: StoreEvent }) {
     if (hiddenInfo) {
       return (
         <div className={styles['event-thumbnail']}>
-          <Image
-            className={styles['event-thumbnail__img--contain']}
-            src="https://static.koreatech.in/assets/img/mainlogo2.png"
-            alt="KOIN service logo"
-            fill
-            sizes="75px"
-          />
+          <BbicoIcon role="img" aria-label="KOIN" />
         </div>
       );
     }

@@ -107,13 +107,13 @@
 
 .buttons {
   &__delete {
-    background-color: #175c8e;
+    background-color: var(--koin-primary-600);
     font-size: 16px;
     font-weight: 500;
     color: #fff;
 
     @include media.media-breakpoint(mobile) {
-      background-color: #b611f5;
+      background-color: var(--koin-primary-500);
     }
 
     & svg {

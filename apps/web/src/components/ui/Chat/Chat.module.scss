@@ -121,7 +121,7 @@
     height: 20px;
     padding: 0 6px;
     border-radius: 999px;
-    background: #175c8e;
+    background: var(--koin-primary-600);
     color: #fff;
     font-size: 12px;
     font-weight: 500;
@@ -150,7 +150,7 @@
     padding: 4px 12px;
     border-radius: 16px;
     background: #eee;
-    color: #10477a;
+    color: var(--koin-primary-700);
     font-size: 14px;
     font-weight: 500;
     line-height: 160%;
@@ -218,7 +218,7 @@
     }
 
     &--other {
-      background: #f1f8ff;
+      background: var(--koin-primary-25);
     }
   }
 
@@ -285,18 +285,18 @@
     padding: 0;
     border: none;
     border-radius: 12px;
-    background-color: #e4f2ff;
+    background-color: var(--koin-primary-50);
     cursor: pointer;
 
     svg path {
-      fill: #10477a;
+      fill: var(--koin-primary-700);
     }
 
     @include media.media-breakpoint(mobile) {
       background-color: #fff;
 
       svg path {
-        fill: #980ac9;
+        fill: var(--koin-primary-600);
       }
     }
 
@@ -315,12 +315,12 @@
 
   &__image-button {
     svg path {
-      stroke: #10477a;
+      stroke: var(--koin-primary-700);
     }
 
     @include media.media-breakpoint(mobile) {
       svg path {
-        stroke: #980ac9;
+        stroke: var(--koin-primary-600);
       }
     }
   }
@@ -351,7 +351,7 @@
     resize: none;
 
     &:focus-visible {
-      outline: 2px solid #175c8e;
+      outline: 2px solid var(--koin-primary-600);
       outline-offset: 2px;
     }
 

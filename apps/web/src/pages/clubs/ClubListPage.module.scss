@@ -36,7 +36,7 @@
   &__title {
     font-size: 20px;
     font-weight: 500;
-    color: #175c8e;
+    color: var(--koin-primary-600);
 
     @include media.media-breakpoint(mobile) {
       font-size: 18px;
@@ -50,7 +50,7 @@
     align-items: center;
     gap: 10px;
     border-radius: 4px;
-    background: #175c8e;
+    background: var(--koin-primary-600);
     color: #fff;
     font-size: 14px;
     font-weight: 500;
@@ -74,8 +74,8 @@
     justify-content: space-between;
     row-gap: 66px;
     margin: 24px 0;
-    border-top: 2px solid #175c8e;
-    border-bottom: 2px solid #175c8e;
+    border-top: 2px solid var(--koin-primary-600);
+    border-bottom: 2px solid var(--koin-primary-600);
     padding: 20px;
 
     @include media.media-breakpoint(mobile) {
@@ -109,11 +109,7 @@
       }
 
       &--selected {
-        color: #6dbbdd;
-
-        @include media.media-breakpoint(mobile) {
-          color: #175c8e;
-        }
+        color: var(--koin-primary-600);
       }
 
       &-icon {
@@ -132,7 +128,8 @@
         }
 
         &--selected {
-          background-color: #6dbbdd;
+          background-color: var(--koin-primary-100);
+          opacity: 1;
         }
       }
     }
@@ -229,7 +226,12 @@
     padding: 16px;
     align-items: center;
     border-radius: 8px;
-    border: 1px solid #175c8e;
+    border: 1px solid var(--koin-primary-100);
+
+    &:hover,
+    &:focus-visible {
+      border-color: var(--koin-primary-500);
+    }
 
     @include media.media-breakpoint(mobile) {
       width: 100%;
@@ -311,15 +313,15 @@
 
         &--before,
         &--closed {
-          background: #0b3566;
+          background: var(--koin-primary-800);
         }
 
         &--recruiting {
-          background: #4590bb;
+          background: var(--koin-primary-500);
         }
 
         &--always {
-          background: #175c8e;
+          background: var(--koin-primary-600);
         }
       }
     }
@@ -382,7 +384,7 @@
     }
 
     &--active {
-      background-color: #175c8e;
+      background-color: var(--koin-primary-600);
 
       &::before {
         transform: translateX(24px);

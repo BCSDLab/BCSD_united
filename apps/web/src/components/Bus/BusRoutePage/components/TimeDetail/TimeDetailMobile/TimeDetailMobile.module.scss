@@ -58,7 +58,7 @@
     position: absolute;
     top: 53px;
     right: 50px;
-    color: #175c85;
+    color: var(--koin-primary-600);
     z-index: 1;
   }
 }
@@ -87,7 +87,7 @@
   }
 
   &__complete {
-    background-color: #175c85;
+    background-color: var(--koin-primary-600);
     color: #fff;
   }
 }

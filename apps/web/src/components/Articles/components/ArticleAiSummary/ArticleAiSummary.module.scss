@@ -7,7 +7,7 @@
   width: 100%;
   margin: 24px 0;
   padding: 0 0 36px;
-  border-bottom: 1px solid #10477a;
+  border-bottom: 1px solid var(--koin-primary-700);
 
   @include media.media-breakpoint(mobile) {
     margin: 0;
@@ -34,14 +34,14 @@
 
   &__title {
     margin: 0 0 12px;
-    color: #175c8e;
+    color: var(--koin-primary-600);
     font-size: 22px;
     font-weight: 500;
     line-height: normal;
 
     @include media.media-breakpoint(mobile) {
       margin: 0;
-      color: #600481;
+      color: var(--koin-primary-800);
       font-size: 14px;
       line-height: 1.6;
     }

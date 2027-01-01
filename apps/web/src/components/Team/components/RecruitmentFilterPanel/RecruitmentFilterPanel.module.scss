@@ -27,7 +27,7 @@
 }
 
 .header-title {
-  color: #175c8e;
+  color: var(--koin-primary-600);
   font-size: 18px;
   font-weight: 600;
   line-height: 160%;
@@ -45,7 +45,7 @@
   cursor: pointer;
 
   &:focus-visible {
-    outline: 2px solid #175c8e;
+    outline: 2px solid var(--koin-primary-600);
     outline-offset: 2px;
   }
 
@@ -84,11 +84,15 @@
   gap: 8px 12px;
 
   > button {
-    &:hover,
+    &:hover {
+      border-color: var(--koin-primary-600);
+      color: var(--koin-primary-600);
+    }
+
     &[aria-pressed="true"] {
-      border-color: #175c8e;
-      background: #fff;
-      color: #175c8e;
+      border-color: var(--koin-primary-500);
+      background: var(--koin-primary-50);
+      color: var(--koin-primary-700);
     }
   }
 }
@@ -129,11 +133,11 @@
 .apply-button {
   flex: 1;
   border: 0;
-  background: #175c8e;
+  background: var(--koin-primary-600);
   color: #fff;
 
   &:hover {
-    background: #134f7a;
+    background: var(--koin-primary-700);
   }
 }
 
@@ -167,24 +171,16 @@
   }
 
   .header-title {
-    color: #b611f5;
+    color: var(--koin-primary-500);
   }
 
   .close-button:focus-visible {
-    outline-color: #b611f5;
+    outline-color: var(--koin-primary-500);
   }
 
   .content {
     flex: initial;
     padding: 12px 32px;
-  }
-
-  .section-badges > button {
-    &:hover,
-    &[aria-pressed="true"] {
-      border-color: #b611f5;
-      color: #b611f5;
-    }
   }
 
   .footer {
@@ -193,25 +189,25 @@
 
   .reset-button {
     flex: 1;
-    border-color: #b611f5;
-    color: #b611f5;
+    border-color: var(--koin-primary-500);
+    color: var(--koin-primary-500);
 
     svg {
       width: 20px;
       height: 20px;
 
       path {
-        fill: #b611f5;
+        fill: var(--koin-primary-500);
       }
     }
   }
 
   .apply-button {
     flex: 2;
-    background: #b611f5;
+    background: var(--koin-primary-500);
 
     &:hover {
-      background: #980ac9;
+      background: var(--koin-primary-600);
     }
   }
 }

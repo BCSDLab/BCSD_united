@@ -1,7 +1,7 @@
 @use "src/utils/scss/media" as media;
 
 .title {
-  color: #175c8e;
+  color: var(--koin-primary-600);
   font-size: 20px;
   font-weight: 500;
   font-family: Pretendard, sans-serif;

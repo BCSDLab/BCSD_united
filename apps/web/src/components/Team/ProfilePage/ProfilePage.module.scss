@@ -36,7 +36,7 @@
   font-size: 32px;
   font-weight: 500;
   line-height: normal;
-  color: #175c8e;
+  color: var(--koin-primary-600);
 
   @include media.media-breakpoint(mobile) {
     display: none;

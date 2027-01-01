@@ -19,7 +19,7 @@
 
 .logo {
   display: flex;
-  width: 96px;
+  align-items: center;
   height: 56px;
   justify-content: center;
 }
@@ -32,13 +32,13 @@
 }
 
 .title {
-  color: #175c8e;
+  color: var(--koin-primary-600);
   text-align: center;
   font-size: 30px;
   font-weight: 700;
 
   @include media.media-breakpoint(mobile) {
-    color: #b611f5;
+    color: var(--koin-primary-500);
     text-align: center;
     font-family: Pretendard, sans-serif;
     font-size: 24px;
@@ -63,7 +63,7 @@
     padding: 10px;
     justify-content: center;
     align-items: center;
-    background-color: #175c8e;
+    background-color: var(--koin-primary-600);
     color: #fff;
     border-radius: 16px;
     text-align: center;
@@ -78,7 +78,7 @@
       padding: 12px;
       justify-content: center;
       align-items: center;
-      background-color: #b611f5;
+      background-color: var(--koin-primary-500);
       border-radius: 8px;
       color: #fff;
       font-size: 15px;
@@ -116,7 +116,7 @@
   padding: 10px;
   justify-content: center;
   align-items: center;
-  background-color: #175c8e;
+  background-color: var(--koin-primary-600);
   color: #fff;
   border-radius: 16px;
   text-align: center;

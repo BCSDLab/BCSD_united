@@ -37,15 +37,6 @@
     }
   }
 
-  &__image {
-    width: 125px;
-    cursor: pointer;
-
-    @include media.media-breakpoint(mobile) {
-      width: 105px;
-    }
-  }
-
   &__go-back {
     position: absolute;
     top: 20px;

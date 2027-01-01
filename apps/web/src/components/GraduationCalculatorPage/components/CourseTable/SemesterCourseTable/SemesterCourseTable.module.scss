@@ -16,7 +16,7 @@
     width: 100%;
     box-sizing: border-box;
     padding: 0 12px;
-    background-color: #f1f8ff;
+    background-color: var(--koin-primary-25);
     color: #4b4b4b;
 
     & > tr > th:nth-child(1) {

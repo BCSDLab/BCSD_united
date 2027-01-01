@@ -3,7 +3,7 @@
 $template-shuttle-colors: (
   "circulation": #4ed92c,
   "weekday": #ffb443,
-  "weekend": #34adff,
+  "weekend": var(--koin-primary-500),
 );
 
 .timetable-container {
@@ -126,7 +126,12 @@ $template-shuttle-colors: (
       font-weight: 500;
 
       @each $type, $color,
-        $background in (("circulation", #0c9d61, #e5f5ec), ("weekday", #ffad0d, #fff9ee), ("weekend", #3a70e2, #e4f2ff))
+        $background
+          in (
+            ("circulation", #0c9d61, #e5f5ec),
+            ("weekday", #ffad0d, #fff9ee),
+            ("weekend", var(--koin-primary-600), var(--koin-primary-50))
+          )
       {
         &.bus-type--#{$type} {
           color: $color;
@@ -178,7 +183,7 @@ $template-shuttle-colors: (
 
     &--selected {
       border-radius: 50px;
-      background: #175c8e;
+      background: var(--koin-primary-600);
       color: #fff;
       font-weight: 600;
       line-height: 1.6;

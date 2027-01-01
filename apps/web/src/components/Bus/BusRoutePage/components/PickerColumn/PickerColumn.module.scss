@@ -33,7 +33,7 @@
     text-align: right;
 
     &--selected {
-      color: #175c85;
+      color: var(--koin-primary-600);
     }
   }
 }

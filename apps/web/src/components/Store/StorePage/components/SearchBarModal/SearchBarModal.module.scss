@@ -29,7 +29,7 @@
   }
 
   &__input {
-    border: solid 1px #d2dae2;
+    border: solid 1px var(--koin-border);
     height: 45px;
     width: 1068px;
     font-size: 15px;
@@ -52,7 +52,7 @@
     }
 
     &::placeholder {
-      color: #d2dae2;
+      color: #8e8e8e;
 
       @include media.media-breakpoint(mobile) {
         color: #727272;

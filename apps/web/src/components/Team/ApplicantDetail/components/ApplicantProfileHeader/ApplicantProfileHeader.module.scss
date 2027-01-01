@@ -25,7 +25,7 @@
       height: 50px;
 
       path {
-        stroke: #3a70e2;
+        stroke: var(--koin-primary-600);
       }
     }
   }
@@ -62,7 +62,7 @@
     }
 
     &--accepted {
-      color: #175c8e;
+      color: var(--koin-primary-600);
     }
 
     &--rejected {
@@ -78,7 +78,7 @@
   }
 
   &__role {
-    color: #175c8e;
+    color: var(--koin-primary-600);
   }
 
   &__chat {
@@ -120,7 +120,7 @@
         height: 28px;
 
         path {
-          stroke: #980ac9;
+          stroke: var(--koin-primary-600);
         }
       }
     }
@@ -140,7 +140,7 @@
     }
 
     &__status--accepted {
-      color: #980ac9;
+      color: var(--koin-primary-600);
     }
 
     &__meta {
@@ -148,7 +148,7 @@
     }
 
     &__role {
-      color: #b611f5;
+      color: var(--koin-primary-500);
     }
 
     &__chat {

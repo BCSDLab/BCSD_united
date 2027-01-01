@@ -14,10 +14,10 @@
   box-sizing: border-box;
   width: 100%;
   padding-bottom: 24px;
-  border-bottom: solid 2px #175c8e;
+  border-bottom: solid 2px var(--koin-primary-600);
 
   &__title {
-    color: #175c8e;
+    color: var(--koin-primary-600);
     font-size: 20px;
     font-weight: 500;
     font-family: Pretendard, sans-serif;
@@ -35,7 +35,7 @@
     justify-content: center;
     height: 40px;
     padding: 6px 20px;
-    background-color: #175c8e;
+    background-color: var(--koin-primary-600);
     color: white;
     font-size: 14px;
     font-weight: 500;
@@ -45,7 +45,7 @@
     transition: background-color 0.3s;
 
     &:hover {
-      background-color: #144a7a;
+      background-color: var(--koin-primary-700);
     }
   }
 }
@@ -95,12 +95,12 @@
     font-size: 16px;
     font-style: normal;
     font-weight: 400;
-    border: 1px solid #4590bb;
+    border: 1px solid var(--koin-primary-400);
     background: #f5f5f5;
 
     &:focus {
       outline: none;
-      border-color: #175c8e;
+      border-color: var(--koin-primary-600);
     }
 
     &--error {
@@ -112,7 +112,7 @@
     width: 100%;
     box-sizing: border-box;
     padding: 12px 16px;
-    border: 1px solid #4590bb;
+    border: 1px solid var(--koin-primary-400);
     border-radius: 4px;
     font-size: 16px;
     font-family: Pretendard, sans-serif;
@@ -123,7 +123,7 @@
 
     &:focus {
       outline: none;
-      border-color: #175c8e;
+      border-color: var(--koin-primary-600);
     }
   }
 }
@@ -162,11 +162,11 @@
     width: 100%;
     max-width: 390px;
     background-color: #f5f5f5;
-    border: 1px solid #4590bb;
+    border: 1px solid var(--koin-primary-400);
     border-radius: 4px;
 
     &:focus-within {
-      border-color: #175c8e;
+      border-color: var(--koin-primary-600);
     }
   }
 
@@ -272,7 +272,7 @@
   &__edit-button {
     padding: 5px 12px;
     border-radius: 4px;
-    background-color: #175c8e;
+    background-color: var(--koin-primary-600);
     color: #fff;
     font-family: Pretendard, sans-serif;
     font-size: 20px;

@@ -61,7 +61,7 @@
   font-size: 30px;
   font-weight: 600;
   letter-spacing: -1.5px;
-  color: #175c8e;
+  color: var(--koin-primary-600);
   text-align: left;
   margin-bottom: 19px;
 
@@ -82,8 +82,8 @@
   color: #727272;
 
   &--selected {
-    color: #175c8e;
-    border: 1px solid #175c8e;
+    color: var(--koin-primary-600);
+    border: 1px solid var(--koin-primary-600);
   }
 
   &__content {

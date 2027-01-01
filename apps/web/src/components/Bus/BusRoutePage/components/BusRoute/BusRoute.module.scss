@@ -48,7 +48,7 @@
   &__chip {
     width: 48px;
     height: 29px;
-    background-color: #d7e6fb;
+    background-color: var(--koin-primary-100);
     border-radius: 4px;
     display: flex;
     justify-content: center;
@@ -67,7 +67,7 @@
     }
 
     &--express {
-      background-color: #d7e6fb;
+      background-color: var(--koin-primary-100);
     }
 
     &--shuttle {
@@ -109,7 +109,7 @@
 
 .before-arrive {
   &__text {
-    color: #3a70e2;
+    color: var(--koin-primary-600);
     font-family: Pretendard, sans-serif;
     font-size: 18px;
     font-weight: 600;

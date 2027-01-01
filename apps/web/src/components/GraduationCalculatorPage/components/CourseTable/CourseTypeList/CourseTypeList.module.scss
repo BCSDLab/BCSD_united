@@ -86,7 +86,7 @@
     }
 
     &--selected {
-      color: #175c8e;
+      color: var(--koin-primary-600);
     }
   }
 
@@ -112,7 +112,7 @@
     line-height: 22.4px;
 
     &--selected {
-      color: #175c8e;
+      color: var(--koin-primary-600);
     }
 
     &:hover {

@@ -12,10 +12,10 @@
   display: block;
   position: absolute;
   margin: 8px;
-  border: 8px solid #175c8e;
+  border: 8px solid var(--koin-primary-600);
   border-radius: 50%;
   animation: loading-wrapper 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
-  border-color: #175c8e transparent transparent;
+  border-color: var(--koin-primary-600) transparent transparent;
 }
 
 .loading-wrapper div:nth-child(1) {

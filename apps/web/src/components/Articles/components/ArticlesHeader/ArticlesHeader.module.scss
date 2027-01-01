@@ -1,7 +1,7 @@
 @use "src/utils/scss/media" as media;
 
 .header {
-  border-top: 2px solid #175c8e;
+  border-top: 2px solid var(--koin-primary-600);
   border-collapse: collapse;
   font-size: 13px;
   width: 834px;
@@ -28,7 +28,7 @@
     font-size: 13px;
     display: flex;
     align-items: center;
-    border-bottom: 1px solid #175c8e;
+    border-bottom: 1px solid var(--koin-primary-600);
   }
 }
 
@@ -36,7 +36,7 @@
   height: 100%;
   font-size: 15px;
   letter-spacing: -0.6px;
-  color: #175c8e;
+  color: var(--koin-primary-600);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -36,7 +36,7 @@
 
 .title {
   margin: 0 0 60px;
-  color: #175c8e;
+  color: var(--koin-primary-600);
   font-size: 32px;
   font-weight: 500;
   line-height: normal;
@@ -99,7 +99,7 @@
   padding: 10px 64px;
   border: 0;
   border-radius: 8px;
-  background: #175c8e;
+  background: var(--koin-primary-600);
   color: #fff;
   font-size: 16px;
   font-weight: 600;
@@ -191,7 +191,7 @@
     justify-content: center;
     width: 16px;
     height: 16px;
-    color: #175c8e;
+    color: var(--koin-primary-600);
 
     svg {
       width: 16px;
@@ -221,7 +221,7 @@
     }
 
     &__icon {
-      color: #b611f5;
+      color: var(--koin-primary-500);
     }
 
     &__value {
@@ -259,7 +259,7 @@
   }
 
   &__link {
-    color: #3a70e2;
+    color: var(--koin-primary-600);
   }
 }
 
@@ -308,7 +308,7 @@
   &__bullet {
     width: 10px;
     height: 10px;
-    border: 1px solid #175c8e;
+    border: 1px solid var(--koin-primary-600);
     border-radius: 50%;
   }
 
@@ -323,7 +323,7 @@
     }
 
     &__bullet {
-      border-color: #b611f5;
+      border-color: var(--koin-primary-500);
     }
 
     &__count {
@@ -358,7 +358,7 @@
     padding: 10px 64px;
     border: 0;
     border-radius: 8px;
-    background: #175c8e;
+    background: var(--koin-primary-600);
     color: #fff;
     font-size: 16px;
     font-weight: 600;
@@ -386,7 +386,7 @@
       width: 100%;
       padding: 0;
       border-radius: 16px;
-      background: #b611f5;
+      background: var(--koin-primary-500);
       font-size: 15px;
 
       &:disabled {

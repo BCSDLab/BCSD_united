@@ -14,7 +14,7 @@
     margin-bottom: 32px;
     font-size: 32px;
     font-weight: 500;
-    color: #175c8e;
+    color: var(--koin-primary-600);
 
     @include media.media-breakpoint(mobile) {
       display: none;
@@ -39,8 +39,8 @@
 }
 
 .header {
-  border-top: 3px solid #10477a;
-  border-bottom: 1px solid #10477a;
+  border-top: 3px solid var(--koin-primary-700);
+  border-bottom: 1px solid var(--koin-primary-700);
   width: 834px;
   height: 100%;
   display: flex;
@@ -91,7 +91,7 @@
 
     @include media.media-breakpoint(mobile) {
       width: 100%;
-      color: #b611f5;
+      color: var(--koin-primary-500);
       font-weight: 600;
     }
   }
@@ -100,7 +100,7 @@
     font-size: 24px;
     padding: 0 12px;
     border-radius: 999px;
-    background-color: #175c8e;
+    background-color: var(--koin-primary-600);
     white-space: nowrap;
     color: #fff;
 
@@ -151,7 +151,7 @@
   }
 
   &__author {
-    color: #175c8e;
+    color: var(--koin-primary-600);
 
     @include media.media-breakpoint(mobile) {
       color: #727272;

@@ -13,7 +13,7 @@
 
   h1 {
     margin: 0 0 60px;
-    color: #175c8e;
+    color: var(--koin-primary-600);
     font-size: 32px;
     font-weight: 500;
     line-height: normal;
@@ -88,13 +88,13 @@
   width: 73px;
   height: 42px;
   padding: 0;
-  border: 1px solid #175c8e;
+  border: 1px solid var(--koin-primary-600);
   border-radius: 8px;
   background: #fff;
   cursor: pointer;
 
   &__label {
-    color: #175c8e;
+    color: var(--koin-primary-600);
     font-size: 14px;
     line-height: 160%;
   }
@@ -145,7 +145,7 @@
   padding: 0 12px;
   border: 0;
   border-radius: 8px;
-  background: #175c8e;
+  background: var(--koin-primary-600);
   color: #fff;
   font-size: 12px;
   font-weight: 500;
@@ -160,7 +160,7 @@
 
   @include media.media-breakpoint(mobile) {
     border-radius: 40px;
-    background: #c358fc;
+    background: var(--koin-primary-400);
   }
 }
 
@@ -254,7 +254,7 @@
     height: 42px;
     padding: 0 24px;
     border-radius: 8px;
-    background: #175c8e;
+    background: var(--koin-primary-600);
     color: #fff;
     font-size: 14px;
     line-height: 160%;
@@ -303,10 +303,10 @@
   height: 42px;
   padding: 12px 24px;
   box-sizing: border-box;
-  border: 1px solid #175c8e;
+  border: 1px solid var(--koin-primary-600);
   border-radius: 8px;
   background: #fff;
-  color: #175c8e;
+  color: var(--koin-primary-600);
   font-size: 14px;
   line-height: 160%;
   white-space: nowrap;
@@ -325,7 +325,7 @@
   padding: 12px 24px;
   box-sizing: border-box;
   border-radius: 8px;
-  background: #175c8e;
+  background: var(--koin-primary-600);
   white-space: nowrap;
 
   &__label {
@@ -348,7 +348,7 @@
     height: 43px;
     padding: 0;
     border-radius: 40px;
-    background: #c358fc;
+    background: var(--koin-primary-400);
 
     &__label {
       font-size: 16px;

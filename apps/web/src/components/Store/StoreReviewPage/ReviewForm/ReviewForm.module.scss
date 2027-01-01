@@ -68,7 +68,7 @@
 
     &--active {
       color: #fff;
-      background-color: #175c8e;
+      background-color: var(--koin-primary-600);
     }
 
     @include media.media-breakpoint(mobile) {

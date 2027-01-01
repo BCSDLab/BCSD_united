@@ -4,8 +4,8 @@
   width: 30%;
   height: 5vh;
   border-radius: 0.25em;
-  border: 1px solid #10477a;
-  color: #10477a;
+  border: 1px solid var(--koin-primary-700);
+  color: var(--koin-primary-700);
   background: white;
   transition:
     transform 0.2s,
@@ -13,12 +13,12 @@
 
   @include media.media-breakpoint(mobile) {
     width: 93%;
-    border: 1px solid #10477a;
+    border: 1px solid var(--koin-primary-700);
     display: block;
   }
 
   &:active {
-    background-color: #10477a;
+    background-color: var(--koin-primary-700);
     color: white;
     transform: scale(0.985);
     transition:

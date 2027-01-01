@@ -19,7 +19,7 @@
   font-family: Pretendard, sans-serif;
   font-size: 22px;
   font-weight: 500;
-  color: #175c8e;
+  color: var(--koin-primary-600);
 
   @include media.media-breakpoint(mobile) {
     margin-bottom: 8px;

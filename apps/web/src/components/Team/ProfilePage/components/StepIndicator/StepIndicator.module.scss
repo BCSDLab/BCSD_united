@@ -51,11 +51,11 @@
     }
 
     &--current {
-      background: #175c8e;
+      background: var(--koin-primary-600);
       color: #fff;
 
       @include media.media-breakpoint(mobile) {
-        background: #c358fc;
+        background: var(--koin-primary-400);
       }
     }
   }
@@ -86,10 +86,10 @@
     }
 
     &--current {
-      color: #175c8e;
+      color: var(--koin-primary-600);
 
       @include media.media-breakpoint(mobile) {
-        color: #c358fc;
+        color: var(--koin-primary-400);
       }
     }
   }

@@ -73,7 +73,7 @@
     }
 
     &--selected {
-      background-color: #175c8e26;
+      background-color: var(--koin-primary-50);
 
       svg {
         transform: rotate(180deg);
@@ -81,12 +81,12 @@
       }
 
       &:hover {
-        background-color: #175c8e35;
+        background-color: var(--koin-primary-100);
       }
     }
 
     &--no-option {
-      color: #175c8e;
+      color: var(--koin-primary-600);
     }
 
     &--graduation {
@@ -142,7 +142,7 @@
     }
 
     &--selected {
-      color: #175c8e;
+      color: var(--koin-primary-600);
     }
 
     &:hover {

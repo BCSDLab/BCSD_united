@@ -28,7 +28,7 @@
     font-size: 32px;
     font-weight: 500;
     line-height: 1.4;
-    color: #175c8e;
+    color: var(--koin-primary-600);
   }
 
   &__context {
@@ -40,10 +40,10 @@
   &__category {
     padding: 1px 8px;
     border-radius: 100px;
-    background: #e4f2ff;
+    background: var(--koin-violet-bg);
     font-size: 10px;
     line-height: 1.6;
-    color: #3a70e2;
+    color: var(--koin-violet-text);
   }
 
   &__recruitment {

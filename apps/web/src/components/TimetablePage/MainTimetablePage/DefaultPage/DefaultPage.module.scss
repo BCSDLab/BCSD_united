@@ -26,14 +26,14 @@
   &__title {
     font-size: 32px;
     font-weight: 500;
-    color: #175c8e;
+    color: var(--koin-primary-600);
   }
 
   &__button {
     display: flex;
     gap: 6px;
     align-items: center;
-    border: 1px solid #175c8e;
+    border: 1px solid var(--koin-primary-600);
     border-radius: 20px;
     padding: 6px 14px;
     background-color: transparent;
@@ -41,10 +41,10 @@
     cursor: pointer;
     font-weight: 500;
     font-size: 14px;
-    color: #175c8e;
+    color: var(--koin-primary-600);
 
     &:hover {
-      background-color: #175c8e;
+      background-color: var(--koin-primary-600);
       color: #fff;
 
       svg path {

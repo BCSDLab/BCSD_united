@@ -28,7 +28,7 @@
     align-items: center;
     width: 40px;
     height: 40px;
-    fill: #175c8e;
+    fill: var(--koin-primary-600);
   }
 
   &__title {
@@ -37,7 +37,7 @@
     align-items: center;
     font-size: 32px;
     font-weight: 500;
-    color: #175c8e;
+    color: var(--koin-primary-600);
     padding: 0 12px 0 6px;
   }
 
@@ -133,7 +133,7 @@
       line-height: normal;
 
       &--link {
-        color: #3b82f6;
+        color: var(--koin-primary-600);
       }
     }
   }

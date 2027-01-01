@@ -46,7 +46,7 @@
     font-weight: 700;
 
     @include media.media-breakpoint(mobile) {
-      color: #10477a;
+      color: var(--koin-primary-700);
       font-size: 16px;
       font-weight: 600;
       width: 100%;
@@ -103,15 +103,15 @@
 
     &--before,
     &--closed {
-      background: #0b3566;
+      background: var(--koin-primary-800);
     }
 
     &--recruiting {
-      background: #4590bb;
+      background: var(--koin-primary-500);
     }
 
     &--always {
-      background: #175c8e;
+      background: var(--koin-primary-600);
     }
   }
 
@@ -157,7 +157,7 @@
 
 .create-button {
   border-radius: 4px;
-  background: #175c8e;
+  background: var(--koin-primary-600);
   padding: 6px 12px;
   color: #fff;
   font-size: 14px;
@@ -192,6 +192,6 @@
   }
 
   &--edit {
-    background: #175c8e;
+    background: var(--koin-primary-600);
   }
 }

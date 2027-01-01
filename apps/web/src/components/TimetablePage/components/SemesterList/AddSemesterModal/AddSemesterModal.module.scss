@@ -86,7 +86,7 @@
     &--save {
       width: 181.5px;
       padding: 8px 20px;
-      background-color: #175c8e;
+      background-color: var(--koin-primary-600);
       border: none;
       border-radius: 4px;
       font-family: Pretendard, sans-serif;
@@ -98,7 +98,7 @@
       cursor: pointer;
 
       &:active {
-        background-color: #10477a;
+        background-color: var(--koin-primary-700);
       }
     }
   }

@@ -30,8 +30,8 @@
     }
 
     &--active {
-      background-color: #175c8e;
-      border: 1px solid #175c8e;
+      background-color: var(--koin-primary-600);
+      border: 1px solid var(--koin-primary-600);
       color: #ffff;
     }
 
@@ -59,7 +59,7 @@
     gap: 8px;
     font-size: 18px;
     font-weight: 600;
-    color: #4590bb;
+    color: var(--koin-primary-500);
     padding: 20px 0;
   }
 }
@@ -105,7 +105,7 @@
     }
 
     span:nth-child(2) {
-      color: #175c8e;
+      color: var(--koin-primary-600);
 
       @include media.media-breakpoint(mobile) {
         font-size: 14px;

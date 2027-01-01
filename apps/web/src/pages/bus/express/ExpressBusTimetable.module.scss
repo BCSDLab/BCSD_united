@@ -45,13 +45,13 @@
 
     &--selected {
       border-radius: 50px;
-      background: #175c8e;
+      background: var(--koin-primary-600);
       color: #fff;
       font-weight: 600;
       line-height: 1.6;
 
       @include media.media-breakpoint(mobile) {
-        background: #b611f5;
+        background: var(--koin-primary-500);
       }
     }
   }

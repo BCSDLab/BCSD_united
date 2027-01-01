@@ -105,12 +105,12 @@
     }
 
     &--input {
-      background-color: #10477a;
+      background-color: var(--koin-primary-700);
       color: #fff;
     }
 
     &--input-open {
-      background-color: #175c8e;
+      background-color: var(--koin-primary-600);
       color: #fff;
     }
 
@@ -132,16 +132,16 @@
     background-color: #f5f5f5;
 
     &:focus {
-      outline: 1px solid #4590bb;
+      outline: 1px solid var(--koin-primary-500);
     }
 
     &:focus ~ .container__check-button {
-      background-color: #175c8e;
+      background-color: var(--koin-primary-600);
       color: #fff;
     }
 
     &:focus ~ .container__check-button--input {
-      background-color: #10477a;
+      background-color: var(--koin-primary-700);
       color: #fff;
     }
 
@@ -149,7 +149,7 @@
       outline: 1px solid #f7941e;
 
       &:focus {
-        outline: 1px solid #4590bb;
+        outline: 1px solid var(--koin-primary-500);
       }
     }
 

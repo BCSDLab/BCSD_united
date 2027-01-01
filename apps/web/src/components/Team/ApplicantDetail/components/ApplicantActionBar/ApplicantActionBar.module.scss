@@ -35,7 +35,7 @@
     border: none;
     height: 48px;
     border-radius: 8px;
-    background: #175c8e;
+    background: var(--koin-primary-600);
     font-size: 15px;
     font-weight: 600;
     line-height: 1.6;
@@ -62,8 +62,8 @@
   }
 
   &__accepted {
-    border: 1px solid #70a2ce;
-    color: #175c8e;
+    border: 1px solid var(--koin-primary-400);
+    color: var(--koin-primary-600);
   }
 
   &__rejected {
@@ -116,19 +116,19 @@
 
     &__reject {
       padding: 0 24px;
-      border: 0.5px solid #b611f5;
+      border: 0.5px solid var(--koin-primary-500);
       background: #fff;
-      color: #b611f5;
+      color: var(--koin-primary-500);
     }
 
     &__accept {
       padding: 0 24px;
-      background: #b611f5;
+      background: var(--koin-primary-500);
     }
 
     &__accepted {
-      border: 0.5px solid #980ac9;
-      color: #980ac9;
+      border: 0.5px solid var(--koin-primary-600);
+      color: var(--koin-primary-600);
     }
 
     &__rejected {

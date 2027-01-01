@@ -4,11 +4,11 @@
 // 사용: @use "src/utils/scss/order-palette" as palette;  color: palette.$primary-500;
 
 // primary
-$primary-100: #ead3fe;
-$primary-200: #ddb1fe;
-$primary-300: #ce86fd;
-$primary-500: #b611f5;
-$primary-700: #7d08a4;
+$primary-100: var(--koin-primary-100);
+$primary-200: var(--koin-primary-200);
+$primary-300: var(--koin-primary-300);
+$primary-500: var(--koin-primary-500);
+$primary-700: var(--koin-primary-700);
 
 // neutral (300 이상은 order theme, 50~200은 Tailwind 기본)
 $neutral-50: #fafafa;
@@ -30,7 +30,7 @@ $gray-600: #4a5565;
 $gray-700: #364153;
 
 // semantic
-$info-500: #4ba1ff;
+$info-500: var(--koin-primary-600);
 $danger-600: #f64c4c;
 $sub-500: #f7941e;
 

@@ -40,7 +40,7 @@
 }
 
 .label-link-button {
-  color: #175c8e;
+  color: var(--koin-primary-600);
   font-size: 12px;
   font-weight: 500;
   line-height: 160%;
@@ -49,7 +49,7 @@
 
 .divider {
   width: 640px;
-  border: 2px solid #175c8e;
+  border: 2px solid var(--koin-primary-600);
 
   &--top {
     margin: 48px 0;
@@ -84,8 +84,8 @@
   align-items: center;
   gap: 10px;
   border-radius: 12px;
-  border: 1px solid #175c8e;
-  color: #175c8e;
+  border: 1px solid var(--koin-primary-600);
+  color: var(--koin-primary-600);
   font-family: Pretendard, sans-serif;
   font-size: 13px;
   font-weight: 500;
@@ -111,7 +111,7 @@
   justify-content: center;
   align-items: center;
   border-radius: 8px;
-  background: #175c8e;
+  background: var(--koin-primary-600);
   color: #fff;
   font-size: 16px;
   font-weight: 500;

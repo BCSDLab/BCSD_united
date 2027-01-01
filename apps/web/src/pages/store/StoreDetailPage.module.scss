@@ -24,7 +24,7 @@
 
   &__header {
     height: 54px;
-    border-bottom: 2px #175c8e solid;
+    border-bottom: 2px var(--koin-primary-600) solid;
     display: flex;
     justify-content: space-between;
 
@@ -34,7 +34,7 @@
       padding: 0 0 20px;
       font-size: 30px;
       font-weight: 600;
-      color: #175c8e;
+      color: var(--koin-primary-600);
       letter-spacing: -1.5px;
       cursor: pointer;
       background-color: #fff;
@@ -107,7 +107,7 @@
     }
 
     &--phone {
-      color: #175c8e;
+      color: var(--koin-primary-600);
       display: inline-block;
     }
 
@@ -126,7 +126,7 @@
         }
 
         & > svg > g > path {
-          fill: #175c8e;
+          fill: var(--koin-primary-600);
         }
       }
     }
@@ -155,8 +155,8 @@
     margin-right: 10px;
 
     &--active {
-      border: 1px #6dbbdd solid;
-      color: #6dbbdd;
+      border: 1px var(--koin-primary-300) solid;
+      color: var(--koin-primary-600);
     }
 
     @include media.media-breakpoint(mobile) {
@@ -204,8 +204,8 @@
     }
 
     &--call {
-      background-color: #175c8e;
-      border: 1px solid #175c8e;
+      background-color: var(--koin-primary-600);
+      border: 1px solid var(--koin-primary-600);
     }
 
     &--store-list {
@@ -331,8 +331,8 @@
     cursor: pointer;
 
     &--active {
-      color: #175c8e;
-      border-bottom: 1.5px solid #175c8e;
+      color: var(--koin-primary-600);
+      border-bottom: 1.5px solid var(--koin-primary-600);
     }
 
     @include media.media-breakpoint(mobile) {
@@ -356,7 +356,7 @@
     position: fixed;
     bottom: 20px;
     right: 20px;
-    background-color: #175c8e;
+    background-color: var(--koin-primary-600);
     width: 56px;
     height: 56px;
     border-radius: 32px;

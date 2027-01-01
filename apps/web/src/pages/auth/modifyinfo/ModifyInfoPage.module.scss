@@ -388,7 +388,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border: 1px solid #d2dae2;
+    border: 1px solid var(--koin-border);
 
     @include media.media-breakpoint(mobile) {
       width: 155px;
@@ -414,7 +414,7 @@
     line-height: 45px;
     letter-spacing: -0.8px;
     color: #252525;
-    border: 1px solid #d2dae2;
+    border: 1px solid var(--koin-border);
 
     &:hover {
       font-weight: 700;
@@ -431,7 +431,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  border-top: 2px solid #175c8e;
+  border-top: 2px solid var(--koin-primary-600);
   padding: 48px 24px;
   margin-top: 8px;
   gap: 24px;
@@ -512,9 +512,9 @@
       font-size: 14px;
       width: 120px;
       height: 100%;
-      border: 1px solid #175c8e;
+      border: 1px solid var(--koin-primary-600);
       background-color: transparent;
-      color: #175c8e;
+      color: var(--koin-primary-600);
       margin-left: 6px;
 
       @include media.media-breakpoint(mobile) {
@@ -522,7 +522,7 @@
         height: 36px;
         margin-left: 0;
         border-radius: 4px;
-        background-color: #175c8e;
+        background-color: var(--koin-primary-600);
         color: #fff;
         font-size: 10px;
       }
@@ -546,7 +546,7 @@
       padding: 10px;
       font-size: 16px;
       font-weight: 500;
-      background-color: #175c8e;
+      background-color: var(--koin-primary-600);
       color: #fff;
 
       @include media.media-breakpoint(mobile) {
@@ -590,7 +590,7 @@
       height: 48px;
       border: 1px solid #e1e1e1;
       background-color: transparent;
-      color: #175c8e;
+      color: var(--koin-primary-600);
       margin-left: 6px;
 
       &:disabled {
@@ -616,11 +616,11 @@
     }
 
     &--active {
-      border: 1px solid #175c8e;
-      color: #175c8e;
+      border: 1px solid var(--koin-primary-600);
+      color: var(--koin-primary-600);
 
       @include media.media-breakpoint(mobile) {
-        background-color: #175c8e;
+        background-color: var(--koin-primary-600);
         color: #fff;
         border-radius: 4px;
       }
@@ -630,7 +630,7 @@
   &__section {
     text-align: left;
     margin: 20px 0 6px;
-    border-top: 0.5px solid #d2dae2;
+    border-top: 0.5px solid var(--koin-border);
     padding: 20px 0;
     width: 100%;
 
@@ -650,13 +650,13 @@
     left: 0;
     bottom: 1px;
     background-color: #fff;
-    border: 1px solid #d2dae2;
+    border: 1px solid var(--koin-border);
     line-height: 13px;
     appearance: none;
 
     &:checked {
-      background-image: url("https://static.koreatech.in/assets/img/check.png");
-      background-size: cover;
+      border-color: var(--koin-primary-600);
+      background: var(--koin-checked-background);
     }
   }
 
@@ -736,7 +736,7 @@
   &__content {
     resize: none;
     width: 352px;
-    border: 1px solid #d2dae2;
+    border: 1px solid var(--koin-border);
     padding: 18px 19px 17px;
     font-size: 12px;
     font-weight: 300;
@@ -767,7 +767,7 @@
 .divider {
   position: relative;
   left: -24px;
-  background-color: #175c8e;
+  background-color: var(--koin-primary-600);
   width: calc(100% + 48px);
   height: 2px;
   border: none;

@@ -122,11 +122,11 @@
       }
 
       &:focus {
-        outline: 1px solid #4590bb;
+        outline: 1px solid var(--koin-primary-500);
       }
 
       &:focus ~ .container__check-button {
-        background-color: #175c8e;
+        background-color: var(--koin-primary-600);
         color: #fff;
       }
     }
@@ -169,7 +169,7 @@
     }
 
     & > span {
-      color: #175c8e;
+      color: var(--koin-primary-600);
       font-family: Pretendard, sans-serif;
       font-size: 16px;
       font-weight: 400;
@@ -248,7 +248,7 @@
   cursor: not-allowed;
 
   &__active {
-    background-color: #175c8e;
+    background-color: var(--koin-primary-600);
     color: #fff;
     cursor: pointer;
   }
@@ -327,7 +327,7 @@
     }
 
     &--checked {
-      background: #175c8e;
+      background: var(--koin-primary-600);
       color: #fff;
 
       &--disabled {

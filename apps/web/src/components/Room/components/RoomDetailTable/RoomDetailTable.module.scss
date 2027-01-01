@@ -2,15 +2,15 @@
 
 .table {
   width: 100%;
-  border-top: 1px solid #175c8e;
-  border-bottom: 1px solid #175c8e;
+  border-top: 1px solid var(--koin-primary-600);
+  border-bottom: 1px solid var(--koin-primary-600);
   font-size: 14px;
   color: #828282;
   line-height: 1.7;
   border-collapse: collapse;
 
   &__row {
-    border-top: #175c8e4d 1px solid;
+    border-top: var(--koin-primary-200) 1px solid;
   }
 
   &__title {

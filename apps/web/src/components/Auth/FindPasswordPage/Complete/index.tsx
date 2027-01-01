@@ -1,7 +1,7 @@
 import { useRouter } from '@tanstack/react-router';
 
-import LogoIcon from 'assets/svg/Login/logo.svg';
 import CheckIcon from 'assets/svg/purple-check.svg';
+import KoinLogo from 'components/ui/KoinLogo';
 import ROUTES from 'static/routes';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 
@@ -21,7 +21,7 @@ function CompletePage() {
 
   return (
     <div className={styles.container}>
-      <div className={styles.logo}>{isMobile ? <CheckIcon /> : <LogoIcon />}</div>
+      <div className={styles.logo}>{isMobile ? <CheckIcon /> : <KoinLogo />}</div>
 
       <div className={styles['title-container']}>
         <h2 className={styles.title}>{TITLE}</h2>

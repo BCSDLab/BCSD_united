@@ -65,12 +65,12 @@
     border: none;
     padding: 0;
     cursor: pointer;
-    color: #175c8e;
+    color: var(--koin-primary-600);
     text-decoration: underline;
     font-size: 13px;
 
     &:hover {
-      color: #0e3d5e;
+      color: var(--koin-primary-800);
     }
   }
 }

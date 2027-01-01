@@ -5,10 +5,10 @@
   color: #000;
 
   &-required {
-    color: #175c8e;
+    color: var(--koin-primary-600);
 
     @include media.media-breakpoint(mobile) {
-      color: #b611f5;
+      color: var(--koin-primary-500);
     }
   }
 }

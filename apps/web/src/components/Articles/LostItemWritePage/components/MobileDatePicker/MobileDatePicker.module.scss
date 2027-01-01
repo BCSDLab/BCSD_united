@@ -92,12 +92,12 @@
   scroll-snap-align: center;
 
   &[data-selected="true"] {
-    color: #175c8e;
+    color: var(--koin-primary-600);
     font-weight: 700;
     font-size: 16px;
 
     @include media.media-breakpoint(mobile) {
-      color: #b611f5;
+      color: var(--koin-primary-500);
     }
   }
 }
@@ -125,6 +125,6 @@
   padding: 4px 0;
 
   @include media.media-breakpoint(mobile) {
-    color: #b611f5;
+    color: var(--koin-primary-500);
   }
 }

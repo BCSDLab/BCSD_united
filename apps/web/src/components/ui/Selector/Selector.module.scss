@@ -127,7 +127,7 @@
     cursor: pointer;
 
     &[aria-selected="true"] {
-      color: #175c8e;
+      color: var(--koin-primary-600);
     }
 
     &:hover {
