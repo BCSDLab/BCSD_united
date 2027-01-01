@@ -49,8 +49,9 @@ export default function RoomSelection({ room, onClose, getMap, mapControlsRef }:
       }
 
       const map = getMap();
-      if (!map || !hasValidCoordinates(room)) return;
-      const position = new window.naver.maps.LatLng(room.latitude, room.longitude);
+      const maps = window.naver?.maps;
+      if (!map || !maps || !hasValidCoordinates(room)) return;
+      const position = new maps.LatLng(room.latitude, room.longitude);
       if (!isMobile) {
         map.setCenter(position);
 
@@ -61,7 +62,7 @@ export default function RoomSelection({ room, onClose, getMap, mapControlsRef }:
       const projection = map.getProjection();
       const offset = projection.fromCoordToOffset(position);
       const center = projection.fromOffsetToCoord(
-        new window.naver.maps.Point(offset.x, offset.y + Math.min(panelHeight, containerHeight) / 2),
+        new maps.Point(offset.x, offset.y + Math.min(panelHeight, containerHeight) / 2),
       );
       map.setCenter(center);
     };

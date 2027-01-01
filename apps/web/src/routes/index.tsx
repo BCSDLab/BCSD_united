@@ -1,3 +1,4 @@
+import { captureError } from '@koin/telemetry/runtime';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 
@@ -15,7 +16,7 @@ import { weatherQueries } from 'api/weather/queries';
 import { convertDateToSimpleString, DiningTime } from 'components/cafeteria/utils/time';
 import HomePage from 'components/IndexComponents/HomePage';
 import HomeLayout from 'components/layout/HomeLayout';
-import { isKoinError } from 'interfaces/APIError';
+import { isHttpError, isKoinError } from 'interfaces/APIError';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
 import { createPageLoader, definePageLoad } from 'utils/ssr/pageLoader';
 import { getRecentSemester, resolveTimetableSemester } from 'utils/timetable/semester';
@@ -102,14 +103,24 @@ const loadPage = definePageLoad(async ({ queryClient }, cacheControl, serverRequ
     return userSemester;
   };
 
+  let bannerUnavailable = false;
   const prefetchBanners = async () => {
-    const banners = await queryClient.fetchQuery(bannerQueries.categories());
-    const category = banners.banner_categories[0];
-    if (!category) return null;
+    try {
+      const banners = await queryClient.fetchQuery(bannerQueries.categories());
+      const category = banners.banner_categories[0];
+      if (!category) return null;
 
-    const categoryId = Number(category.id);
+      return await queryClient.fetchQuery(bannerQueries.list(Number(category.id)));
+    } catch (error) {
+      if (!isHttpError(error) && !isKoinError(error)) throw error;
+      if (error.status !== undefined && error.status !== 429 && error.status < 500) throw error;
+      if (isHttpError(error) && error.code === 'ABORTED') throw error;
+      // 배너 장애가 다른 홈 조회를 끊거나, 배너 없는 화면이 공유 캐시에 남지 않도록 한다.
+      captureError(error);
+      bannerUnavailable = true;
 
-    return queryClient.fetchQuery(bannerQueries.list(categoryId));
+      return null;
+    }
   };
 
   let bannersList: BannersResponse = { count: 0, banners: [] };
@@ -149,7 +160,7 @@ const loadPage = definePageLoad(async ({ queryClient }, cacheControl, serverRequ
 
   const serverSemester = resolveTimetableSemester(undefined, undefined, userSemester) ?? getRecentSemester(serverNow);
 
-  if (!isLoggedIn) {
+  if (!isLoggedIn && !bannerUnavailable) {
     cacheControl.enablePublicCache();
   }
 

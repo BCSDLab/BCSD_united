@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { cn } from '@bcsdlab/utils';
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate, useSearch, useParams } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 
@@ -10,12 +10,14 @@ import { storeMobileQueries } from 'api/storeMobile/queries';
 import Close from 'assets/svg/close-icon-20x20.svg';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
 import { ResponsivePage } from 'components/layout/ResponsivePage';
+import CategoryRetry from 'components/Store/CategoryRetry';
 import StoreListPage from 'components/Store/mobile/StoreListPage';
 import { getListRequestParams, parseListQuery } from 'components/Store/mobile/StoreListPage/utils/listQuery';
 import DesktopStoreList from 'components/Store/StorePage/components/DesktopStoreList';
 import EventCarousel from 'components/Store/StorePage/components/EventCarousel';
 import SearchBarModal from 'components/Store/StorePage/components/SearchBarModal';
 import { getCategoryDurationTime, initializeCategoryEntryTime } from 'components/Store/utils/durationTime';
+import { getCategoryLogName } from 'components/Store/utils/getCategoryLogName';
 import ROUTES from 'static/routes';
 import { STORE_PAGE } from 'static/store';
 import useLogger from 'utils/hooks/analytics/useLogger';
@@ -115,10 +117,11 @@ function Store() {
   const filteredTypeList = Object.entries(storeFilterList)
     .filter(([, value]) => value)
     .map(([key]) => key as StoreFilterType);
-  const { data: categories } = useSuspenseQuery(storeQueries.categories());
+  const categories = useQuery(storeQueries.categories());
   const storeList = useStoreList(storeSorter, filteredTypeList, routeQuery);
 
   const selectedCategory = routeQuery.category ? Number(routeQuery.category) : -1;
+  const selectedCategoryName = getCategoryLogName(categories.data, selectedCategory);
 
   const handleTooltipCloseButtonClick = () => {
     isomorphicLocalStorage.setItem('store-review-tooltip', 'used');
@@ -131,7 +134,7 @@ function Store() {
       event_name: 'DA1',
       event_label: 'shop__shop_list__filter__category__click',
       value: category.name,
-      previous_page: categories.shop_categories.find((item) => item.id === selectedCategory)?.name || '전체보기',
+      previous_page: selectedCategoryName,
       duration_time: getCategoryDurationTime(),
       current_page: categoryId.toString(),
     });
@@ -169,9 +172,6 @@ function Store() {
     }
   };
 
-  const selectedCategoryName =
-    categories.shop_categories.find((item) => item.id === selectedCategory)?.name || '전체보기';
-
   const storeScrollLogging = () => {
     logger.actionEventClick({
       event_name: 'DA1',
@@ -197,7 +197,7 @@ function Store() {
       event_name: 'DA1',
       event_label: 'shop__shop_list__shop_benefit__entry__click',
       value: '혜택이 있는 상점 모아보기',
-      previous_page: categories.shop_categories.find((item) => item.id === selectedCategory)?.name || '전체보기',
+      previous_page: selectedCategoryName,
       duration_time: getCategoryDurationTime(),
       current_page: 'benefit',
     });
@@ -211,7 +211,8 @@ function Store() {
       <div className={styles.category}>
         <div className={styles.category__header}>CATEGORY</div>
         <div className={styles.category__wrapper}>
-          {categories.shop_categories.slice(0, 12).map((category) => (
+          {categories.isLoadingError && <CategoryRetry retry={categories.refetch} />}
+          {categories.data?.shop_categories.slice(0, 12).map((category) => (
             <button
               className={cn({
                 [styles.category__menu]: true,
@@ -316,7 +317,9 @@ const loadPage = definePageLoad(async ({ search, queryClient }, cacheControl, se
       queryClient.prefetchQuery(storeMobileQueries.list(sorter, listFilter)),
     ]);
 
-    cacheControl.enablePublicCache(STORE_PUBLIC_SSR_CACHE_CONTROL);
+    if (queryClient.getQueryData(storeMobileQueries.categories().queryKey)) {
+      cacheControl.enablePublicCache(STORE_PUBLIC_SSR_CACHE_CONTROL);
+    }
 
     return {};
   }
@@ -336,7 +339,9 @@ const loadPage = definePageLoad(async ({ search, queryClient }, cacheControl, se
     queryClient.prefetchQuery(storeQueries.allEvents()),
   ]);
 
-  cacheControl.enablePublicCache(STORE_PUBLIC_SSR_CACHE_CONTROL);
+  if (queryClient.getQueryData(storeQueries.categories().queryKey)) {
+    cacheControl.enablePublicCache(STORE_PUBLIC_SSR_CACHE_CONTROL);
+  }
 
   return {};
 });

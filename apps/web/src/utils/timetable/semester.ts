@@ -29,6 +29,17 @@ export function resolveTimetableSemester(year: QueryValue, term: QueryValue, use
   return null;
 }
 
+/** 요청의 명시적 선택, 저장한 선택, 사용자 학기, 요청 시각 순으로 첫 화면을 결정한다. */
+export function resolveInitialTimetableSemester(
+  year: QueryValue,
+  term: QueryValue,
+  savedSemester: Semester | null,
+  userSemester: Semester | undefined,
+  now: Date,
+): Semester {
+  return getSemesterFromQuery(year, term) ?? savedSemester ?? userSemester ?? getRecentSemester(now);
+}
+
 // 기준 시각을 넘기지 않으면 실행 환경의 현재 시각을 쓴다. 페이지 load는 serverRequest.now를 넘긴다
 export function getRecentSemester(date: Date = new Date()): Semester {
   const [year, month] = kstDateKey(date).split('-').map(Number);

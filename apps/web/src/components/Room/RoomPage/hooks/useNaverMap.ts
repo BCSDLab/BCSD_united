@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import hasValidCoordinates from 'components/Room/utils/hasValidCoordinates';
 
@@ -24,7 +24,8 @@ function useNaverMap(
   }, [latitude, longitude]);
 
   useEffect(() => {
-    if (!isLoaded || !hasCoordinates || !window.naver?.maps) return;
+    const maps = window.naver?.maps;
+    if (!isLoaded || !hasCoordinates || !maps) return;
     // 좌표 값이 바뀌어도 지도는 유지하고, 새 지도를 만들 때만 최신 좌표를 읽는다.
     const coordinates = coordinatesRef.current;
     if (!hasValidCoordinates(coordinates)) return;
@@ -34,19 +35,19 @@ function useNaverMap(
     let mapInstance: naver.maps.Map | undefined;
     let initListener: naver.maps.MapEventListener | undefined;
     const initializedMap = new Promise<naver.maps.Map>((resolve) => {
-      const instance = new window.naver.maps.Map('map', {
-        center: new window.naver.maps.LatLng(coordinates.latitude, coordinates.longitude),
+      const instance = new maps.Map('map', {
+        center: new maps.LatLng(coordinates.latitude, coordinates.longitude),
         maxZoom: 20,
         minZoom: 15,
         logoControl: false,
         zoomControl,
         scrollWheel: false,
         draggable: true,
-        zoomControlOptions: { position: window.naver.maps.Position.TOP_LEFT },
+        zoomControlOptions: { position: maps.Position.TOP_LEFT },
       });
       mapInstance = instance;
       mapRef.current = instance;
-      initListener = window.naver.maps.Event.once(instance, 'init', () => resolve(instance));
+      initListener = maps.Event.once(instance, 'init', () => resolve(instance));
     });
     initializedMap.then(
       (instance) => {
@@ -60,7 +61,7 @@ function useNaverMap(
     return () => {
       isActive = false;
       mapRef.current = null;
-      if (initListener) window.naver.maps.Event.removeListener(initListener);
+      if (initListener) maps.Event.removeListener(initListener);
       try {
         mapInstance?.destroy();
       } catch {
@@ -73,13 +74,15 @@ function useNaverMap(
   useEffect(() => {
     const mapInstance = mapRef.current;
     const coordinates = { latitude, longitude };
-    if (!mapInstance || !hasValidCoordinates(coordinates)) return;
+    const maps = window.naver?.maps;
+    if (!mapInstance || !maps || !hasValidCoordinates(coordinates)) return;
 
-    mapInstance.setCenter(new window.naver.maps.LatLng(coordinates.latitude, coordinates.longitude));
+    mapInstance.setCenter(new maps.LatLng(coordinates.latitude, coordinates.longitude));
   }, [latitude, longitude]);
 
   const isCurrentMap = isLoaded && hasCoordinates && mapState?.zoomControl === zoomControl;
-  const getMap = () => (isCurrentMap ? (mapState?.instance ?? null) : null);
+  const instance = isCurrentMap ? (mapState?.instance ?? null) : null;
+  const getMap = useCallback(() => instance, [instance]);
   const hasError = isCurrentMap && !!mapState?.hasError;
 
   return { getMap, hasError };

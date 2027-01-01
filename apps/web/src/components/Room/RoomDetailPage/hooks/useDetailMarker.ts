@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect } from 'react';
 
 import MarkerIcon from 'components/Room/components/MarkerIcon';
 import hasValidCoordinates from 'components/Room/utils/hasValidCoordinates';
@@ -10,32 +10,19 @@ interface DetailMarkerProps {
 }
 
 export default function useDetailMarker({ getMap, latitude, longitude }: DetailMarkerProps) {
-  const markerRef = useRef<naver.maps.Marker | null>(null);
-
-  useEffect(() => {
+  // 지도는 passive effect에서 파괴된다. SDK 내부 상태가 살아 있을 때 먼저 마커를 떼어 낸다.
+  useLayoutEffect(() => {
     const map = getMap();
+    const maps = window.naver?.maps;
     const coordinates = { latitude, longitude };
-    if (!map || !hasValidCoordinates(coordinates) || !window.naver) return;
+    if (!map || !maps || !hasValidCoordinates(coordinates)) return;
 
-    const clearMarker = () => {
-      if (markerRef.current) {
-        markerRef.current.setMap(null);
-        markerRef.current = null;
-      }
-    };
-    clearMarker();
-
-    const marker = new naver.maps.Marker({
-      position: new naver.maps.LatLng(coordinates.latitude, coordinates.longitude),
+    const marker = new maps.Marker({
+      position: new maps.LatLng(coordinates.latitude, coordinates.longitude),
       map,
       icon: { content: MarkerIcon() },
     });
-    markerRef.current = marker;
 
-    return clearMarker;
+    return () => marker.setMap(null);
   }, [getMap, latitude, longitude]);
-
-  const getMarker = () => markerRef.current;
-
-  return { getMarker };
 }
