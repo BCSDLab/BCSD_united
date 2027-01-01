@@ -13,16 +13,21 @@ const isIndexable = serverEnvironment.KOIN_ENVIRONMENT === 'main';
 const PUBLIC_HOSTS: Record<string, true> = { 'koreatech.in': true, 'stage.koreatech.in': true };
 const APP_SITE_ASSOCIATION_KEY = '.well-known/apple-app-site-association';
 
+function applyIndexingPolicy(headers: Headers) {
+  if (!isIndexable) headers.set('X-Robots-Tag', 'noindex, nofollow');
+}
+
 function appSiteAssociationResponse(file: R2Object | R2ObjectBody | null) {
   if (!file) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
 
-  return new Response('body' in file ? file.body : null, {
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'public, max-age=300',
-      ETag: file.httpEtag,
-    },
+  const headers = new Headers({
+    'Content-Type': 'application/json',
+    'Cache-Control': 'public, max-age=300',
+    ETag: file.httpEtag,
   });
+  applyIndexingPolicy(headers);
+
+  return new Response('body' in file ? file.body : null, { headers });
 }
 
 const entry = createServerEntry({
@@ -54,7 +59,7 @@ const entry = createServerEntry({
     const headers = new Headers(response.headers);
     headers.set('Document-Policy', 'js-profiling');
     if (!headers.has('Cache-Control')) headers.set('Cache-Control', 'private, no-store');
-    if (!isIndexable) headers.set('X-Robots-Tag', 'noindex, nofollow');
+    applyIndexingPolicy(headers);
 
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },

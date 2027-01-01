@@ -8,7 +8,7 @@ test('web server handles canonical origins and Apple Universal Links before SSR'
   const files = new Map([[key, association]]);
   const metadata = { httpEtag: '"aasa"' };
   const env = {
-    KOIN_ENVIRONMENT: 'main',
+    KOIN_ENVIRONMENT: 'preview',
     WELL_KNOWN: {
       head: async (path: string) => (files.has(path) ? metadata : null),
       get: async (path: string) =>
@@ -62,11 +62,13 @@ test('web server handles canonical origins and Apple Universal Links before SSR'
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('Content-Type'), 'application/json');
       assert.equal(response.headers.get('Cache-Control'), 'public, max-age=300');
+      assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow');
       assert.deepEqual(await response.json(), association);
 
       const head = await server.fetch(new Request(url, { method: 'HEAD' }));
       assert.equal(head.status, 200);
       assert.equal(head.headers.get('Content-Type'), 'application/json');
+      assert.equal(head.headers.get('X-Robots-Tag'), 'noindex, nofollow');
       assert.equal(head.headers.get('ETag'), response.headers.get('ETag'));
       assert.equal(head.body, null);
     }
