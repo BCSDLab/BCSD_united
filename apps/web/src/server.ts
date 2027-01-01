@@ -11,14 +11,20 @@ const serverEnvironment: { readonly KOIN_ENVIRONMENT?: string } = env;
 const isIndexable = serverEnvironment.KOIN_ENVIRONMENT === 'main';
 // Java API의 Origin과 일치하도록 공개 사이트는 SSR 전에 HTTPS 기본 포트로 이동시킨다.
 const PUBLIC_HOSTS: Record<string, true> = { 'koreatech.in': true, 'stage.koreatech.in': true };
-const APP_SITE_ASSOCIATION_KEY = '.well-known/apple-app-site-association';
+const APPLE_ASSOCIATION_PATH = '/.well-known/apple-app-site-association';
+const ANDROID_ASSOCIATION_PATH = '/.well-known/assetlinks.json';
 
 function applyIndexingPolicy(headers: Headers) {
   if (!isIndexable) headers.set('X-Robots-Tag', 'noindex, nofollow');
 }
 
-function appSiteAssociationResponse(file: R2Object | R2ObjectBody | null) {
-  if (!file) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+function appLinkResponse(file: R2Object | R2ObjectBody | null, path: string) {
+  if (!file) {
+    // QA 앱은 서명 인증서를 확인한 뒤에만 별도의 연결 파일을 게시한다.
+    const optional = path === ANDROID_ASSOCIATION_PATH && serverEnvironment.KOIN_ENVIRONMENT === 'preview';
+
+    return new Response(null, { status: optional ? 404 : 503, headers: { 'Cache-Control': 'no-store' } });
+  }
 
   const headers = new Headers({
     'Content-Type': 'application/json',
@@ -43,11 +49,10 @@ const entry = createServerEntry({
       return Response.redirect(url, 308);
     }
 
-    if (url.pathname === `/${APP_SITE_ASSOCIATION_KEY}`) {
-      if (request.method === 'GET')
-        return appSiteAssociationResponse(await env.WELL_KNOWN.get(APP_SITE_ASSOCIATION_KEY));
-      if (request.method === 'HEAD')
-        return appSiteAssociationResponse(await env.WELL_KNOWN.head(APP_SITE_ASSOCIATION_KEY));
+    if (url.pathname === APPLE_ASSOCIATION_PATH || url.pathname === ANDROID_ASSOCIATION_PATH) {
+      const key = url.pathname.slice(1);
+      if (request.method === 'GET') return appLinkResponse(await env.WELL_KNOWN.get(key), url.pathname);
+      if (request.method === 'HEAD') return appLinkResponse(await env.WELL_KNOWN.head(key), url.pathname);
 
       return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
