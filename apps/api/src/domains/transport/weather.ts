@@ -133,7 +133,12 @@ async function fetchForecast(env: Bindings, base: Date, forecast: Date) {
     // A network error may contain the key-bearing request URL. Never include its message/cause.
     throw new WeatherFailure('network error');
   }
-  if (!response.ok || response.redirected || Number(response.headers.get('content-length')) > 1_048_576) {
+  if (
+    response.status === 429 ||
+    (response.status >= 300 && response.status < 400) ||
+    response.redirected ||
+    Number(response.headers.get('content-length')) > 1_048_576
+  ) {
     await response.body?.cancel();
     if (response.status === 429) throw new WeatherFailure('rate limit', true);
     throw new WeatherFailure('invalid KMA response');
@@ -160,7 +165,9 @@ async function fetchForecast(env: Bindings, base: Date, forecast: Date) {
   }
   if (/API RATE LIMIT EXCEEDED|LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR/i.test(text))
     throw new WeatherFailure('rate limit', true);
+  if (!response.ok) throw new WeatherFailure('KMA HTTP error');
   if (!text.trim()) throw new WeatherFailure('response body is empty');
+  if (text.trim() === 'NO_DATA') throw new WeatherFailure('NO_DATA');
   if (!text.trim().startsWith('{')) throw new WeatherFailure('non JSON response');
   let data: {
     response?: { header?: { resultCode: string; resultMsg: string }; body?: { items?: { item?: ForecastItem[] } } };
