@@ -89,8 +89,7 @@ gateway.all('*', async (c) => {
   // 스냅샷도 캐시와 같은 익명 JSON 조회에만 쓴다. 쿠키·토큰·다른 Accept는 Java가 원래 요청 그대로 처리한다.
   if (
     request.method === 'GET' &&
-    !url.search &&
-    (url.pathname === '/depts' || url.pathname === '/weather') &&
+    (url.pathname === '/depts' || (url.pathname === '/weather' && !url.search)) &&
     anonymousJsonRead(request)
   ) {
     const response = url.pathname === '/depts' ? await readDepartments(c.env) : await readWeather(c.env, Date.now());
