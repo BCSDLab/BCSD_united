@@ -727,6 +727,45 @@ test('the live window keeps every citation from the last published date across a
   );
 });
 
+test('backfill keeps a published citation through formatting changes but not a changed registration link', async (t) => {
+  const { db, sqlite, report, notices } = await dailyFixture(t);
+  await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  sqlite
+    .prepare(`UPDATE notice_translations SET content_en=?,source_version=?`)
+    .run('<p><a href="https://school.test/enroll">Enroll</a></p>', 'e'.repeat(64));
+  await sync(db, notices.slice(0, 2), now + 1, 5, true);
+  for (let i = 0; i < 2; i++) {
+    const result = await executeOne(
+      db,
+      '2026-12',
+      async (_prompt, record) => {
+        record(usage);
+        return JSON.stringify(['Course registration notice.', 'Enroll']);
+      },
+      async ({ id }) => ({
+        ...(await source()),
+        articleId: id,
+        title: notices[id - 1]!.title,
+        bodyVersion: 'c'.repeat(64),
+        portalNum: 100 + id,
+        html: `<p><a href="https://school.test/${id === 1 ? 'enroll' : 'changed'}">등록</a></p>`,
+      }),
+    );
+    assert.equal(result.status, 'SUCCESS');
+    assert.equal(result.summary, 'CACHED');
+  }
+  const edition = sqlite.prepare('SELECT title,source_key FROM notice_daily').get()!;
+  assert.equal(edition.title, story.title);
+  const pins = JSON.parse(String(edition.source_key));
+  assert.equal(pins[0].version, 'c'.repeat(64));
+  assert.equal(pins[1].version, 'b'.repeat(64));
+  assert.equal(pins[2].version, 'b'.repeat(64));
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM notice_daily_runs').get()!.n, 1);
+});
+
 test('with no new edition, a same-title correction to a retained citation invalidates the old body', async (t) => {
   const { db, sqlite, report, notices } = await dailyFixture(t);
   await publishDaily(db, report, async (_prompt, record) => {

@@ -10,6 +10,7 @@ import {
   lastShuttleDestination,
   lastTimetablePath,
 } from '../src/components/Bus/BusCoursePage/recentTimetable';
+import { HttpError } from '../src/interfaces/APIError';
 import { isomorphicLocalStorage } from '../src/utils/ts/env';
 
 const courses: CityCourse[] = [
@@ -43,6 +44,10 @@ test('셔틀은 현재 학기의 같은 분류에 포함된 노선만 다시 열
     to: '/bus/shuttle/terminal',
     search: { category: '주중노선' },
   });
+  const offline = await lastShuttleDestination(async () => {
+    throw new HttpError('offline', { code: 'NETWORK_ERROR' });
+  });
+  assert.deepEqual(offline, { to: '/bus/shuttle', search: { category: '주중노선' } });
   saved.category = '주말노선';
   assert.deepEqual(await lastShuttleDestination(load), { to: '/bus/shuttle', search: { category: '주말노선' } });
   saved.routeId = 'old';

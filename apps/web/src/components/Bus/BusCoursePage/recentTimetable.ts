@@ -1,4 +1,5 @@
 import type { BusType, CityBusStation, CityCourse, DirectionType, ShuttleCourseResponse } from 'api/bus/entity';
+import { isHttpError, isKoinError } from 'interfaces/APIError';
 import ROUTES from 'static/routes';
 import { isomorphicLocalStorage } from 'utils/ts/env';
 
@@ -42,9 +43,17 @@ export function lastShuttleSelection(): ShuttleSelection {
 export async function lastShuttleDestination(load: () => Promise<ShuttleCourseResponse>) {
   const { routeId, category } = lastShuttleSelection();
   const search = category === '전체' ? {} : { category };
+  const list = { to: BUS_TAB_ROUTES.shuttle, search };
   if (routeId) {
-    const { route_regions: regions } = await load();
-    for (const { routes } of regions) {
+    let courses;
+    try {
+      courses = await load();
+    } catch (error) {
+      // 복원 확인용 조회 실패는 목록의 정상 로딩·재시도 경로에 맡긴다.
+      if (isHttpError(error) || isKoinError(error)) return list;
+      throw error;
+    }
+    for (const { routes } of courses.route_regions) {
       const route = routes.find((item) => item.id === routeId);
       if (route && (category === '전체' || category === `${route.type}노선`)) {
         return { to: ROUTES.BusShuttleDetail({ routeId: route.id }), search };
@@ -52,7 +61,7 @@ export async function lastShuttleDestination(load: () => Promise<ShuttleCourseRe
     }
   }
 
-  return { to: BUS_TAB_ROUTES.shuttle, search };
+  return list;
 }
 
 export function lastTimetablePath() {

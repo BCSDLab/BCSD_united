@@ -179,6 +179,14 @@ test('a closed title overrides an old application window even after partial vali
     result('재학생은 5월 20일까지 신청할 수 있습니다.'),
   );
   assert.match(pending.lines[0]!, /신청할 수 있습니다/);
+  const followUp = await generateSummary(closed, 1, async () =>
+    result(
+      '장학금 신청은 마감되었습니다.',
+      '선발 결과에 이의를 신청할 수 있습니다.',
+      '선발자는 오리엔테이션을 신청해야 합니다.',
+    ),
+  );
+  assert.equal(followUp.lines.length, 3);
 });
 
 test('worker keeps initial valid lines when correction loses all valid information', async () => {
