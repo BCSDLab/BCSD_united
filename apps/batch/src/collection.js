@@ -1,6 +1,6 @@
 import { alertsFor, sendAlert } from './alerts.js';
 import { commitBoard, findCandidates, publish } from './delivery.js';
-import { detailUrl, isWithdrawn } from './portal.js';
+import { detailUrl, postVisibility } from './portal.js';
 import { article, attachment, listing, readHtml, Rejected } from './source.js';
 
 /** @typedef {<T extends Rpc.Serializable<T>>(name:string, work:()=>Promise<T>, retry?:boolean) => Promise<T>} Run */
@@ -25,20 +25,35 @@ async function collect({ env, run, observedAt, instanceId }, boardId) {
   }
   articles.sort((a, b) => a.post - b.post);
   const withdrawn = [];
+  const restricted = [];
   if (env.MODE !== 'shadow') {
     const posts = articles.map((a) => a.post);
     const missing = await run(`candidates-${boardId}`, () => findCandidates(env, boardId, posts));
     for (const post of missing) {
       const url = detailUrl(boardId, post);
-      const removed = await run(`withdrawal-${boardId}-${post}`, async () => {
+      const visibility = await run(`withdrawal-${boardId}-${post}`, async () => {
         const html = await readHtml(url);
         try {
-          return isWithdrawn(boardId, post, html);
+          return postVisibility(boardId, post, html);
         } catch {
           throw new Rejected(`Unconfirmed withdrawal ${boardId}:${post}`);
         }
       });
-      if (removed) withdrawn.push(post);
+      if (visibility === 'withdrawn') withdrawn.push(post);
+      if (visibility === 'restricted') restricted.push(post);
+    }
+    if (restricted.length) {
+      // A board-wide permission change is not evidence about individual posts.
+      const current = rows[0].post;
+      await run(`access-${boardId}`, async () => {
+        const html = await readHtml(detailUrl(boardId, current));
+        try {
+          if (postVisibility(boardId, current, html) === 'visible') return;
+        } catch {
+          // A login screen or an unfamiliar document cannot prove continued board access.
+        }
+        throw new Rejected(`Board unavailable ${boardId}`);
+      });
     }
   }
   const snapshot = { boardId, observedAt, articles, withdrawn };
@@ -48,7 +63,7 @@ async function collect({ env, run, observedAt, instanceId }, boardId) {
     });
   });
   const receipt = env.MODE === 'shadow' ? null : await run(`commit-${boardId}`, () => commitBoard(env, snapshot));
-  return { snapshot, receipt };
+  return { snapshot, receipt, restricted };
 }
 
 /** @param {Collection} context */
@@ -78,6 +93,7 @@ export async function runBatch(context) {
       attachments: articles.reduce((sum, article) => sum + article.attachments.length, 0),
       committed: receipt?.accepted ?? 0,
       withdrawn: receipt?.withdrawn ?? 0,
+      restricted: result.value.restricted,
       created: receipt?.created.length ?? 0,
     });
     if (env.MODE !== 'production' || !receipt || !webhook) continue;
