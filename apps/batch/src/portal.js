@@ -256,7 +256,7 @@ export function parseDetail(boardId, post, html) {
   let title = text(one(head, (n) => n.tagName === 'th'))
     .trim()
     .replace(/\s+/g, ' ');
-  if (boardId === 5 && title.startsWith('[일반공지]')) title = title.slice('[일반공지]'.length).trim();
+  if (title.startsWith('[일반공지]')) title = title.slice('[일반공지]'.length).trim();
   if (!title) throw new Error('Missing portal title');
   const body = one(table, (n) => n.tagName === 'tbody');
   if (!table.sourceCodeLocation?.endTag) throw new Error('Incomplete portal detail metadata');
@@ -326,19 +326,33 @@ export function parseDetail(boardId, post, html) {
   };
 }
 
-/** Unknown status (including a login prompt) must not turn into a completed board.
- * @param {number} boardId @param {number} post @param {string} html */
-export function isWithdrawn(boardId, post, html) {
-  const doc = documentFor(boardId, html);
+/** Historical posts can have a post-specific permission notice. Never delete them or accept a generic login page.
+ * @param {number} boardId @param {number} post @param {string} html
+ * @returns {'visible'|'withdrawn'|'restricted'} */
+export function postVisibility(boardId, post, html) {
+  const doc = parse(html, { sourceCodeLocationInfo: true });
   const tables = all(doc, (n) => n.tagName === 'table' && hasClass(n, 'kut-board-title-table'));
+  const box = all(doc, (n) => n.tagName === 'div' && hasClass(n, 'bc-s-poplayout'));
+  const titles = all(doc, (n) => n.tagName === 'title');
+  if (!titles.length && !tables.length && box.length === 1 && attr(box[0], 'id') === 'postReadErrDiv') {
+    const path = detailUrl(boardId, post).slice(ORIGIN.length);
+    if (
+      text(one(box[0], (n) => n.tagName === 'h2')).trim() === '권한안내' &&
+      text(one(box[0], (n) => n.tagName === 'p' && hasClass(n, 'bc-s-boxgray'))).trim() === 'Access is denied' &&
+      all(doc, (n) => n.tagName === 'link' && attr(n, 'href') === '/eXPortal/ctt/css/error.css').length === 1 &&
+      all(doc, (n) => n.tagName === 'script' && text(n).includes(`var requestUrl = "${path}";`)).length === 1
+    )
+      return 'restricted';
+  }
+  if (titles.length !== 1 || text(titles[0]).trim() !== board(boardId)[1])
+    throw new Error('Unconfirmed portal identity');
   if (tables.length === 1 && tables[0].sourceCodeLocation?.endTag) {
     const identity = one(doc, (n) => n.tagName === 'input' && attr(n, 'id') === 'postViewUrl');
     assertUrl(attr(identity, 'value'), board(boardId)[0], post);
     const body = one(doc, (n) => n.tagName === 'div' && hasClass(n, 'bc-s-post-ctnt-area'));
     if (!body.sourceCodeLocation?.endTag) throw new Error('Incomplete portal detail body');
-    return false;
+    return 'visible';
   }
-  const box = all(doc, (n) => n.tagName === 'div' && hasClass(n, 'bc-s-poplayout'));
   if (
     !tables.length &&
     box.length === 1 &&
@@ -351,6 +365,6 @@ export function isWithdrawn(boardId, post, html) {
         text(n).replace(/\s+/g, ' ').trim() === '죄송합니다. 요청하신 페이지는 존재하지 않는 페이지입니다.',
     ).length === 1
   )
-    return true;
+    return 'withdrawn';
   throw new Error('Unconfirmed portal withdrawal');
 }

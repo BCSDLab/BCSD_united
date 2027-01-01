@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listUrl, detailUrl, parseList, parseDetail, isWithdrawn } from '../src/portal.js';
+import { listUrl, detailUrl, parseList, parseDetail, postVisibility } from '../src/portal.js';
 
 const titles = { 5: '일반공지사항', 6: '장학공지사항', 7: '학사공지사항' };
 const bulletin = { 5: 14, 6: 15, 7: 16 };
@@ -132,10 +132,21 @@ test('relative images, attachments and fragments use the article URL, not the po
   assert.equal(item.attachments[0].url, `${origin}?b=14&p=2400&a=fd&fs=3`);
 });
 
+test('the portal denial page must identify the exact historical post and never counts as a removal', () => {
+  const html = `<link href="&#x2f;eXPortal&#x2f;ctt&#x2f;css&#x2f;error.css" rel="stylesheet">
+    <script>function userAuth(){ var requestUrl = "/ctt/bb/bulletin?b=14&ls=60&ln=1&dm=r&p=37479"; }</script>
+    <div id="postReadErrDiv" class="bc-s-poplayout"><h2>권한안내</h2><p class="bc-s-boxgray">Access is denied</p></div>`;
+  assert.equal(postVisibility(5, 37479, html), 'restricted');
+  assert.throws(() => postVisibility(7, 37479, html));
+  assert.throws(() => postVisibility(5, 37480, html));
+  assert.throws(() => postVisibility(5, 37479, html.replace('Access is denied', '로그인 필요')));
+  assert.equal(parseDetail(7, 2400, detail(7, 2400)).title, '한글 제목');
+});
+
 test('withdrawal requires the actual portal unavailable-page wording and structure', () => {
   const unavailable = `<div class="bc-s-poplayout"><h2>페이지 접근 안내</h2><p class="bc-s-boxgray">죄송합니다. 요청하신 페이지는 존재하지 않는 페이지입니다.</p></div>`;
-  assert.equal(isWithdrawn(5, 2400, wrap(5, unavailable)), true);
-  assert.equal(isWithdrawn(5, 2400, detail(5, 2400, { body: unavailable })), false);
+  assert.equal(postVisibility(5, 2400, wrap(5, unavailable)), 'withdrawn');
+  assert.equal(postVisibility(5, 2400, detail(5, 2400, { body: unavailable })), 'visible');
   for (const html of [
     '<html><body>Access is denied</body></html>',
     '<html><body><script>location.href="/login"</script></body></html>',
@@ -144,5 +155,5 @@ test('withdrawal requires the actual portal unavailable-page wording and structu
     wrap(6, unavailable),
     detail(5, 2399),
   ])
-    assert.throws(() => isWithdrawn(5, 2400, html));
+    assert.throws(() => postVisibility(5, 2400, html));
 });
