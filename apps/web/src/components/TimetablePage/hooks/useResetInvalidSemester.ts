@@ -8,15 +8,13 @@ import useSemesterOptionList from './useSemesterOptionList';
 /** 저장된 학기가 목록에서 사라지면 첫 학기로 되돌린다. */
 export default function useResetInvalidSemester() {
   const semester = useSemester();
-  const { updateSemester } = useSemesterAction();
+  const { resetSemester } = useSemesterAction();
   const semesterOptionList = useSemesterOptionList();
 
-  // semester를 deps에서 빼면 안 된다. SSR 페이지의 하이드레이션 렌더에서는 스토어가 서버 스냅샷(기본 학기)을
-  // 돌려주므로, 첫 실행만 보면 localStorage의 실제 저장 학기를 검사하지 못한다. 되돌린 학기는 목록에 있으므로
-  // 다음 실행은 바로 반환해 반복되지 않는다.
+  // 첫 렌더 뒤에 복구한 레거시 선택도 검사한다. 자동 보정은 시간표 화면의 새 선택으로 저장하지 않는다.
   useEffect(() => {
     if (semesterOptionList.length === 0) return;
     if (isSemesterInList(semesterOptionList, semester)) return;
-    updateSemester(semesterOptionList[0].value);
-  }, [semesterOptionList, semester, updateSemester]);
+    resetSemester(semesterOptionList[0].value);
+  }, [semesterOptionList, semester, resetSemester]);
 }

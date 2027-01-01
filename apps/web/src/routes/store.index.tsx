@@ -17,6 +17,7 @@ import DesktopStoreList from 'components/Store/StorePage/components/DesktopStore
 import EventCarousel from 'components/Store/StorePage/components/EventCarousel';
 import SearchBarModal from 'components/Store/StorePage/components/SearchBarModal';
 import { getCategoryDurationTime, initializeCategoryEntryTime } from 'components/Store/utils/durationTime';
+import { getCategoryLogName } from 'components/Store/utils/getCategoryLogName';
 import ROUTES from 'static/routes';
 import { STORE_PAGE } from 'static/store';
 import useLogger from 'utils/hooks/analytics/useLogger';
@@ -120,8 +121,7 @@ function Store() {
   const storeList = useStoreList(storeSorter, filteredTypeList, routeQuery);
 
   const selectedCategory = routeQuery.category ? Number(routeQuery.category) : -1;
-  const selectedCategoryName =
-    categories.data?.shop_categories.find((item) => item.id === selectedCategory)?.name || '전체보기';
+  const selectedCategoryName = getCategoryLogName(categories.data, selectedCategory);
 
   const handleTooltipCloseButtonClick = () => {
     isomorphicLocalStorage.setItem('store-review-tooltip', 'used');
