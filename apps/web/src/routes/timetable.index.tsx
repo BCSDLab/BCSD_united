@@ -66,7 +66,7 @@ async function prefetchTimetableData(
     const userSemester = mySemesterData?.semesters?.[0];
     const semester = resolveInitialTimetableSemester(query.year, query.term, savedSemester, userSemester, now);
 
-    if (!userSemester) {
+    if (!userSemester && !savedSemester && !getSemesterFromQuery(query.year, query.term)) {
       setDefaultTimetableFrameList(queryClient, isLoggedIn, semester);
       await baseTimetablePrefetch;
 
