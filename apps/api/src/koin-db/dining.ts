@@ -1,5 +1,6 @@
 import { captureError } from '@koin/telemetry/runtime';
 import { z } from 'zod';
+import { sha256 } from '@api/auth';
 import { fail, kstDate, menuItems, parseDate } from '@api/domains/dining/protocol';
 import { ApiError } from '@api/errors';
 import { fetchBridge, invalidBridgeResponse } from '@api/koin-db/bridge';
@@ -9,6 +10,30 @@ import type { Bindings } from '@api/runtime';
 const likePairs = z.object({ dining_id: z.number().int().nonnegative(), user_id: z.number().int() }).strict().array();
 // cron 범위(KST 어제~6일 뒤) 밖 날짜는 조회 시 이 주기로 bridge에서 다시 맞춘다.
 const STALE_AFTER_MS = 10 * 60_000;
+
+// KOIN_API_V2 i18n/content의 dining.place.*. 원본 place는 로그와 품절 처리에 그대로 사용한다.
+function places(a: string, b: string, c: string, campus: string, hall = '능수관'): Record<string, string> {
+  return {
+    A코스: a,
+    A코너: a,
+    B코스: b,
+    B코너: b,
+    C코스: c,
+    C코너: c,
+    '2캠퍼스': campus,
+    능수관: hall,
+  };
+}
+
+const diningPlaces: Record<string, Record<string, string>> = {
+  'ko-kr': places('A코너', 'B코너', 'C코너', '2캠퍼스'),
+  'en-us': places('Corner A', 'Corner B', 'Corner C', 'Campus 2', 'Neungsu Hall'),
+  'ja-jp': places('Aコーナー', 'Bコーナー', 'Cコーナー', '第2キャンパス'),
+  'zh-hans': places('A窗口', 'B窗口', 'C窗口', '第二校区'),
+  'mn-mn': places('A хэсэг', 'B хэсэг', 'C хэсэг', '2-р кампус'),
+  'my-mm': places('A ကောင်တာ', 'B ကောင်တာ', 'C ကောင်တာ', 'ကျောင်းဝင်း ၂'),
+  'uz-latn': places('A bo‘limi', 'B bo‘limi', 'C bo‘limi', '2-kampus'),
+};
 
 // Bridge는 TIMESTAMP를 Java의 UTC 응답으로 직렬화한다. DATETIME은 다시 시차 보정하지 않는다.
 export function localTimestamp(value: string | null): string | null {
@@ -93,6 +118,10 @@ export function diningDate(url: URL): string {
  */
 export async function readDinings(env: Bindings, url: URL, userId: number | null = null): Promise<Response> {
   const date = diningDate(url);
+  const language = url.searchParams.getAll('language').join(',').toLowerCase() || 'ko-kr';
+  if (!Object.hasOwn(diningPlaces, language))
+    throw new ApiError(400, 'UNSUPPORTED_LANGUAGE', '지원하지 않는 언어입니다.');
+  const labels = diningPlaces[language]!;
   let rows = userId === null ? await cachedRows(env, date) : null;
   let liked = new Set<number>();
   if (!rows) {
@@ -114,23 +143,31 @@ export async function readDinings(env: Bindings, url: URL, userId: number | null
     liked = new Set(view.liked);
   }
   return Response.json(
-    rows.map((row) => ({
-      id: row.id,
-      date: row.date,
-      type: row.type,
-      place: row.place,
-      price_card: row.price_card,
-      price_cash: row.price_cash,
-      kcal: row.kcal ?? 0,
-      menu: menuItems(row.menu),
-      image_url: row.image_url,
-      created_at: localTimestamp(row.created_at),
-      updated_at: localTimestamp(row.updated_at),
-      soldout_at: localTimestamp(row.sold_out),
-      changed_at: localTimestamp(row.is_changed),
-      likes: row.likes,
-      is_liked: liked.has(row.id),
-    })),
+    await Promise.all(
+      rows.map(async (row) => {
+        const menu = menuItems(row.menu);
+        return {
+          id: row.id,
+          date: row.date,
+          type: row.type,
+          place: row.place,
+          price_card: row.price_card,
+          price_cash: row.price_cash,
+          kcal: row.kcal ?? 0,
+          menu,
+          image_url: row.image_url,
+          created_at: localTimestamp(row.created_at),
+          updated_at: localTimestamp(row.updated_at),
+          soldout_at: localTimestamp(row.sold_out),
+          changed_at: localTimestamp(row.is_changed),
+          likes: row.likes,
+          is_liked: liked.has(row.id),
+          display_place: Object.hasOwn(labels, row.place) ? labels[row.place] : row.place,
+          // Java TranslationSourceFields.dining: 표시 언어·좋아요·품절과 무관한 원문 메뉴 버전.
+          translation_source_version: await sha256(JSON.stringify({ menu })),
+        };
+      }),
+    ),
   );
 }
 

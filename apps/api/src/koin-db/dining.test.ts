@@ -176,9 +176,49 @@ test('anonymous JSON preserves types, field order and Java local timestamps with
     changed_at: '2024-03-01 00:00:00',
     likes: 7,
     is_liked: false,
+    display_place: 'A코너',
+    translation_source_version: '550771cd9e18cf400583db769b865cfe1c57a1ff2053e1ffa5e76e6060a5ba95',
   };
   assert.deepEqual(body, [expected]);
   assert.deepEqual(Object.keys(body[0]!), Object.keys(expected));
+});
+
+test('translations keep the raw place and menu version independent of language and likes', async (t) => {
+  const { env } = fixture(t, [dining, { ...dining, id: 12, place: '특식', menu: '["변경 메뉴"]' }], likesFor(11, 1));
+  for (const [language, label] of [
+    ['', 'A코너'],
+    ['EN-us', 'Corner A'],
+    ['ja-JP', 'Aコーナー'],
+    ['zh-Hans', 'A窗口'],
+    ['mn-MN', 'A хэсэг'],
+    ['my-MM', 'A ကောင်တာ'],
+    ['uz-Latn', 'A bo‘limi'],
+  ]) {
+    const response = await readDinings(env, new URL(`https://api.test/dinings?date=240229&language=${language}`), 1);
+    const [main, special] = (await response.json()) as {
+      place: string;
+      display_place: string;
+      is_liked: boolean;
+      translation_source_version: string;
+    }[];
+    assert.equal(main!.place, 'A코스');
+    assert.equal(main!.display_place, label);
+    assert.equal(main!.is_liked, true);
+    assert.equal(main!.translation_source_version, '550771cd9e18cf400583db769b865cfe1c57a1ff2053e1ffa5e76e6060a5ba95');
+    assert.equal(special!.display_place, '특식');
+    assert.notEqual(special!.translation_source_version, main!.translation_source_version);
+  }
+});
+
+test('unsupported and ambiguous languages never return an incorrectly localized cached meal', async (t) => {
+  const { env, requests } = fixture(t, [dining]);
+  for (const language of ['unsupported', 'constructor', 'en-US&language=ko-KR']) {
+    await assert.rejects(
+      readDinings(env, new URL(`https://api.test/dinings?date=240229&language=${language}`)),
+      (error: unknown) => error instanceof ApiError && error.status === 400 && error.code === 'UNSUPPORTED_LANGUAGE',
+    );
+  }
+  assert.equal(requests.length, 0);
 });
 
 test('mapping preserves nullable fields, zero values and bridge row order; likes count imported rows only', async (t) => {
