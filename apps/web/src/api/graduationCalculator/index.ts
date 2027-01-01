@@ -3,10 +3,13 @@ import APIClient from 'utils/ts/apiClient';
 import {
   GradesByCourseType,
   GraduationAgreement,
+  GetGraduationAgreement,
   GeneralEducation,
   CourseType,
   GraduationExcelUpload,
 } from './APIDetail';
+
+export const getGraduationAgreement = () => APIClient.request(new GetGraduationAgreement());
 
 export const agreeGraduationCredits = APIClient.of(GraduationAgreement);
 

@@ -3,32 +3,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { agreeGraduationCredits } from 'api/graduationCalculator';
 import { graduationCalculatorQueryKeys } from 'api/graduationCalculator/queries';
-import { isKoinError } from 'interfaces/APIError';
-import showToast from 'utils/ts/showToast';
+import { isHttpError, isKoinError } from 'interfaces/APIError';
 
 export default function useAgreeGraduationCreidts() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: () => agreeGraduationCredits(),
-
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: graduationCalculatorQueryKeys.all });
-    },
-
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: graduationCalculatorQueryKeys.all }),
     onError: (error) => {
-      if (isKoinError(error)) {
-        if (error.status === 404) {
-          showToast('info', '학번과 학과를 저장해주세요.');
-
-          return;
-        }
-        if (error.status === 409) return;
-        showToast('error', error.message || '학점 계산에 실패했습니다.');
-      } else {
-        captureError(error);
-        showToast('error', '학점 계산에 실패했습니다.');
-      }
+      if (!isHttpError(error) && !isKoinError(error)) captureError(error);
     },
   });
 }
