@@ -1,7 +1,9 @@
-import { type APIRequest, HTTP_METHOD } from 'interfaces/APIRequest';
+import { HttpError } from 'interfaces/APIError';
+import { type APIRequest, type APIResult, HTTP_METHOD } from 'interfaces/APIRequest';
 
 import type {
   GraduationAgree,
+  GraduationAgreementStatus,
   GeneralEducationResponse,
   Semester,
   CourseTypeResponse,
@@ -9,6 +11,22 @@ import type {
   GraduationExcelUploadRequest,
   GradesByCourseTypeResponse,
 } from './entity';
+
+export class GetGraduationAgreement implements APIRequest<GraduationAgreementStatus> {
+  method = HTTP_METHOD.GET;
+
+  path = '/graduation/agree';
+
+  response!: GraduationAgreementStatus;
+
+  auth = true;
+
+  parse({ data }: APIResult<GraduationAgreementStatus>) {
+    if (typeof data?.agreed !== 'boolean') throw new HttpError('졸업학점 계산 동의 상태를 확인할 수 없습니다.');
+
+    return data;
+  }
+}
 
 export class GraduationAgreement<R extends GraduationAgree> implements APIRequest<R> {
   method = HTTP_METHOD.POST;
