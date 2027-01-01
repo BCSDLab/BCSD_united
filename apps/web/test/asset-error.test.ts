@@ -5,6 +5,14 @@ import { isAssetLoadError } from '../src/utils/routing/assetError';
 
 const origin = 'https://koreatech.in';
 
+test('URL을 생략하는 Safari 모듈 실패만 일반 네트워크 오류와 구별한다', () => {
+  const message = 'Importing a module script failed.';
+  assert.ok(isAssetLoadError(new TypeError(message), origin));
+  assert.equal(isAssetLoadError(new Error(message), origin), false);
+  assert.equal(isAssetLoadError(new TypeError('Load failed'), origin), false);
+  assert.equal(isAssetLoadError(new TypeError(`${message} https://example.org/app.js`), origin), false);
+});
+
 test('같은 문서에서 재사용할 수 없는 배포 청크만 새 문서로 재시도한다', () => {
   for (const name of [
     'eye-open-cdpjMdrh',
