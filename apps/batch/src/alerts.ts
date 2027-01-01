@@ -1,4 +1,4 @@
-import { Rejected, requireSuccess } from './source.js';
+import { Rejected, requireSuccess } from './source.ts';
 
 // These action IDs and article_id values are consumed by the existing KOIN approval bot.
 const rules = [
@@ -22,8 +22,25 @@ const rules = [
   },
 ];
 
-/** @param {string} title @param {number} id */
-export function alertsFor(title, id) {
+export type Alert = {
+  action: string;
+  body: {
+    text: string;
+    blocks: {
+      type: string;
+      text?: { type: string; text: string };
+      elements?: {
+        type: string;
+        text: { type: string; text: string };
+        style?: string;
+        action_id: string;
+        value: string;
+      }[];
+    }[];
+  };
+};
+
+export function alertsFor(title: string, id: number): Alert[] {
   const link = `https://koreatech.in/articles/${id}`;
   const value = JSON.stringify({ article_id: id });
   return rules
@@ -60,11 +77,10 @@ export function alertsFor(title, id) {
     });
 }
 
-/** @param {string} hook @param {ReturnType<typeof alertsFor>[number]['body']} body */
-export async function sendAlert(hook, body) {
+export async function sendAlert(hook: string, body: Alert['body']): Promise<number> {
   if (!/^https:\/\/hooks\.slack\.com\/services\/[\w-]+\/[\w-]+\/[\w-]+$/.test(hook))
     throw new Rejected('Invalid approval webhook');
-  let response;
+  let response: Response;
   try {
     response = await fetch(hook, {
       method: 'POST',

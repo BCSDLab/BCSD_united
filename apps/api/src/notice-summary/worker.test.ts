@@ -108,7 +108,7 @@ test('a committed notice is claimable before batch completion; competing deliver
     [],
     [item(42), item(42)],
     [{ ...item(42), boardId: 14 }],
-    [{ ...item(42), boardId: 8 }],
+    [{ ...item(42), boardId: 9 }],
     [item(42), { ...item(43), boardId: 7 }],
     [{ ...item(42), registeredAt: '2026-12-28' }],
     [{ ...item(42), url: 'https://example.org' }],
@@ -133,6 +133,19 @@ test('a committed notice is claimable before batch completion; competing deliver
   assert.equal(sqlite.prepare('SELECT title FROM notice_summaries').get()!.title, job.title);
   assert.equal(sqlite.prepare('SELECT synced FROM notice_feed').get()!.synced, null);
   assert.equal(sqlite.prepare('SELECT count(*) n FROM notice_batch').get()!.n, 0);
+});
+
+test('committed private board notices wait in the existing summary queue', async (t) => {
+  const { next, send, sqlite } = fixture(t);
+  for (const boardId of [8, 12, 13]) {
+    const receipt = { observedAt: now, notices: [{ ...item(50 + boardId), boardId }] };
+    assert.equal((await send('ingest', receipt, batchKey)).status, 200);
+  }
+  assert.deepEqual(
+    (await Promise.all([next(), next(), next(), next()])).map((job) => job?.boardId).sort(),
+    [undefined, 8, 12, 13].sort(),
+  );
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM notice_summaries WHERE status='WAIT'").get()!.n, 3);
 });
 
 test('a midnight recovery finds missed and non-portal registrations, excludes the archive and keeps the daily cursor', async (t) => {

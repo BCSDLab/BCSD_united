@@ -7,6 +7,10 @@ interface __BaseEnv_Env {
 	COLLECT: Workflow<Parameters<import("./index").PublicNotices['run']>[0]['payload']>;
 	NOTICE_BATCH_TOKEN?: string;
 	NOTICE_SLACK_WEBHOOK?: string;
+	PRIVATE_NOTICES?: string;
+	PORTAL_ID?: string;
+	PORTAL_PASSWORD?: string;
+	PORTAL_IP?: string;
 	SUMMARY?: Fetcher /* koin-notice-summary */;
 }
 declare namespace Cloudflare {
@@ -17,6 +21,10 @@ declare namespace Cloudflare {
 		NOTICES: R2Bucket;
 		MODE: "stage";
 		NOTICE_INGEST_TOKEN: string;
+		PORTAL_ID: string;
+		PORTAL_PASSWORD: string;
+		PRIVATE_NOTICES: "true";
+		PORTAL_IP: string;
 		COLLECT: Workflow<Parameters<import("./index").PublicNotices['run']>[0]['payload']>;
 	}
 	interface ProductionEnv {
@@ -25,6 +33,10 @@ declare namespace Cloudflare {
 		NOTICE_INGEST_TOKEN: string;
 		NOTICE_BATCH_TOKEN: string;
 		NOTICE_SLACK_WEBHOOK: string;
+		PORTAL_ID: string;
+		PORTAL_PASSWORD: string;
+		PRIVATE_NOTICES: "true";
+		PORTAL_IP: string;
 		SUMMARY: Fetcher /* koin-notice-summary */;
 		COLLECT: Workflow<Parameters<import("./index").PublicNotices['run']>[0]['payload']>;
 	}

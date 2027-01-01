@@ -1,20 +1,24 @@
 import { z } from 'zod';
-import { Rejected, requireSuccess } from './source.js';
+import { Rejected, requireSuccess, type Article } from './source.ts';
 
 const id = z.int().positive().max(2147483647);
 const candidates = z.strictObject({ posts: z.array(id).max(60) });
 const receipt = z.strictObject({
   boardId: id,
-  accepted: id,
+  accepted: z.int().nonnegative(),
   withdrawn: z.int().nonnegative(),
   created: z.array(z.strictObject({ post: id, id })).max(100),
 });
 
-/** @typedef {Omit<Awaited<ReturnType<typeof import('./source.js').article>>, 'attachments'> & {attachments: Awaited<ReturnType<typeof import('./source.js').attachment>>[]}} Article */
-/** @typedef {{boardId:number, observedAt:number, articles:Article[], withdrawn:number[]}} Snapshot */
+export type Snapshot = { boardId: number; observedAt: number; articles: Article[]; withdrawn: number[] };
+type Receipt = {
+  boardId: number;
+  accepted: number;
+  withdrawn: number;
+  created: { post: number; id: number }[];
+};
 
-/** @param {Env} env @param {'snapshot'|'candidates'} action @param {Snapshot|{boardId:number,posts:number[]}} body */
-async function post(env, action, body) {
+async function post(env: Env, action: 'snapshot' | 'candidates', body: unknown): Promise<unknown> {
   const token = env.NOTICE_INGEST_TOKEN;
   if (!token || !/^[a-f0-9]{64}$/.test(token) || !['stage', 'production'].includes(env.MODE)) {
     throw new Rejected('Ingestion is disabled');
@@ -32,8 +36,7 @@ async function post(env, action, body) {
   return response.json();
 }
 
-/** @param {Env} env @param {number} boardId @param {number[]} posts */
-export async function findCandidates(env, boardId, posts) {
+export async function findCandidates(env: Env, boardId: number, posts: number[]): Promise<number[]> {
   const result = candidates.safeParse(await post(env, 'candidates', { boardId, posts }));
   if (
     !result.success ||
@@ -45,8 +48,7 @@ export async function findCandidates(env, boardId, posts) {
   return result.data.posts;
 }
 
-/** @param {Env} env @param {Snapshot} snapshot */
-export async function commitBoard(env, snapshot) {
+export async function commitBoard(env: Env, snapshot: Snapshot): Promise<Receipt> {
   const result = receipt.safeParse(await post(env, 'snapshot', snapshot));
   if (
     !result.success ||
@@ -66,8 +68,11 @@ export async function commitBoard(env, snapshot) {
   return result.data;
 }
 
-/** @param {Env} env @param {Snapshot} snapshot @param {{id:number,post:number}[]} created */
-export async function enqueueCreated(env, snapshot, created) {
+export async function enqueueCreated(
+  env: Env,
+  snapshot: Snapshot,
+  created: { id: number; post: number }[],
+): Promise<void> {
   const { boardId, observedAt, articles } = snapshot;
   const notices = created.map(({ id, post }) => {
     const article = articles.find((row) => row.post === post);
@@ -77,8 +82,7 @@ export async function enqueueCreated(env, snapshot, created) {
   await sendReport(env, 'ingest', { observedAt, notices });
 }
 
-/** @param {Env} env @param {'batch'|'ingest'} action @param {object} data */
-async function sendReport(env, action, data) {
+async function sendReport(env: Env, action: 'batch' | 'ingest', data: object): Promise<void> {
   if (env.MODE !== 'production' || !env.SUMMARY || !env.NOTICE_BATCH_TOKEN || env.NOTICE_BATCH_TOKEN.length < 32) {
     throw new Rejected('No publication binding');
   }
@@ -94,11 +98,13 @@ async function sendReport(env, action, data) {
     throw new Rejected('Unacknowledged collection');
 }
 
-/** @param {number} time */
-const day = (time) => new Date(time + 9 * 3600_000).toISOString().slice(0, 10);
+const day = (time: number): string => new Date(time + 9 * 3600_000).toISOString().slice(0, 10);
 
-/** @param {Env} env @param {Snapshot[]} snapshots @param {number} finishedAt */
-export async function publish(env, snapshots, finishedAt) {
+export async function publish(
+  env: Env,
+  snapshots: Snapshot[],
+  finishedAt: number,
+): Promise<{ date: string; finishedAt: number; views: number }> {
   const date = day(finishedAt);
   if (
     snapshots.length !== 3 ||

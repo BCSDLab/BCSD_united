@@ -7,7 +7,7 @@ import { sync } from './store';
 const committedBoard = z.strictObject({
   observedAt: z.int().positive(),
   notices: z
-    .array(notice.extend({ boardId: z.literal([5, 6, 7]) }))
+    .array(notice.extend({ boardId: z.literal([5, 6, 7, 8, 12, 13]) }))
     .min(1)
     .max(100),
 });
