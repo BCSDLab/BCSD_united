@@ -11,6 +11,19 @@ const serverEnvironment: { readonly KOIN_ENVIRONMENT?: string } = env;
 const isIndexable = serverEnvironment.KOIN_ENVIRONMENT === 'main';
 // Java API의 Origin과 일치하도록 공개 사이트는 SSR 전에 HTTPS 기본 포트로 이동시킨다.
 const PUBLIC_HOSTS: Record<string, true> = { 'koreatech.in': true, 'stage.koreatech.in': true };
+const APP_SITE_ASSOCIATION_KEY = '.well-known/apple-app-site-association';
+
+function appSiteAssociationResponse(file: R2Object | R2ObjectBody | null) {
+  if (!file) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+
+  return new Response('body' in file ? file.body : null, {
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'public, max-age=300',
+      ETag: file.httpEtag,
+    },
+  });
+}
 
 const entry = createServerEntry({
   async fetch(request) {
@@ -23,6 +36,15 @@ const entry = createServerEntry({
       url.port = '';
 
       return Response.redirect(url, 308);
+    }
+
+    if (url.pathname === `/${APP_SITE_ASSOCIATION_KEY}`) {
+      if (request.method === 'GET')
+        return appSiteAssociationResponse(await env.WELL_KNOWN.get(APP_SITE_ASSOCIATION_KEY));
+      if (request.method === 'HEAD')
+        return appSiteAssociationResponse(await env.WELL_KNOWN.head(APP_SITE_ASSOCIATION_KEY));
+
+      return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
 
     const response = await runWithServerRequestHeaders(

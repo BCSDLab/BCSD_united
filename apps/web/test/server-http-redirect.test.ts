@@ -2,11 +2,25 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
-test('public requests use the canonical HTTPS origin before SSR while local origins remain available', async (t) => {
+test('web server handles canonical origins and Apple Universal Links before SSR', async (t) => {
+  const key = '.well-known/apple-app-site-association';
+  const association = { applinks: { details: [{ components: [{ '/': '*/lost-item*' }] }] } };
+  const files = new Map([[key, association]]);
+  const metadata = { httpEtag: '"aasa"' };
+  const env = {
+    KOIN_ENVIRONMENT: 'main',
+    WELL_KNOWN: {
+      head: async (path: string) => (files.has(path) ? metadata : null),
+      get: async (path: string) =>
+        files.has(path) ? { ...metadata, body: Response.json(files.get(path)).body } : null,
+    },
+  };
+  Object.assign(globalThis, { __serverTestEnv: env });
+  t.after(() => Reflect.deleteProperty(globalThis, '__serverTestEnv'));
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
       if (specifier === 'cloudflare:workers') {
-        return { url: 'data:text/javascript,export const env = {KOIN_ENVIRONMENT:"main"}', shortCircuit: true };
+        return { url: 'data:text/javascript,export const env = globalThis.__serverTestEnv', shortCircuit: true };
       }
       if (specifier === '@tanstack/react-start/server') {
         return {
@@ -40,4 +54,33 @@ test('public requests use the canonical HTTPS origin before SSR while local orig
     const response = await server.fetch(new Request(url));
     assert.equal(response.status, 200);
   }
+
+  await t.test('both app domains serve the extensionless JSON directly, without SSR or a redirect', async () => {
+    for (const host of ['koreatech.in', 'stage.koreatech.in']) {
+      const url = `https://${host}/${key}`;
+      const response = await server.fetch(new Request(url));
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('Content-Type'), 'application/json');
+      assert.equal(response.headers.get('Cache-Control'), 'public, max-age=300');
+      assert.deepEqual(await response.json(), association);
+
+      const head = await server.fetch(new Request(url, { method: 'HEAD' }));
+      assert.equal(head.status, 200);
+      assert.equal(head.headers.get('Content-Type'), 'application/json');
+      assert.equal(head.headers.get('ETag'), response.headers.get('ETag'));
+      assert.equal(head.body, null);
+    }
+  });
+
+  await t.test('the association is read-only and missing data never becomes a cached HTML response', async () => {
+    const url = `https://koreatech.in/${key}`;
+    const put = await server.fetch(new Request(url, { method: 'PUT' }));
+    assert.equal(put.status, 405);
+    assert.equal(put.headers.get('Allow'), 'GET, HEAD');
+
+    files.clear();
+    const missing = await server.fetch(new Request(url));
+    assert.equal(missing.status, 503);
+    assert.equal(missing.headers.get('Cache-Control'), 'no-store');
+  });
 });

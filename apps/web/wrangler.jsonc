@@ -17,6 +17,7 @@
   "images": {
     "binding": "IMAGES",
   },
+  "r2_buckets": [{ "binding": "WELL_KNOWN", "bucket_name": "koin-web-well-known" }],
   // koin-api와 같은 D1. 웹은 유니버스 연결을 관리하고 메인에서 공개 공지 요약만 조회한다.
   "d1_databases": [
     {
@@ -52,6 +53,7 @@
     "images": {
       "binding": "IMAGES",
     },
+    "r2_buckets": [{ "binding": "WELL_KNOWN", "bucket_name": "koin-web-well-known-test" }],
     "d1_databases": [
       {
         "binding": "DB",
