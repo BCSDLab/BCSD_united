@@ -141,6 +141,22 @@ test('NO_DATA falls back to the previous KMA base time without changing forecast
   assert.deepEqual(await (await readWeather(state.env, scheduledTime))?.json(), weatherCondition(-2, '1', '0'));
 });
 
+test('plain NO_DATA permits one previous forecast, but a 5xx payload is not a successful result', async (t) => {
+  const state = fixture();
+  const read = t.mock.method(globalThis, 'fetch', async () => new Response('NO_DATA'));
+  read.mock.mockImplementationOnce(async () => new Response('NO_DATA'));
+  read.mock.mockImplementationOnce(async () => kma(forecastItems(scheduledTime)), 1);
+  await syncWeather(state.env, scheduledTime);
+  const good = state.stored;
+  assert.ok(good);
+  read.mock.mockImplementation(
+    async () => new Response(await kma(forecastItems(scheduledTime)).text(), { status: 503 }),
+  );
+  await assert.rejects(syncWeather(state.env, scheduledTime));
+  assert.equal(state.stored, good);
+  assert.equal(state.puts.length, 1);
+});
+
 test('429 and KMA rate-limit body retry with bounded backoff, without using previous base time', async (t) => {
   const state = fixture();
   const baseTimes: string[] = [];
@@ -153,12 +169,13 @@ test('429 and KMA rate-limit body retry with bounded backoff, without using prev
   t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {
     baseTimes.push(new URL(String(url)).searchParams.get('base_time')!);
     if (baseTimes.length === 1) return new Response('', { status: 429 });
-    if (baseTimes.length === 2) return new Response('<message>API RATE LIMIT EXCEEDED</message>');
+    if (baseTimes.length === 2) return new Response('<message>API RATE LIMIT EXCEEDED</message>', { status: 503 });
+    if (baseTimes.length === 3) return new Response('LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR');
     return kma(forecastItems(scheduledTime));
   });
   await syncWeather(state.env, scheduledTime);
-  assert.deepEqual(baseTimes, ['2300', '2300', '2300']);
-  assert.deepEqual(delays, [5000, 5000]);
+  assert.deepEqual(baseTimes, ['2300', '2300', '2300', '2300']);
+  assert.deepEqual(delays, [5000, 5000, 5000]);
   assert.equal(state.puts.length, 1);
 });
 
