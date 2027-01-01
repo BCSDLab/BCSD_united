@@ -20,6 +20,8 @@ test('동의 확인 뒤 일시적인 재조회 실패만 허용하고 로그아�
   const unavailable = new HttpError('Unavailable', { status: 500 });
   assert.equal(hasCurrentAgreement(true, true, null), true);
   assert.equal(hasCurrentAgreement(true, true, unavailable), true);
+  assert.equal(hasCurrentAgreement(true, true, new HttpError('Timeout', { status: 408 })), true);
+  assert.equal(hasCurrentAgreement(true, undefined, new HttpError('Timeout', { status: 408 })), false);
   assert.equal(hasCurrentAgreement(true, true, new HttpError('Timeout', { code: 'TIMEOUT' })), true);
   assert.equal(hasCurrentAgreement(true, undefined, unavailable), false);
   assert.equal(hasCurrentAgreement(true, false, null), false);

@@ -27,7 +27,7 @@ import useTotalGrades from 'components/TimetablePage/hooks/useTotalGrades';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
 import useBooleanState from 'utils/hooks/state/useBooleanState';
-import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
+import { useUser } from 'utils/hooks/state/useUser';
 import { useScrollLock } from 'utils/hooks/ui/useScrollLock';
 import { useLanguage } from 'utils/language/useLanguage';
 import { isomorphicSessionStorage } from 'utils/ts/env';
@@ -45,8 +45,8 @@ function CreditChart(props: React.ComponentProps<typeof CreditChartContent>) {
   );
 }
 
-function GraduationCalculatorComponent() {
-  const isLoggedIn = useIsLoggedIn();
+function GraduationCalculatorComponent({ userId }: { userId: number | null }) {
+  const isLoggedIn = userId !== null;
   const { language } = useLanguage();
   const messages = agreementMessages[language];
   const [confirmed, setConfirmed] = useState(false);
@@ -57,7 +57,7 @@ function GraduationCalculatorComponent() {
   const [isTooltipOpen, openTooltip, closeTooltip] = useBooleanState(false);
   const mainFrame = timetableFrameList.find((frame) => frame.is_main === true);
   const agreement = useAgreeGraduationCreidts();
-  const status = useQuery(graduationCalculatorQueries.agreement(isLoggedIn));
+  const status = useQuery(graduationCalculatorQueries.agreement(userId));
   const agreed = hasCurrentAgreement(isLoggedIn, status.data?.agreed, status.error);
   const failure = agreement.isError ? classifyAgreementFailure(agreement.error) : null;
   const canAgree =
@@ -250,10 +250,17 @@ function GraduationCalculatorComponent() {
   );
 }
 
+function ViewerCalculator() {
+  const { data: user } = useUser();
+
+  // 계정이 바뀌면 이전 사용자의 동의 체크·제출 상태와 입력값을 모두 폐기한다.
+  return <GraduationCalculatorComponent key={user?.id ?? 'guest'} userId={user?.id ?? null} />;
+}
+
 function GraduationCalculatorPage() {
   return (
     <Suspense fallback={null}>
-      <GraduationCalculatorComponent />
+      <ViewerCalculator />
     </Suspense>
   );
 }

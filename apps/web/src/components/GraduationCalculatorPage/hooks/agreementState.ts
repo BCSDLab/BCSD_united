@@ -42,7 +42,7 @@ export function hasCurrentAgreement(isLoggedIn: boolean, agreed: boolean | undef
   if (!isLoggedIn || agreed !== true) return false;
   if (!error) return true;
   const status = getErrorStatus(error);
-  if (status !== undefined) return status === 429 || status >= 500;
+  if (status !== undefined) return status === 408 || status === 429 || status >= 500;
 
   return isHttpError(error) && (error.code === 'TIMEOUT' || error.code === 'NETWORK_ERROR');
 }
