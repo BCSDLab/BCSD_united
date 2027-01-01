@@ -21,10 +21,12 @@ function readLegacySemester(): Semester | null {
 
 // 전역 선호와 요청별 화면을 분리한다. 계정의 기본 학기와 자동 보정 결과는 저장하지 않는다.
 const preference = createStore<State>(() => ({ semester: getRecentSemester(), explicit: false }));
-const saved = readLegacySemester();
+// 시간표 로더와 같은 선택을 사용하고 쿠키가 없을 때만 이전 저장값을 복구한다.
+const cookieSemester = parseSemesterCookie(getCookie(TIMETABLE_SEMESTER_COOKIE_KEY));
+const saved = cookieSemester ?? readLegacySemester();
 if (saved) {
   preference.setState({ semester: saved, explicit: true });
-  if (!getCookie(TIMETABLE_SEMESTER_COOKIE_KEY)) writeSemesterCookie(saved);
+  if (!cookieSemester) writeSemesterCookie(saved);
 }
 
 const SemesterContext = createContext<StoreApi<State>>(preference);

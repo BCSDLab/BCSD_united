@@ -6,6 +6,8 @@ const PRELOAD_FAILURE =
 
 export function isAssetLoadError(error: unknown, origin: string): boolean {
   if (!(error instanceof Error)) return false;
+  // Safari는 동적 import 실패 시 청크 URL 없이 이 TypeError만 전달한다.
+  if (error instanceof TypeError && error.message === 'Importing a module script failed.') return true;
   if (MISSING_EXPORT.test(error.message)) return true;
   const match = PRELOAD_FAILURE.exec(error.message);
 

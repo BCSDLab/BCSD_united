@@ -6,8 +6,8 @@ export default function CategoryRetry({ retry }: { retry: () => void }) {
   const english = language === 'en-US';
 
   return (
-    <div role="alert">
-      {english ? 'Could not load categories.' : '카테고리를 불러오지 못했어요.'}
+    <div>
+      <span role="alert">{english ? 'Could not load categories.' : '카테고리를 불러오지 못했어요.'}</span>
       <Button kind="text-plain" size="m" onClick={() => retry()}>
         {english ? 'Try again' : '다시 시도'}
       </Button>
