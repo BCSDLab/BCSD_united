@@ -12,7 +12,7 @@ const BOARDS = new Map([
   [7, [16, '학사공지사항']],
 ]);
 const SAFE_TAGS = new Set(
-  'a abbr b blockquote br caption center col colgroup dd del div dl dt em font h1 h2 h3 h4 h5 h6 hr i img ins li ol p pre s small span strong sub sup table tbody td tfoot th thead tr u ul'.split(
+  'a abbr b blockquote br caption center col colgroup dd del div dl dt em font h1 h2 h3 h4 h5 h6 hr i img ins li ol p pre s small span strike strong sub sup table tbody td tfoot th thead tr u ul'.split(
     ' ',
   ),
 );

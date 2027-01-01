@@ -102,7 +102,7 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
     source &&
     usable &&
     job.cachedTitle &&
-    (!job.items.length || cachedItems) &&
+    (cachedItems || (job.skipped && !source.struckOnly && !source.posters.length && !source.existing.length)) &&
     job.fingerprint === source.fingerprint &&
     (job.cachedBody ? job.cachedBody === source.bodyVersion : job.cachedVersion === source.version)
   ) {
@@ -127,11 +127,12 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
     let items = source.fingerprint === job.fingerprint && cachedItems ? job.items : [];
     const skipKnownEmpty =
       job.skipped &&
+      !source.struckOnly &&
       job.fingerprint === source.fingerprint &&
       !source.existing.length &&
       !source.attachmentTexts.length;
     if (summary !== 'DEFERRED' && !items.length && !skipKnownEmpty) {
-      const reuse = reusable(source.existing);
+      const reuse = !source.struckOnly && reusable(source.existing);
       const generated: Receipt = reuse
         ? {
             runId: job.runId,
@@ -151,7 +152,8 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
     }
     if (summary !== 'FAILED' && summary !== 'DEFERRED') {
       try {
-        const title = job.cachedVersion === source.version && job.cachedTitle ? job.cachedTitle : job.title;
+        const title =
+          !source.struckOnly && job.cachedVersion === source.version && job.cachedTitle ? job.cachedTitle : job.title;
         const plan = prepareEnglish(title, source.html, items, source.attachmentTexts);
         const translation = await translateEnglish(plan, (prompt) => infer(prompt, (u) => result.usage.push(u)));
         if (Buffer.byteLength(translation.content) > 1_600_000) throw new EnglishValidationError('size');

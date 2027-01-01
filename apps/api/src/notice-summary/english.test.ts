@@ -93,8 +93,11 @@ test('withdrawn text and posters do not become current requirements in the Engli
     '<p><del>기존 조건</del><s>이전 조건</s>Open to everyone</p><a href="/form">Form<del><img src="https://school.test/old.png"></del></a>',
     [],
   );
-  const result = finishEnglish(plan, []);
-  assert.match(result.content, /Open to everyone/);
+  const result = finishEnglish(
+    plan,
+    answer(plan, (text) => text.replace('기존 조건', 'Old condition').replace('이전 조건', 'Previous condition')),
+  );
+  assert.match(result.content, /<del>Old condition<\/del><del>Previous condition<\/del>Open to everyone/);
   assert.doesNotMatch(result.content, /조건|old\.png/);
 });
 
