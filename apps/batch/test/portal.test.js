@@ -81,6 +81,14 @@ test('list includes pinned posts, deduplicates identical rows, rejects missing/c
   assert.throws(() => parseList(5, list(6, sixty(6))), /board/);
 });
 
+test('a title that only looks like the general board label is preserved on other boards', () => {
+  for (const id of [6, 7]) {
+    assert.equal(parseDetail(id, 2400, detail(id, 2400, { title: '[일반공지]' })).title, '[일반공지]');
+    assert.equal(parseDetail(id, 2400, detail(id, 2400)).title, '한글 제목');
+  }
+  assert.throws(() => parseDetail(5, 2400, detail(5, 2400, { title: '[일반공지]' })), /Missing portal title/);
+});
+
 test('detail keeps Korean metadata, canonical attachments, and readable safe rich HTML', () => {
   const attachment = `<ul id="tx_attach_list"><li><dl><dt class="tx-name"><a href="/ctt/bb/bulletin?b=14&amp;p=2400&amp;a=fd&amp;fs=2">신청서.hwp(29 KB)</a><a href="/ctt/bb/bulletin?b=14&amp;p=2400&amp;a=fd&amp;fs=2">다운로드</a></dt></dl></li></ul>`;
   const body = `<table><tbody><tr><td>한글 &amp; 표</td></tr></tbody></table><img src="data:image/png;base64,AABB" onerror="alert(1)"><img src="/upload/a.png"><a href="javascript:alert(1)" onclick="evil()">안전</a><a href="/help">도움</a><script>alert(1)</script><iframe src="https://bad.example">hidden</iframe>`;
