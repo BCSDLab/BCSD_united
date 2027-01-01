@@ -77,6 +77,10 @@ function GraduationCalculatorComponent({ userId }: { userId: number | null }) {
     });
   };
 
+  const handleAcademicInfoSaved = () => {
+    if (failure === 'missingInfo' && !submitting.current) agreement.reset();
+  };
+
   const checkAgreement = async () => {
     if (submitting.current || status.isFetching) return;
     const result = await status.refetch();
@@ -187,9 +191,9 @@ function GraduationCalculatorComponent({ userId }: { userId: number | null }) {
           )}
         </div>
         {isLoggedIn && !agreed && (
-          <section className={styles.agreement} aria-label={messages.title} aria-live="polite">
+          <section className={styles.agreement} aria-label={messages.title}>
             <h2>{messages.title}</h2>
-            <p>{agreementNotice()}</p>
+            <p aria-live="polite">{agreementNotice()}</p>
             {canAgree ? (
               <div className={styles.agreement__consent}>
                 <label>
@@ -217,7 +221,7 @@ function GraduationCalculatorComponent({ userId }: { userId: number | null }) {
         )}
         <div className={styles.content}>
           <div className={styles.content__inputs}>
-            {isLoggedIn && <StudentForm />}
+            {isLoggedIn && <StudentForm onSaved={handleAcademicInfoSaved} />}
             {agreed && <CourseTable frameId={currentFrameIndex} />}
             {agreed && <ExcelUploader />}
           </div>

@@ -8,12 +8,13 @@ import { graduationCalculatorQueryKeys } from 'api/graduationCalculator/queries'
 import { isKoinError } from 'interfaces/APIError';
 import showToast from 'utils/ts/showToast';
 
-export default function useUpdateAcademicInfo() {
+export default function useUpdateAcademicInfo(onSaved: () => void) {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (data: UpdateAcademicInfoRequest) => updateAcademicInfo(data),
     onSuccess: () => {
+      onSaved();
       queryClient.invalidateQueries({ queryKey: graduationCalculatorQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: authQueryKeys.all });
 
