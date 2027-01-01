@@ -1,4 +1,5 @@
 @use "src/utils/scss/media";
+@use "src/utils/scss/tokens" as tokens;
 
 .store-list {
   width: 1131px;
@@ -25,7 +26,7 @@
 
   &__item {
     display: block;
-    border: 1px #175c8e solid;
+    border: 1px tokens.$primary-600 solid;
     border-radius: 5px;
     padding: 22px 27px;
     cursor: pointer;
@@ -34,16 +35,16 @@
     text-decoration: none;
 
     &:hover {
-      border: 1px #175c8e solid;
+      border: 1px tokens.$primary-600 solid;
     }
 
     &--event {
       position: absolute;
       top: -10px;
       left: 5px;
-      border: 1px solid #6dbbdd;
+      border: 1px solid tokens.$primary-300;
       border-radius: 100px;
-      color: #6dbbdd;
+      color: tokens.$primary-600;
       width: 45px;
       height: 20px;
       display: flex;
@@ -58,13 +59,13 @@
       height: auto;
       padding: 0 16px;
       box-shadow: 0 1px 6px rgb(0 0 0 / 10%);
-      border: solid 1px #d2dae2;
+      border: solid 1px tokens.$purple-gray-300;
       display: flex;
       align-items: center;
       flex: none;
 
       &:hover {
-        border: 1px #175c8e solid;
+        border: 1px tokens.$primary-600 solid;
       }
     }
   }
@@ -197,31 +198,31 @@
   }
 
   &__option {
-    border: 1px #175c8e solid;
+    border: 1px tokens.$primary-600 solid;
     margin-right: 4px;
     font-size: 11px;
     border-radius: 20px;
     padding: 5px 10px;
-    background: #175c8e;
+    background: tokens.$primary-600;
     color: white;
 
     @include media.media-breakpoint(mobile) {
       font-size: 11px;
       background: transparent;
-      color: #175c8e;
+      color: tokens.$primary-600;
       margin: 0 6px;
       padding: 0;
       border: 0;
 
       &[aria-hidden="true"] {
-        color: #d2dae2;
+        color: #8e8e8e;
       }
     }
   }
 }
 
 .store-none-open {
-  background-color: rgb(4 26 68 / 40%);
+  background-color: rgb(68 2 94 / 40%);
   backdrop-filter: blur(3px);
   border-radius: 5px;
   width: 100%;

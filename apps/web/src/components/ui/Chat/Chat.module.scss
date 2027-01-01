@@ -136,7 +136,7 @@
     height: 20px;
     padding: 0 6px;
     border-radius: 999px;
-    background: tokens.$blue-500;
+    background: tokens.$primary-600;
     color: tokens.$white;
     font-size: tokens.$font-size-12;
     font-weight: tokens.$font-weight-medium;
@@ -169,7 +169,7 @@
     padding: 4px 12px;
     border-radius: tokens.$radius-16;
     background: tokens.$neutral-150;
-    color: tokens.$blue-600;
+    color: tokens.$primary-700;
     font-size: tokens.$font-size-14;
     font-weight: tokens.$font-weight-medium;
     line-height: 160%;
@@ -274,7 +274,7 @@
     }
 
     &--other {
-      background: tokens.$blue-50;
+      background: tokens.$primary-25;
 
       @include media.media-breakpoint(mobile) {
         background: tokens.$neutral-100;
@@ -355,11 +355,11 @@
     padding: 0;
     border: none;
     border-radius: tokens.$radius-12;
-    background-color: tokens.$blue-100;
+    background-color: tokens.$primary-50;
     cursor: pointer;
 
     svg path {
-      fill: tokens.$blue-600;
+      fill: tokens.$primary-700;
     }
 
     @include media.media-breakpoint(mobile) {
@@ -385,7 +385,7 @@
 
   &__image-button {
     svg path {
-      stroke: tokens.$blue-600;
+      stroke: tokens.$primary-700;
     }
 
     @include media.media-breakpoint(mobile) {
@@ -421,7 +421,7 @@
     resize: none;
 
     &:focus-visible {
-      outline: 2px solid tokens.$blue-500;
+      outline: 2px solid tokens.$primary-600;
       outline-offset: 2px;
     }
 

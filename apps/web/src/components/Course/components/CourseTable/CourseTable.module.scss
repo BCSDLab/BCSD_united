@@ -1,4 +1,5 @@
 @use "sass:list";
+@use "src/utils/scss/tokens" as tokens;
 
 @mixin column-widths($widths) {
   @for $i from 1 through list.length($widths) {
@@ -70,7 +71,7 @@
 
   &__container {
     border: 1px solid #858585;
-    border-top: 2px solid #1f74c2;
+    border-top: 2px solid tokens.$primary-600;
     display: flex;
     flex-direction: column;
     flex-grow: 1;
@@ -102,7 +103,7 @@
 
   &__row {
     &:hover {
-      background-color: #f0f5fa;
+      background-color: tokens.$primary-25;
     }
   }
 
@@ -159,13 +160,13 @@
   }
 
   &--apply {
-    color: #1f74c2;
-    background-color: #f3f7fa;
-    border: 1px solid #dce9f5;
+    color: tokens.$primary-600;
+    background-color: tokens.$primary-25;
+    border: 1px solid tokens.$primary-100;
 
     &:hover {
-      background-color: #e2eef9;
-      border-color: #1f74c2;
+      background-color: tokens.$primary-50;
+      border-color: tokens.$primary-600;
     }
   }
 

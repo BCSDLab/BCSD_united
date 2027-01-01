@@ -58,7 +58,7 @@
     }
 
     &--login-text {
-      color: tokens.$blue-400;
+      color: tokens.$primary-600;
 
       @include media.media-breakpoint(mobile) {
         color: tokens.$primary-500;
@@ -130,7 +130,7 @@
     &--login {
       width: 150px;
       padding: 12px 20px;
-      background-color: tokens.$blue-500;
+      background-color: tokens.$primary-600;
       border: none;
       border-radius: tokens.$radius-4;
       font-size: tokens.$font-size-16;
@@ -150,7 +150,7 @@
       }
 
       &:active {
-        background-color: tokens.$blue-600;
+        background-color: tokens.$primary-700;
 
         @include media.media-breakpoint(mobile) {
           background-color: tokens.$primary-550;

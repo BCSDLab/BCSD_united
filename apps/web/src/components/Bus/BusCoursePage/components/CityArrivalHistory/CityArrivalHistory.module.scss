@@ -1,8 +1,9 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 $label-width: 104px;
-$accent: #175c8e;
-$accent-mobile: #b611f5;
+$accent: tokens.$primary-600;
+$accent-mobile: tokens.$primary-500;
 
 .history {
   width: 100%;
@@ -239,7 +240,7 @@ $accent-mobile: #b611f5;
   &__time {
     padding: 2px 10px;
     border-radius: 6px;
-    background: #f0f5fa;
+    background: tokens.$primary-25;
     color: $accent;
     font-size: 14px;
     font-weight: 600;

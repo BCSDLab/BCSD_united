@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .reporting-container {
   display: flex;
   flex-direction: column;
@@ -67,7 +69,7 @@
   font-weight: 500;
 
   &--active {
-    background-color: #175c8e;
+    background-color: tokens.$primary-600;
   }
 }
 

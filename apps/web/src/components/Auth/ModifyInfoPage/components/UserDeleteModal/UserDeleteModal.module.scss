@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .background {
   position: fixed;
@@ -29,7 +30,7 @@
     font-size: 22px;
     padding: 8px 0;
     color: #fff;
-    background-color: #175c8e;
+    background-color: tokens.$primary-600;
     border-top-left-radius: 10px;
     border-top-right-radius: 10px;
   }
@@ -64,7 +65,7 @@
   justify-content: center;
   border: 1px solid #e4e4e4;
   color: #fff;
-  background-color: #175c8e;
+  background-color: tokens.$primary-600;
   border-radius: 5px;
   cursor: pointer;
 }

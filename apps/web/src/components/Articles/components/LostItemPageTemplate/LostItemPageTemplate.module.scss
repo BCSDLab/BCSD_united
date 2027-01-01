@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .container {
   min-height: calc(100vh - 60px);
@@ -40,7 +41,7 @@
   &__title {
     font-size: 32px;
     font-weight: 500;
-    color: #175c8e;
+    color: tokens.$primary-600;
     line-height: 1.2;
 
     @include media.media-breakpoint(mobile) {
@@ -114,8 +115,8 @@
     padding: 12px 16px;
     gap: 4px;
     border-radius: 8px;
-    background-color: #e4f2ff;
-    color: #10477a;
+    background-color: tokens.$primary-50;
+    color: tokens.$primary-700;
     font-size: 18px;
     font-weight: 500;
     box-shadow:
@@ -126,12 +127,12 @@
       height: 40px;
       font-size: 14px;
       background-color: #fff;
-      border: 1px solid #b611f5;
-      color: #b611f5;
+      border: 1px solid tokens.$primary-500;
+      color: tokens.$primary-500;
 
       svg {
         path {
-          fill: #b611f5;
+          fill: tokens.$primary-500;
         }
       }
     }
@@ -151,7 +152,7 @@
     width: 240px;
     height: 53px;
     border-radius: 8px;
-    background-color: #175c8e;
+    background-color: tokens.$primary-600;
     color: white;
     font-size: 18px;
     font-weight: 600;
@@ -164,12 +165,12 @@
       width: 100%;
       height: 44px;
       font-size: 14px;
-      background-color: #b611f5;
+      background-color: tokens.$primary-500;
     }
 
     &--cancel {
       background-color: #fff;
-      color: #175c8e;
+      color: tokens.$primary-600;
       border: 1px solid #e1e1e1;
     }
   }

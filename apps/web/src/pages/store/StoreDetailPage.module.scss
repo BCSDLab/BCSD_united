@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .template {
   width: 100%;
   min-height: calc(100vh - 84px);
@@ -16,7 +18,7 @@
 
   &__header {
     height: 54px;
-    border-bottom: 2px #175c8e solid;
+    border-bottom: 2px tokens.$primary-600 solid;
     display: flex;
     justify-content: space-between;
 
@@ -26,7 +28,7 @@
       padding: 0 0 20px;
       font-size: 30px;
       font-weight: 600;
-      color: #175c8e;
+      color: tokens.$primary-600;
       letter-spacing: -1.5px;
       cursor: pointer;
       background-color: #fff;
@@ -90,8 +92,8 @@
     margin-right: 10px;
 
     &--active {
-      border: 1px #6dbbdd solid;
-      color: #6dbbdd;
+      border: 1px tokens.$primary-300 solid;
+      color: tokens.$primary-600;
     }
   }
 }
@@ -125,8 +127,8 @@
     }
 
     &--call {
-      background-color: #175c8e;
-      border: 1px solid #175c8e;
+      background-color: tokens.$primary-600;
+      border: 1px solid tokens.$primary-600;
     }
 
     &--store-list {
@@ -217,8 +219,8 @@
     cursor: pointer;
 
     &--active {
-      color: #175c8e;
-      border-bottom: 1.5px solid #175c8e;
+      color: tokens.$primary-600;
+      border-bottom: 1.5px solid tokens.$primary-600;
     }
   }
 }
@@ -238,7 +240,7 @@
     position: fixed;
     bottom: 20px;
     right: 20px;
-    background-color: #175c8e;
+    background-color: tokens.$primary-600;
     width: 56px;
     height: 56px;
     border-radius: 32px;

@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .detail {
   background-color: #fff;
   line-height: 1.6;
@@ -38,8 +40,8 @@
     line-height: 1.6;
 
     &--selected {
-      color: #b611f5;
-      border-bottom: 2px solid #b611f5;
+      color: tokens.$primary-500;
+      border-bottom: 2px solid tokens.$primary-500;
       font-weight: 600;
     }
   }
@@ -66,7 +68,12 @@
   font-weight: 500;
 
   @each $type, $color,
-    $background in (("circulation", #0c9d61, #e5f5ec), ("weekday", #ffad0d, #fff9ee), ("weekend", #3a70e2, #e4f2ff))
+    $background
+      in (
+        ("circulation", #0c9d61, #e5f5ec),
+        ("weekday", #ffad0d, #fff9ee),
+        ("weekend", tokens.$primary-600, tokens.$primary-50)
+      )
   {
     &--#{$type} {
       color: $color;

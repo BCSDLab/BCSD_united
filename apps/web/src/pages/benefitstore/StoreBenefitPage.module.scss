@@ -1,4 +1,5 @@
 @use "src/utils/scss/media";
+@use "src/utils/scss/tokens" as tokens;
 
 .section {
   width: 1131px;
@@ -61,7 +62,7 @@
   font-size: 30px;
   font-weight: 600;
   letter-spacing: -1.5px;
-  color: #175c8e;
+  color: tokens.$primary-600;
   text-align: left;
   margin-bottom: 19px;
 
@@ -82,8 +83,8 @@
   color: #727272;
 
   &--selected {
-    color: #175c8e;
-    border: 1px solid #175c8e;
+    color: tokens.$primary-600;
+    border: 1px solid tokens.$primary-600;
   }
 
   &__content {

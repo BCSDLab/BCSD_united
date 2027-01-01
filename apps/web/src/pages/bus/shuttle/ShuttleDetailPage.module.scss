@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .time-table-wrapper {
   width: 795px;
@@ -52,7 +53,7 @@
 $template-shuttle-colors: (
   "circulation": #4ed92c,
   "weekday": #ffb443,
-  "weekend": #34adff,
+  "weekend": tokens.$primary-500,
 );
 
 .bus-type {
@@ -197,7 +198,7 @@ $template-shuttle-colors: (
   line-height: 160%; /* 25.6px */
 
   &--selected {
-    background: #175c8e;
+    background: tokens.$primary-600;
     color: #fff;
     font-weight: 600;
   }
@@ -214,8 +215,8 @@ $template-shuttle-colors: (
       background: #fff;
       font-weight: 600;
       line-height: 160%;
-      color: rgb(23 92 142);
-      border-bottom: 3px solid rgb(23 92 142);
+      color: tokens.$primary-600;
+      border-bottom: 3px solid tokens.$primary-600;
     }
   }
 }

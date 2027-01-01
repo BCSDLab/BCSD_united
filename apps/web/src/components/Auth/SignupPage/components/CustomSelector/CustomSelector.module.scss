@@ -1,4 +1,5 @@
 @use "utils/scss/media.scss" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 @mixin inherit-text-style {
   font-family: inherit;
@@ -144,7 +145,7 @@
     cursor: pointer;
 
     &[aria-selected="true"] {
-      color: #175c8e;
+      color: tokens.$primary-600;
     }
 
     &:hover {

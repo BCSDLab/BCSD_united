@@ -1,4 +1,5 @@
 @use "src/utils/scss/media";
+@use "src/utils/scss/tokens" as tokens;
 
 .background {
   position: fixed;
@@ -86,7 +87,7 @@
     &--save {
       width: 181.5px;
       padding: 8px 20px;
-      background-color: #175c8e;
+      background-color: tokens.$primary-600;
       border: none;
       border-radius: 4px;
       font-family: Pretendard, sans-serif;
@@ -98,7 +99,7 @@
       cursor: pointer;
 
       &:active {
-        background-color: #10477a;
+        background-color: tokens.$primary-700;
       }
     }
   }

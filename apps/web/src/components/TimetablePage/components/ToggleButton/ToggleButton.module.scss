@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .button {
   margin: 0;
   width: inherit;
@@ -33,7 +35,7 @@
 
   &:checked {
     &::before {
-      background-color: #175c8e;
+      background-color: tokens.$primary-600;
     }
 
     &::after {

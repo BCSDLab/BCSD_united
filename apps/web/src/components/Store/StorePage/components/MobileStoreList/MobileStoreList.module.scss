@@ -1,4 +1,5 @@
 @use "src/utils/scss/media";
+@use "src/utils/scss/tokens" as tokens;
 
 .store-list {
   min-height: 58vh;
@@ -23,22 +24,22 @@
     height: auto;
     padding: 12px 16px;
     box-shadow: 0 1px 6px rgb(0 0 0 / 10%);
-    border: solid 1px #d2dae2;
+    border: solid 1px tokens.$purple-gray-300;
     display: flex;
     justify-content: center;
     flex: none;
 
     &:hover {
-      border: 1px #175c8e solid;
+      border: 1px tokens.$primary-600 solid;
     }
 
     &--event {
       position: absolute;
       top: -10px;
       left: 5px;
-      border: 1px solid #6dbbdd;
+      border: 1px solid tokens.$primary-300;
       border-radius: 100px;
-      color: #6dbbdd;
+      color: tokens.$primary-600;
       width: 45px;
       height: 20px;
       display: flex;

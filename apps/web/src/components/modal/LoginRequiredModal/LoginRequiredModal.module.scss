@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .background {
   position: fixed;
@@ -115,7 +116,7 @@
     &--login {
       width: 100%;
       padding: 12px 20px;
-      background-color: #175c8e;
+      background-color: tokens.$primary-600;
       border: none;
       border-radius: 4px;
       font-family: Pretendard, sans-serif;
@@ -127,13 +128,13 @@
       cursor: pointer;
 
       @include media.media-breakpoint(mobile) {
-        background-color: #b611f5;
+        background-color: tokens.$primary-500;
         flex: 1;
         border-radius: 8px;
       }
 
       &:active {
-        background-color: #10477a;
+        background-color: tokens.$primary-700;
       }
     }
   }

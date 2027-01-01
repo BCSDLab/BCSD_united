@@ -1,4 +1,5 @@
 @use "utils/scss/media.scss" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .container {
   @include media.media-breakpoint(mobile) {
@@ -58,7 +59,7 @@
   width: 272px;
   height: 53px;
   border-radius: 4px;
-  background-color: #175c8e;
+  background-color: tokens.$primary-600;
   color: #fff;
   font-family: Pretendard, sans-serif;
   font-size: 18px;

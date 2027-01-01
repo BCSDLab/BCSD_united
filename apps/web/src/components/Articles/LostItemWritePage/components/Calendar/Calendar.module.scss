@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .box {
   width: 332px;
   height: 302px;
@@ -95,7 +97,7 @@
         content: "";
         width: 11.5px;
         height: 0;
-        border-bottom: 2px solid #175c8e;
+        border-bottom: 2px solid tokens.$primary-600;
         border-radius: 1px;
       }
     }
@@ -106,7 +108,7 @@
       justify-content: center;
       align-items: center;
       border-radius: 50%;
-      background-color: #175c8e;
+      background-color: tokens.$primary-600;
     }
   }
 }

@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .search-bar-modal {
   text-align: center;
   position: relative;
@@ -7,7 +9,7 @@
   }
 
   &__input {
-    border: solid 1px #d2dae2;
+    border: solid 1px tokens.$purple-gray-300;
     height: 45px;
     width: 1068px;
     font-size: 15px;
@@ -17,7 +19,7 @@
     padding-right: 40px;
 
     &::placeholder {
-      color: #d2dae2;
+      color: #8e8e8e;
     }
   }
 

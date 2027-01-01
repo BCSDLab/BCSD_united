@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .page {
   display: flex;
   flex-direction: column;
@@ -23,7 +25,7 @@
   font-size: 32px;
   font-weight: 500;
   line-height: normal;
-  color: #175c8e;
+  color: tokens.$primary-600;
   margin: 0;
 }
 
@@ -65,7 +67,7 @@
       height: 80px;
 
       path {
-        stroke: #175c8e;
+        stroke: tokens.$primary-600;
       }
     }
   }
@@ -102,7 +104,7 @@
     height: 48px;
     box-sizing: border-box;
     padding: 10px 64px;
-    background: #175c8e;
+    background: tokens.$primary-600;
     border: none;
     border-radius: 8px;
     color: #fff;
@@ -147,7 +149,7 @@
     height: 48px;
     box-sizing: border-box;
     padding: 10px 64px;
-    background: #175c8e;
+    background: tokens.$primary-600;
     border: none;
     border-radius: 8px;
     color: #fff;
@@ -196,7 +198,7 @@
       height: 40px;
 
       path {
-        stroke: #175c8e;
+        stroke: tokens.$primary-600;
       }
     }
   }

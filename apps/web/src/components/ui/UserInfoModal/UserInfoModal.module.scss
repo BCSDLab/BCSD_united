@@ -140,7 +140,7 @@
 .action-button {
   width: 100%;
   padding: 16px 24px;
-  background-color: tokens.$blue-500;
+  background-color: tokens.$primary-600;
   color: tokens.$white;
   border: none;
   border-radius: tokens.$radius-4;
@@ -152,11 +152,11 @@
   transition: background-color 0.2s ease;
 
   &:hover {
-    background-color: tokens.$blue-600;
+    background-color: tokens.$primary-700;
   }
 
   &:active {
-    background-color: tokens.$blue-700;
+    background-color: tokens.$primary-800;
   }
 
   @include media.media-breakpoint(mobile) {

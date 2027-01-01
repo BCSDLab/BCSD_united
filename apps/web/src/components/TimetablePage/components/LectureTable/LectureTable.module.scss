@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .table {
   width: 613px;
   text-align: left;
@@ -85,7 +87,7 @@
     }
 
     &--include.table__row > .table__row-button {
-      color: #4590bb;
+      color: tokens.$primary-600;
     }
   }
 

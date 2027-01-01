@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .card {
   position: relative;
@@ -41,7 +42,7 @@
       height: 35px;
 
       path {
-        stroke: #175c8e;
+        stroke: tokens.$primary-600;
       }
 
       @include media.media-breakpoint(mobile) {
@@ -49,7 +50,7 @@
         height: 28px;
 
         path {
-          stroke: #980ac9;
+          stroke: tokens.$primary-600;
         }
       }
     }
@@ -115,10 +116,10 @@
     }
 
     &--accepted {
-      color: #175c8e;
+      color: tokens.$primary-600;
 
       @include media.media-breakpoint(mobile) {
-        color: #980ac9;
+        color: tokens.$primary-600;
       }
     }
 
@@ -138,7 +139,7 @@
       height: 35px;
 
       path {
-        stroke: #175c8e;
+        stroke: tokens.$primary-600;
       }
 
       @include media.media-breakpoint(mobile) {
@@ -146,7 +147,7 @@
         height: 24px;
 
         path {
-          stroke: #b611f5;
+          stroke: tokens.$primary-500;
         }
       }
     }
@@ -166,10 +167,10 @@
   }
 
   &__role {
-    color: #175c8e;
+    color: tokens.$primary-600;
 
     @include media.media-breakpoint(mobile) {
-      color: #b611f5;
+      color: tokens.$primary-500;
     }
   }
 

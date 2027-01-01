@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .container {
   @include media.media-breakpoint(mobile) {
@@ -8,8 +9,8 @@
 }
 
 .header {
-  border-top: 3px solid #10477a;
-  border-bottom: 1px solid #175c8e;
+  border-top: 3px solid tokens.$primary-700;
+  border-bottom: 1px solid tokens.$primary-600;
   height: 100%;
   box-sizing: border-box;
   text-align: left;
@@ -26,7 +27,7 @@
     font-family: Pretendard, sans-serif;
     font-size: 48px;
     font-weight: 500;
-    color: #175c8e;
+    color: tokens.$primary-600;
     margin: 0;
   }
 }
@@ -84,7 +85,7 @@
   &__comment-count {
     font-size: 15px;
     letter-spacing: -0.8px;
-    color: #175c8e;
+    color: tokens.$primary-600;
     padding-left: 3px;
   }
 
@@ -140,7 +141,7 @@
     font-family: Pretendard, sans-serif;
     font-size: 18px;
     letter-spacing: 0;
-    color: #175c8e;
+    color: tokens.$primary-600;
   }
 
   &__registered-at {

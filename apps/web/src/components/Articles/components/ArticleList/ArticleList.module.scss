@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .list {
   width: 100%;
@@ -11,7 +12,7 @@
     width: 834px;
     height: 68px;
     cursor: pointer;
-    border-bottom: 1px #d2dae2 solid;
+    border-bottom: 1px tokens.$purple-gray-300 solid;
     display: flex;
     text-decoration-line: none;
 
@@ -33,7 +34,7 @@
   &__author {
     width: 150px;
     height: 100%;
-    color: #175c8e;
+    color: tokens.$primary-600;
     font-size: 15px;
     justify-content: center;
     align-items: center;
@@ -97,7 +98,7 @@
 
   &__container-type {
     padding: 4px 12px;
-    background-color: #175c8e;
+    background-color: tokens.$primary-600;
     color: #fff;
     border-radius: 999px;
     font-family: Pretendard, sans-serif;

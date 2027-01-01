@@ -1,11 +1,12 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .header {
   position: relative;
   height: 80px;
   font-size: 12px;
   font-weight: 600;
-  background: #175c8e;
+  background: tokens.$primary-600;
   color: #fff;
   display: block;
 

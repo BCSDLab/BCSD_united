@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 %container {
   width: 100%;
   display: flex;
@@ -13,12 +15,12 @@
   &--mine {
     @extend %container;
 
-    background: #175c8e08;
+    background: tokens.$primary-25;
   }
 }
 
 .mine {
-  color: #175c8e;
+  color: tokens.$primary-600;
   font-size: 14px;
   display: flex;
   gap: 5px;
@@ -96,8 +98,8 @@
   gap: 10px;
 
   &__menu {
-    border: 1px solid #6dbbdd;
-    color: #6dbbdd;
+    border: 1px solid tokens.$primary-300;
+    color: tokens.$primary-600;
     border-radius: 5px;
     padding: 5px 10px;
     font-size: 14px;

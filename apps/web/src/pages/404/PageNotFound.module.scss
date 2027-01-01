@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .template {
   display: flex;
   justify-content: center;
@@ -24,7 +26,7 @@
 
   &__title {
     margin-top: 70px;
-    color: #175c8e;
+    color: tokens.$primary-600;
     text-align: center;
     font-size: 36px;
     font-weight: 700;
@@ -42,7 +44,7 @@
     margin-top: 80px;
     width: 368px;
     height: 48px;
-    background-color: #175c8e;
+    background-color: tokens.$primary-600;
     color: white;
     font-size: 16px;
     font-style: normal;
