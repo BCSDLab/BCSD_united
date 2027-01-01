@@ -11,7 +11,7 @@ const receipt = z.strictObject({
 });
 
 export type Snapshot = { boardId: number; observedAt: number; articles: Article[]; withdrawn: number[] };
-type Receipt = {
+export type Receipt = {
   boardId: number;
   accepted: number;
   withdrawn: number;

@@ -50,6 +50,13 @@
         ],
       },
       "services": [{ "binding": "SUMMARY", "service": "koin-notice-summary" }],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "koin-api-import-20261029",
+          "database_id": "d84f0d7c-a82e-4d18-ad07-50b675fa2abf",
+        },
+      ],
       "r2_buckets": [{ "binding": "NOTICES", "bucket_name": "koin-public-notices" }],
       "workflows": [
         {

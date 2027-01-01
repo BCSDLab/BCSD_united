@@ -7,6 +7,7 @@ import { handleCoopRoute } from '@api/koin-db/coop-api';
 import { readDepartments } from '@api/koin-db/depts';
 import { coopOwner } from '@api/koin-db/dining';
 import { handleDiningImport, handleDiningLike, handleDinings } from '@api/koin-db/dining-api';
+import { readNoticeList } from '@api/koin-db/notice-list';
 import { anonymousJsonRead, fetchPublicOrOrigin } from '@api/koin-db/public-reads';
 import { readWeather } from '@api/koin-db/weather';
 import type { Bindings } from '@api/runtime';
@@ -86,6 +87,19 @@ const gateway = new Hono<{ Bindings: Bindings }>();
 gateway.all('*', async (c) => {
   const request = c.req.raw;
   const url = new URL(request.url);
+  if (
+    request.method === 'GET' &&
+    url.pathname === '/articles' &&
+    c.env.ENVIRONMENT === 'production' &&
+    c.env.KOIN_NOTICE_READS === 'true' &&
+    anonymousJsonRead(request)
+  ) {
+    const origin = request.headers.get('Origin');
+    if (!origin || c.env.AUTH_ALLOWED_ORIGINS?.split(',').some((item) => item.trim() === origin)) {
+      const response = await readNoticeList(c.env.DB, url, Date.now());
+      if (response) return fromBatch(response, request, c.env);
+    }
+  }
   // 스냅샷도 캐시와 같은 익명 JSON 조회에만 쓴다. 쿠키·토큰·다른 Accept는 Java가 원래 요청 그대로 처리한다.
   if (
     request.method === 'GET' &&

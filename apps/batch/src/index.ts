@@ -3,6 +3,7 @@ import { NonRetryableError } from 'cloudflare:workflows';
 import { runBatch, type Run } from './collection.ts';
 import { Rejected } from './source.ts';
 import { serveContent } from './content.ts';
+import { receiveParity } from './notice-mirror.ts';
 
 export class PublicNotices extends WorkflowEntrypoint<Env, { commit?: boolean }> {
   async run(event: WorkflowEvent<{ commit?: boolean }>, step: WorkflowStep) {
@@ -35,4 +36,10 @@ export class PublicNotices extends WorkflowEntrypoint<Env, { commit?: boolean }>
   }
 }
 
-export default { fetch: serveContent };
+export default {
+  fetch(request: Request, env: Env) {
+    return new URL(request.url).pathname === '/internal/notice-parity'
+      ? receiveParity(request, env)
+      : serveContent(request, env);
+  },
+};

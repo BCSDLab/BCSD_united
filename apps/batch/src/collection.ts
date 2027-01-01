@@ -3,9 +3,10 @@ import { loginPortal } from './auth.ts';
 import { commitBoard, enqueueCreated, findCandidates, publish } from './delivery.ts';
 import { detailUrl as jobDetailUrl, postVisibility as jobPostVisibility } from './job.ts';
 import { detailUrl, postVisibility } from './portal.ts';
+import { writeSnapshot } from './notice-mirror.ts';
 import { article, attachment, listing, readHtml, Rejected, type Article, type StoredAttachment } from './source.ts';
 import type { PortalRequest, PortalSession } from './auth.ts';
-import type { Snapshot } from './delivery.ts';
+import type { Receipt, Snapshot } from './delivery.ts';
 import type { WorkflowTimeoutDuration } from 'cloudflare:workers';
 
 export type Run = <T extends Rpc.Serializable<T>>(
@@ -150,9 +151,20 @@ export async function runBatch(context: Collection) {
   }
   // One request chain per board. A failure cannot abandon another board mid-commit.
   const failed: unknown[] = [];
+  async function mirror({ snapshot, receipt }: { snapshot: Snapshot; receipt: Receipt | null }) {
+    const db = env.DB;
+    if (env.MODE !== 'production' || !db || !receipt) return;
+    try {
+      await run(`mirror-${snapshot.boardId}`, () => writeSnapshot(db, snapshot, receipt.created));
+    } catch (error) {
+      // The Java commit is durable. Mirror failures must not swallow new article notifications.
+      failed.push(error);
+    }
+  }
   const results = await Promise.allSettled(
     PUBLIC_BOARDS.map(async (id) => {
       const result = await collectBoard(context, id);
+      await mirror(result);
       const { receipt, snapshot } = result;
       if (env.MODE === 'production' && receipt?.created.length) {
         try {
@@ -228,6 +240,7 @@ export async function runBatch(context: Collection) {
         failed.push(error);
         continue;
       }
+      await mirror(result);
       const { snapshot, receipt } = result;
       boards.push({
         boardId,
