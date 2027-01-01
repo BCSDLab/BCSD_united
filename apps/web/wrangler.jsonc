@@ -36,6 +36,7 @@
     },
   },
   "tail_consumers": [{ "service": "bcsd-error-automation" }],
+  "services": [{ "binding": "KOIN_PUBLIC_API", "service": "koin-api" }],
   "vars": {
     "KOIN_ENVIRONMENT": "main",
     "KOIN_API_ORIGIN": "https://api.koreatech.in",
@@ -43,6 +44,7 @@
     "NEXT_PUBLIC_SENTRY_ENVIRONMENT": "production",
   },
   "previews": {
+    "services": [],
     "vars": {
       "KOIN_ENVIRONMENT": "preview",
       "KOIN_API_ORIGIN": "https://api.stage.koreatech.in",

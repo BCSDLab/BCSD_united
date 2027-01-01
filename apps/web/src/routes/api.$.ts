@@ -35,9 +35,11 @@ async function forward({ request }: { request: Request }): Promise<Response> {
     method: request.method,
     headers,
     redirect: 'manual',
+    signal: request.signal,
     ...(request.method !== 'GET' && request.method !== 'HEAD' ? { body: request.body } : {}),
   });
-  const upstream = await fetchApiRequest(upstreamRequest);
+  // 프록시에서 제거하는 Authorization·조건부 요청 헤더도 직접 연결 여부 판정에 포함한다.
+  const upstream = await fetchApiRequest(upstreamRequest, request);
   const responseHeaders = new Headers();
   upstream.headers.forEach((value, name) => {
     if (name.toLowerCase() !== 'set-cookie' && !Object.hasOwn(HOP_BY_HOP_RESPONSE_HEADERS, name.toLowerCase())) {
