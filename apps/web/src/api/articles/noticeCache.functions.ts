@@ -17,6 +17,8 @@ const noticeRequest = z.object({
     .nullable(),
 });
 
+export type NoticeCacheRequest = z.infer<typeof noticeRequest>;
+
 export const getNoticeCache = createServerFn({ method: 'GET' })
   .validator(noticeRequest)
   .handler(({ data }) => readNoticeCache(env.DB, data));

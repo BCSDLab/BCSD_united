@@ -66,14 +66,39 @@ export async function commitBoard(env, snapshot) {
   return result.data;
 }
 
+/** @param {Env} env @param {Snapshot} snapshot @param {{id:number,post:number}[]} created */
+export async function enqueueCreated(env, snapshot, created) {
+  const { boardId, observedAt, articles } = snapshot;
+  const notices = created.map(({ id, post }) => {
+    const article = articles.find((row) => row.post === post);
+    if (!article) throw new Rejected('Unknown committed post');
+    return { id, boardId, title: article.title, registeredAt: article.registeredAt.slice(0, 10) };
+  });
+  await sendReport(env, 'ingest', { observedAt, notices });
+}
+
+/** @param {Env} env @param {'batch'|'ingest'} action @param {object} data */
+async function sendReport(env, action, data) {
+  if (env.MODE !== 'production' || !env.SUMMARY || !env.NOTICE_BATCH_TOKEN || env.NOTICE_BATCH_TOKEN.length < 32) {
+    throw new Rejected('No publication binding');
+  }
+  const response = await env.SUMMARY.fetch(`https://koin-notice-summary.bcsdlab.workers.dev/${action}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.NOTICE_BATCH_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15_000),
+  });
+  await requireSuccess(response, 'summary');
+  if (!z.strictObject({ accepted: z.literal(true) }).safeParse(await response.json()).success)
+    throw new Rejected('Unacknowledged collection');
+}
+
 /** @param {number} time */
 const day = (time) => new Date(time + 9 * 3600_000).toISOString().slice(0, 10);
 
 /** @param {Env} env @param {Snapshot[]} snapshots @param {number} finishedAt */
 export async function publish(env, snapshots, finishedAt) {
-  if (env.MODE !== 'production' || !env.SUMMARY || !env.NOTICE_BATCH_TOKEN || env.NOTICE_BATCH_TOKEN.length < 32) {
-    throw new Rejected('No publication binding');
-  }
   const date = day(finishedAt);
   if (
     snapshots.length !== 3 ||
@@ -95,16 +120,6 @@ export async function publish(env, snapshots, finishedAt) {
       .filter((article) => article.registeredAt.slice(0, 10) === date)
       .map(({ post, title, hit }) => ({ boardId, post, title, hit })),
   );
-  const response = await env.SUMMARY.fetch('https://koin-notice-summary.bcsdlab.workers.dev/batch', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.NOTICE_BATCH_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ date, finishedAt, views }),
-    redirect: 'manual',
-    signal: AbortSignal.timeout(15_000),
-  });
-  await requireSuccess(response, 'summary');
-  if (!z.strictObject({ accepted: z.literal(true) }).safeParse(await response.json()).success) {
-    throw new Rejected('Unacknowledged collection');
-  }
+  await sendReport(env, 'batch', { date, finishedAt, views });
   return { date, finishedAt, views: views.length };
 }

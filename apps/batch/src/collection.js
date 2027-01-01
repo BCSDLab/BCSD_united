@@ -1,5 +1,5 @@
 import { alertsFor, sendAlert } from './alerts.js';
-import { commitBoard, findCandidates, publish } from './delivery.js';
+import { commitBoard, enqueueCreated, findCandidates, publish } from './delivery.js';
 import { detailUrl, postVisibility } from './portal.js';
 import { article, attachment, listing, readHtml, Rejected } from './source.js';
 
@@ -74,11 +74,27 @@ export async function runBatch(context) {
     throw new Rejected('Production publication is not configured');
   }
   // One request chain per board. A failure cannot abandon another board mid-commit.
-  const results = await Promise.allSettled([5, 6, 7].map((id) => collect(context, id)));
+  /** @type {unknown[]} */
+  const failed = [];
+  const results = await Promise.allSettled(
+    [5, 6, 7].map(async (id) => {
+      const result = await collect(context, id);
+      const { receipt, snapshot } = result;
+      if (env.MODE === 'production' && receipt?.created.length) {
+        try {
+          // 다른 게시판이나 Slack 전송을 기다리지 않고 이 게시판의 저장 직후 요약을 요청한다.
+          await run(`enqueue-${id}`, () => enqueueCreated(env, snapshot, receipt.created));
+        } catch (error) {
+          // 알림과 수집 완료 보고는 계속한다. 누락된 공지는 공개 목록에서도 확인한다.
+          failed.push(error);
+        }
+      }
+      return result;
+    }),
+  );
   const boards = [];
   /** @type {import('./delivery.js').Snapshot[]} */
   const snapshots = [];
-  const failed = [];
   for (const result of results) {
     if (result.status === 'rejected') {
       failed.push(result.reason);

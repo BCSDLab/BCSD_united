@@ -163,20 +163,36 @@ export async function sync(
   return rows.length;
 }
 
-export async function claimNext(db: D1Database, now: number, month: string | null) {
-  const runId = crypto.randomUUID();
-  const row = await db
-    .prepare(`UPDATE notice_translations SET status=CASE WHEN status='SUCCESS' THEN status ELSE 'PROCESSING' END,
-    run_id=?,ready_at=?,attempt=attempt+1
-    WHERE article_id=(SELECT t.article_id FROM notice_translations t JOIN notice_summaries s USING(article_id)
+const NEXT_NOTICE = `SELECT t.article_id FROM notice_translations t JOIN notice_summaries s USING(article_id)
       WHERE (t.status='WAIT' OR (t.status IN ('FAILED','PROCESSING') AND t.ready_at<=?)
         OR (t.status='SUCCESS' AND t.verified_at IS NULL AND (t.run_id IS NULL OR t.ready_at<=?) AND
           (? IS NOT NULL OR s.registered_at=? OR s.article_id IN (${PUBLISHED_IDS}))))
         AND (? IS NULL OR substr(s.registered_at,1,7)=?)
         AND (s.registered_at<>? OR s.listed_at=0 OR s.listed_at=(SELECT synced FROM notice_feed WHERE id=1))
-      ORDER BY t.status='SUCCESS',t.attempt,s.registered_at DESC,t.article_id DESC LIMIT 1)
+      ORDER BY t.status='SUCCESS',t.attempt,s.registered_at DESC,t.article_id DESC LIMIT 1`;
+
+function noticeBindings(now: number, month: string | null) {
+  const today = koreanDate(now);
+  return [now, now, month, today, month, month, today];
+}
+
+export async function hasPendingNotice(db: D1Database, now: number) {
+  return (
+    (await db
+      .prepare(NEXT_NOTICE)
+      .bind(...noticeBindings(now, null))
+      .first()) !== null
+  );
+}
+
+export async function claimNext(db: D1Database, now: number, month: string | null) {
+  const runId = crypto.randomUUID();
+  const row = await db
+    .prepare(`UPDATE notice_translations SET status=CASE WHEN status='SUCCESS' THEN status ELSE 'PROCESSING' END,
+    run_id=?,ready_at=?,attempt=attempt+1
+    WHERE article_id=(${NEXT_NOTICE})
     RETURNING article_id,status`)
-    .bind(runId, now + 20 * 60_000, now, now, month, koreanDate(now), month, month, koreanDate(now))
+    .bind(runId, now + 20 * 60_000, ...noticeBindings(now, month))
     .first<{ article_id: number; status: string }>();
   if (!row) return null;
   const value = await db
