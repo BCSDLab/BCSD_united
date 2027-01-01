@@ -22,10 +22,28 @@ test('웹 서비스 바인딩은 운영 익명 공개 조회만 처리하고 쓰
   const http = t.mock.method(globalThis, 'fetch', async (request: Request) =>
     Response.json({ path: request.url, method: request.method }),
   );
-  let fail: 'none' | 'error' | 'abort' = 'none';
+  let fail: 'none' | 'error' | 'abort' | 'brokenBody' | 'lateCancel' | 'abortedResponse' = 'none';
+  const cancellation = Promise.withResolvers<void>();
   let code = 200;
   const controller = new AbortController();
   const direct = t.mock.fn(async (r: Request) => {
+    if (fail === 'brokenBody') {
+      return new Response(
+        new ReadableStream({
+          start(stream) {
+            stream.error(new Error('connection closed'));
+          },
+        }),
+        { status: 503 },
+      );
+    }
+    if (fail === 'lateCancel')
+      return new Response(new ReadableStream({ cancel: () => cancellation.promise }), { status: 503 });
+    if (fail === 'abortedResponse') {
+      controller.abort();
+
+      return new Response(null, { status: 503 });
+    }
     if (fail === 'abort') controller.abort();
     if (fail !== 'none') throw new Error('binding unavailable');
 
@@ -105,12 +123,24 @@ test('웹 서비스 바인딩은 운영 익명 공개 조회만 처리하고 쓰
   assert.deepEqual(await (await proxy('/weather')).json(), { path: `${main}/weather`, method: 'GET' });
   fail = 'error';
   assert.deepEqual(await (await proxy('/weather')).json(), { path: `${main}/weather`, method: 'GET' });
+  fail = 'brokenBody';
+  assert.deepEqual(await (await proxy('/weather')).json(), { path: `${main}/weather`, method: 'GET' });
+  fail = 'lateCancel';
+  try {
+    assert.deepEqual(await (await proxy('/weather')).json(), { path: `${main}/weather`, method: 'GET' });
+  } finally {
+    cancellation.resolve();
+  }
+  fail = 'abortedResponse';
+  await assert.rejects(fetchApiRequest(new Request(`${main}/weather`, { signal: controller.signal })), {
+    name: 'AbortError',
+  });
   fail = 'abort';
   await assert.rejects(
     fetchApiRequest(new Request(`${main}/weather`, { signal: controller.signal })),
     /binding unavailable/,
   );
-  assert.equal(http.mock.callCount(), before + 2);
+  assert.equal(http.mock.callCount(), before + 4);
   Object.assign(env, { KOIN_API: { fetch: async () => Response.json({ source: 'local' }) } });
   assert.deepEqual(await (await proxy('/weather')).json(), { source: 'local' });
 });

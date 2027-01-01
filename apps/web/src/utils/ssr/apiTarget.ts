@@ -114,7 +114,8 @@ async function fetchPublic(service: Fetcher, request: Request) {
     return fetch(request);
   }
   if (result.status >= 500) {
-    await result.body?.cancel();
+    // 오류 본문은 이미 끊겼거나 취소가 지연될 수 있다. 정리 결과와 HTTP 대체 요청을 분리한다.
+    void result.body?.cancel().catch(() => console.warn('Public API error body cancellation failed'));
     request.signal.throwIfAborted();
 
     return fetch(request);
