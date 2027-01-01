@@ -85,6 +85,8 @@ pnpm build
 
 iOS 분실물 유니버설 링크는 두 도메인의 `/.well-known/apple-app-site-association`에서 리다이렉트 없이 JSON으로 제공합니다. 연결 규칙을 변경할 때는 R2의 `koin-web-well-known-test`(stage)에서 먼저 검증한 뒤 `koin-web-well-known`(운영)에 반영합니다. 두 버킷 모두 객체 키는 확장자 없는 `.well-known/apple-app-site-association`입니다.
 
+Android 분실물 앱 링크는 `https://koreatech.in/.well-known/assetlinks.json`에서 제공합니다. 운영 R2의 `.well-known/assetlinks.json`은 `in.koreatech.koin`에 링크 처리와 로그인 정보 공유를 허용하므로 stage에 복사하지 않습니다. stage는 `in.koreatech.koin.dev`의 서명 인증서 SHA-256 지문을 확인해 별도로 등록하기 전까지 404를 반환합니다.
+
 stage는 검색 색인에서 뺍니다. `KOIN_ENVIRONMENT`가 `main`이 아닌 Worker는 SSR 응답에, stage 빌드는 `_headers`로 정적 자산에 `X-Robots-Tag: noindex, nofollow`를 붙입니다. 크롤러가 이 헤더를 읽어야 기존 색인이 지워지므로 stage `robots.txt`는 크롤링을 허용하고 sitemap은 만들지 않습니다. 봇은 [별도 안내](apps/b-bot/README.md)를 따릅니다.
 
 익명 SSR 페이지는 공개 `Cache-Control`과 `Vary: User-Agent`를 보냅니다. 공유 캐시된 HTML의 렌더 시각은 오래될 수 있으며, 브라우저 화면 이동은 캐시되지 않은 세션 응답의 서버 시각으로 기준을 맞춥니다.
