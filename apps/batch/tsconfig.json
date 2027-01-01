@@ -7,9 +7,10 @@
     "types": ["@cloudflare/workers-types", "node"],
     "allowJs": true,
     "checkJs": true,
+    "allowImportingTsExtensions": true,
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.js", "src/**/*.d.ts"]
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.d.ts"]
 }

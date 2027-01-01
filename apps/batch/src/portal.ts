@@ -1,15 +1,26 @@
-import { parse } from 'parse5';
+import { parse, type DefaultTreeAdapterMap } from 'parse5';
 
-/** @typedef {import('parse5').DefaultTreeAdapterTypes.Node} Node */
-/** @typedef {import('parse5').DefaultTreeAdapterTypes.Element} Element */
+type Node = DefaultTreeAdapterMap['node'];
+type Element = DefaultTreeAdapterMap['element'];
+
+export type Attachment = { name: string; url: string };
+export type ArticleData = {
+  title: string;
+  author: string;
+  hit: number;
+  registeredAt: string;
+  content: string;
+  attachments: Attachment[];
+};
 
 const ORIGIN = 'https://portal.koreatech.ac.kr';
 const PATH = '/ctt/bb/bulletin';
-/** @type {Map<number, [number, string]>} */
-const BOARDS = new Map([
+const BOARDS = new Map<number, [number, string]>([
   [5, [14, '일반공지사항']],
   [6, [15, '장학공지사항']],
   [7, [16, '학사공지사항']],
+  [12, [151, '현장실습 공지사항']],
+  [13, [21, '학생생활']],
 ]);
 const SAFE_TAGS = new Set(
   'a abbr b blockquote br caption center col colgroup dd del div dl dt em font h1 h2 h3 h4 h5 h6 hr i img ins li ol p pre s small span strike strong sub sup table tbody td tfoot th thead tr u ul'.split(
@@ -28,30 +39,25 @@ const SAFE_ATTRS = new Set(
   ),
 );
 
-/** @param {Node} node @returns {node is Element} */
-function element(node) {
+function element(node: Node): node is Element {
   return 'tagName' in node;
 }
 
-/** @param {Node} node @returns {Node[]} */
-function children(node) {
+function children(node: Node): Node[] {
   return 'childNodes' in node ? node.childNodes : [];
 }
 
-/** @param {Element} node @param {string} name */
-function attr(node, name) {
+function attr(node: Element, name: string): string {
   return node.attrs.find((a) => a.name === name)?.value ?? '';
 }
 
-/** @param {Element} node @param {string} name */
-function hasClass(node, name) {
+function hasClass(node: Element, name: string): boolean {
   return attr(node, 'class').split(/\s+/).includes(name);
 }
 
-/** @param {Node} root @param {(node: Element) => boolean} predicate @returns {Element[]} */
-function all(root, predicate) {
-  /** @type {Element[]} */ const found = [];
-  /** @param {Node} node */ function visit(node) {
+function all(root: Node, predicate: (node: Element) => boolean): Element[] {
+  const found: Element[] = [];
+  function visit(node: Node): void {
     if (element(node) && predicate(node)) found.push(node);
     for (const child of children(node)) visit(child);
   }
@@ -59,28 +65,24 @@ function all(root, predicate) {
   return found;
 }
 
-/** @param {Node} root @param {(node: Element) => boolean} predicate */
-function one(root, predicate) {
+function one(root: Node, predicate: (node: Element) => boolean): Element {
   const matches = all(root, predicate);
   if (matches.length !== 1) throw new Error(`Expected one portal element, got ${matches.length}`);
   return matches[0];
 }
 
-/** @param {Node} node @returns {string} */
-function text(node) {
+function text(node: Node): string {
   if ('value' in node) return node.value;
   return children(node).map(text).join('');
 }
 
-/** @param {string} value */
-function positive(value) {
+function positive(value: string): number {
   if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
     throw new Error(`Invalid positive integer: ${value}`);
   return Number(value);
 }
 
-/** @param {string} value */
-function count(value) {
+function count(value: string): number {
   const trimmed = value.trim();
   if (
     !/^(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$/.test(trimmed) ||
@@ -90,8 +92,7 @@ function count(value) {
   return Number(trimmed.replaceAll(',', ''));
 }
 
-/** @param {string} value */
-function validDate(value) {
+function validDate(value: string): string {
   if (!/^\d{4}-\d\d-\d\d$/.test(value)) throw new Error(`Invalid date: ${value}`);
   const [year, month, day] = value.split('-').map(Number);
   const check = new Date(Date.UTC(year, month - 1, day));
@@ -100,34 +101,29 @@ function validDate(value) {
   return value;
 }
 
-/** @param {number} boardId */
-function board(boardId) {
+function board(boardId: number): [number, string] {
   const result = BOARDS.get(boardId);
   if (!result) throw new Error(`Unsupported board: ${boardId}`);
   return result;
 }
 
-/** @param {number} boardId */
-export function listUrl(boardId) {
+export function listUrl(boardId: number): string {
   return `${ORIGIN}${PATH}?b=${board(boardId)[0]}&ls=60&dm=m`;
 }
 
-/** @param {number} boardId @param {number} post */
-export function detailUrl(boardId, post) {
+export function detailUrl(boardId: number, post: number): string {
   if (!Number.isSafeInteger(post) || post <= 0) throw new Error('Invalid post');
   return `${ORIGIN}${PATH}?b=${board(boardId)[0]}&ls=60&ln=1&dm=r&p=${post}`;
 }
 
-/** @param {number} boardId @param {string} html */
-function documentFor(boardId, html) {
+function documentFor(boardId: number, html: string) {
   const doc = parse(html, { sourceCodeLocationInfo: true });
   const title = one(doc, (n) => n.tagName === 'title');
   if (text(title).trim() !== board(boardId)[1]) throw new Error('Wrong board or portal error page');
   return doc;
 }
 
-/** @param {string} value @param {number} bulletin @param {number} post */
-function assertUrl(value, bulletin, post) {
+function assertUrl(value: string, bulletin: number, post: number): void {
   const url = new URL(value, ORIGIN + PATH);
   const params = url.searchParams;
   if (
@@ -147,8 +143,7 @@ function assertUrl(value, bulletin, post) {
     throw new Error('Invalid portal detail URL');
 }
 
-/** @param {number} boardId @param {string} html @returns {{post:number,hit:number,date:string}[]} */
-export function parseList(boardId, html) {
+export function parseList(boardId: number, html: string): { post: number; hit: number; date: string }[] {
   const doc = documentFor(boardId, html);
   const bulletin = board(boardId)[0];
   const table = one(doc, (n) => n.tagName === 'table' && attr(n, 'id') === 'boardTypeList');
@@ -163,8 +158,10 @@ export function parseList(boardId, html) {
     rows.length > 100
   )
     throw new Error('Incomplete or invalid portal list');
-  /** @type {Map<number, {entry:{post:number,hit:number,date:string}, signature:string, pinned:boolean, ordinary:boolean}>} */
-  const entries = new Map();
+  const entries = new Map<
+    number,
+    { entry: { post: number; hit: number; date: string }; signature: string; pinned: boolean; ordinary: boolean }
+  >();
   let ordinary = 0;
   for (const row of rows) {
     const cells = children(row).filter((n) => element(n) && n.tagName === 'td');
@@ -195,8 +192,7 @@ export function parseList(boardId, html) {
   return [...entries.values()].map((value) => value.entry);
 }
 
-/** @param {string} value */
-function escapeHtml(value) {
+function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -205,8 +201,7 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-/** @param {string} value @param {boolean} image @param {string} base */
-function safeUrl(value, image, base) {
+function safeUrl(value: string, image: boolean, base: string): string | null {
   if (image && /^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/]+={0,2}$/i.test(value)) return value;
   if (!value.trim() || /\p{Cc}/u.test(value)) return null;
   try {
@@ -223,8 +218,7 @@ function safeUrl(value, image, base) {
   return null;
 }
 
-/** @param {Node} node @param {string} base @returns {string} */
-function sanitize(node, base) {
+function sanitize(node: Node, base: string): string {
   if ('value' in node) return escapeHtml(node.value);
   if (!element(node)) return '';
   if (DROP_TAGS.has(node.tagName) || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return '';
@@ -232,7 +226,7 @@ function sanitize(node, base) {
     .map((child) => sanitize(child, base))
     .join('');
   if (!SAFE_TAGS.has(node.tagName)) return inside;
-  const attrs = [];
+  const attrs: string[] = [];
   for (const { name, value } of node.attrs) {
     if (SAFE_ATTRS.has(name)) attrs.push(` ${name}="${escapeHtml(value)}"`);
     else if ((name === 'href' && node.tagName === 'a') || (name === 'src' && node.tagName === 'img')) {
@@ -244,8 +238,11 @@ function sanitize(node, base) {
   return VOID_TAGS.has(node.tagName) ? open : `${open}${inside}</${node.tagName}>`;
 }
 
-/** @param {number} boardId @param {number} post @param {string} html @returns {{title:string,author:string,hit:number,registeredAt:string,content:string,attachments:{name:string,url:string}[]}} */
-export function parseDetail(boardId, post, html) {
+export function sanitizeContent(node: Node, base: string): string {
+  return sanitize(node, base);
+}
+
+export function parseDetail(boardId: number, post: number, html: string): ArticleData {
   const bulletin = board(boardId)[0];
   const base = detailUrl(boardId, post);
   const doc = documentFor(boardId, html);
@@ -276,10 +273,10 @@ export function parseDetail(boardId, post, html) {
   if (!area.sourceCodeLocation?.endTag) throw new Error('Incomplete portal detail body');
   const attachmentLists = all(doc, (n) => n.tagName === 'ul' && attr(n, 'id') === 'tx_attach_list');
   if (attachmentLists.length > 1) throw new Error('Ambiguous attachments');
-  /** @type {{name:string,url:string}[]} */ const attachments = [];
+  const attachments: Attachment[] = [];
   if (attachmentLists.length) {
     if (!attachmentLists[0].sourceCodeLocation?.endTag) throw new Error('Incomplete attachment list');
-    const slots = new Set();
+    const slots = new Set<number>();
     for (const item of children(attachmentLists[0]).filter((n) => element(n) && n.tagName === 'li')) {
       const nameArea = one(item, (n) => n.tagName === 'dt' && hasClass(n, 'tx-name'));
       const anchors = all(nameArea, (n) => n.tagName === 'a');
@@ -329,10 +326,8 @@ export function parseDetail(boardId, post, html) {
   };
 }
 
-/** Historical posts can have a post-specific permission notice. Never delete them or accept a generic login page.
- * @param {number} boardId @param {number} post @param {string} html
- * @returns {'visible'|'withdrawn'|'restricted'} */
-export function postVisibility(boardId, post, html) {
+/** Historical posts can have a post-specific permission notice. Never delete them or accept a generic login page. */
+export function postVisibility(boardId: number, post: number, html: string): 'visible' | 'withdrawn' | 'restricted' {
   const doc = parse(html, { sourceCodeLocationInfo: true });
   const tables = all(doc, (n) => n.tagName === 'table' && hasClass(n, 'kut-board-title-table'));
   const box = all(doc, (n) => n.tagName === 'div' && hasClass(n, 'bc-s-poplayout'));

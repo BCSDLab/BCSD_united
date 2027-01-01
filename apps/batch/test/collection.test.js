@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alertsFor } from '../src/alerts.js';
-import { runBatch } from '../src/collection.js';
-import { serveContent } from '../src/content.js';
-import { commitBoard, findCandidates, publish } from '../src/delivery.js';
-import { attachment, readHtml, Rejected } from '../src/source.js';
+import { alertsFor } from '../src/alerts.ts';
+import { runBatch } from '../src/collection.ts';
+import { serveContent } from '../src/content.ts';
+import { commitBoard, findCandidates, publish } from '../src/delivery.ts';
+import { attachment, readHtml, Rejected } from '../src/source.ts';
 
 const labels = { 14: '일반공지사항', 15: '장학공지사항', 16: '학사공지사항' };
 const token = 'd'.repeat(64);
@@ -430,7 +430,7 @@ test('only the immutable public text address is readable; raw attachments, manif
   }
   for (const other of [
     path + '?debug=true',
-    path.replace('board_5', 'board_8'),
+    path.replace('board_5', 'board_9'),
     'attachments/board_5/1/1',
     'runs/a/5.json',
     'run',
@@ -439,6 +439,21 @@ test('only the immutable public text address is readable; raw attachments, manif
   }
   assert.equal((await serveContent(new Request(address + path), { ...env, MODE: 'shadow' })).status, 404);
   assert.equal((await serveContent(new Request(address + path, { method: 'POST' }), env)).status, 404);
+  for (const board of [8, 12, 13]) {
+    const privatePath = path.replace('board_5', `board_${board}`);
+    const privateEnv = {
+      MODE: 'production',
+      NOTICES: {
+        async get(key) {
+          assert.equal(key, privatePath);
+          return { body: new Response('본문').body, size: 6, httpEtag: '"v1"' };
+        },
+      },
+    };
+    const response = await serveContent(new Request(address + privatePath), privateEnv);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), '본문');
+  }
 });
 
 test('chunked attachments retain exact bytes across 5 MiB boundaries, abort on interruption', async (t) => {

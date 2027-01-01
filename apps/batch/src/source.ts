@@ -1,16 +1,30 @@
 import { createHash } from 'node:crypto';
-import { detailUrl, listUrl, parseDetail, parseList } from './portal.js';
+import {
+  JOB_BOARD,
+  MAX_PAGES as JOB_MAX_PAGES,
+  detailUrl as jobDetailUrl,
+  listUrl as jobListUrl,
+  parseDetail as parseJobDetail,
+  parseList as parseJobList,
+} from './job.ts';
+import { detailUrl, listUrl, parseDetail, parseList, type ArticleData, type Attachment } from './portal.ts';
+
+export type StoredAttachment = Attachment & { sha256: string };
+export type Article = Omit<ArticleData, 'content'> & { post: number; contentSha256: string };
+export type ListingRow = { post: number; date: string };
+export type Request = (url: string, init?: RequestInit) => Promise<Response>;
 
 const MIB = 1024 * 1024;
 const PART_SIZE = 5 * MIB;
 const MAX_FILE = 256 * MIB;
 const AGENT = 'KOIN-Public-Notices/1.0 (+https://koreatech.in)';
 
+/** @typedef {(url: string, init?: RequestInit) => Promise<Response>} Request */
+
 /** Fail closed on bad source data or a rejected request. Only transport failures are retryable. */
 export class Rejected extends Error {}
 
-/** @param {Response} response @param {string} service */
-export async function requireSuccess(response, service) {
+export async function requireSuccess(response: Response, service: string): Promise<ReadableStream<Uint8Array>> {
   if (response.status === 200 && !response.redirected && response.body) return response.body;
   await response.body?.cancel();
   const message = `${service}: HTTP ${response.status}`;
@@ -18,9 +32,12 @@ export async function requireSuccess(response, service) {
   throw new Rejected(message);
 }
 
-/** @param {string} url @param {boolean} file */
-async function download(url, file) {
-  const response = await fetch(url, {
+async function download(
+  url: string,
+  file: boolean,
+  request: Request = (input, init) => fetch(input, init),
+): Promise<ReadableStream<Uint8Array>> {
+  const response = await request(url, {
     headers: { Accept: file ? '*/*' : 'text/html', 'User-Agent': AGENT },
     redirect: 'manual',
     signal: AbortSignal.timeout(file ? 120_000 : 25_000),
@@ -38,9 +55,8 @@ async function download(url, file) {
   return stream;
 }
 
-/** @param {string} url */
-export async function readHtml(url) {
-  const stream = await download(url, false);
+export async function readHtml(url: string, request?: Request): Promise<string> {
+  const stream = await download(url, false, request);
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
   let size = 0;
   let html = '';
@@ -52,9 +68,26 @@ export async function readHtml(url) {
   return html + decoder.decode();
 }
 
-/** @param {number} board */
-export async function listing(board) {
-  const html = await readHtml(listUrl(board));
+export async function listing(board: number, request?: Request): Promise<ListingRow[]> {
+  if (board === JOB_BOARD) {
+    const rows = new Map<number, ListingRow>();
+    for (let page = 1; page <= JOB_MAX_PAGES; page++) {
+      const html = await readHtml(jobListUrl(page), request);
+      let parsed;
+      try {
+        parsed = parseJobList(html);
+      } catch {
+        throw new Rejected('Invalid job list');
+      }
+      for (const row of parsed) {
+        const previous = rows.get(row.post);
+        if (previous && previous.date !== row.date) throw new Rejected('Conflicting job list');
+        rows.set(row.post, row);
+      }
+    }
+    return [...rows.values()];
+  }
+  const html = await readHtml(listUrl(board), request);
   try {
     return parseList(board, html);
   } catch {
@@ -62,12 +95,11 @@ export async function listing(board) {
   }
 }
 
-/** @param {R2Bucket} bucket @param {number} board @param {number} post */
-export async function article(bucket, board, post) {
-  const html = await readHtml(detailUrl(board, post));
+export async function article(bucket: R2Bucket, board: number, post: number, request?: Request): Promise<Article> {
+  const html = await readHtml(board === JOB_BOARD ? jobDetailUrl(post) : detailUrl(board, post), request);
   let item;
   try {
-    item = parseDetail(board, post, html);
+    item = board === JOB_BOARD ? parseJobDetail(post, html) : parseDetail(board, post, html);
   } catch {
     throw new Rejected(`Invalid article ${board}:${post}`);
   }
@@ -86,8 +118,7 @@ export async function article(bucket, board, post) {
   return { post, ...metadata, contentSha256 };
 }
 
-/** @param {ReadableStream<Uint8Array>} body */
-async function fingerprint(body) {
+async function fingerprint(body: ReadableStream<Uint8Array>): Promise<{ size: number; sha256: string }> {
   const hash = createHash('sha256');
   let size = 0;
   for await (const chunk of body) {
@@ -99,20 +130,22 @@ async function fingerprint(body) {
   return { size, sha256: hash.digest('hex') };
 }
 
-/**
- * The portal sends chunked downloads. Keep one multipart block, not an entire file, in the isolate.
- * Incomplete uploads never replace the last good copy. The public API keeps the original download URL.
- * @param {R2Bucket} bucket @param {number} board @param {number} post @param {{name:string,url:string}} file
- */
-export async function attachment(bucket, board, post, file) {
-  const slot = new URL(file.url).searchParams.get('fs');
+export async function attachment(
+  bucket: R2Bucket,
+  board: number,
+  post: number,
+  file: Attachment,
+  request?: Request,
+): Promise<StoredAttachment> {
+  const slot = new URL(file.url).searchParams.get('fs') ?? createHash('sha256').update(file.url).digest('hex');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(slot)) throw new Rejected('Invalid attachment identity');
   const key = `attachments/board_${board}/${post}/${slot}`;
   const existing = await bucket.head(key);
   const storedHash = existing?.checksums.toJSON().sha256;
   let expected;
   if (existing && existing.size > PART_SIZE) {
     // 멀티파트 ETag는 파일 전체의 체크섬이 아니다. 같은 슬롯의 변경 여부를 스트림으로 확인한다.
-    const current = await fingerprint(await download(file.url, true));
+    const current = await fingerprint(await download(file.url, true, request));
     if (current.size === existing.size) {
       let digest = storedHash ?? existing.customMetadata?.sha256;
       if (!digest) {
@@ -125,10 +158,10 @@ export async function attachment(bucket, board, post, file) {
     // 대용량 파일의 실제 변경 때만 원문을 다시 읽고, 도중에 바뀌면 게시하지 않는다.
     expected = current.sha256;
   }
-  const body = await download(file.url, true);
+  const body = await download(file.url, true, request);
   const hash = createHash('sha256');
-  const parts = [];
-  let upload;
+  const parts: R2UploadedPart[] = [];
+  let upload: R2MultipartUpload | undefined;
   let size = 0;
   let used = 0;
   let block = new Uint8Array(0);
@@ -140,6 +173,7 @@ export async function attachment(bucket, board, post, file) {
       for (let offset = 0; offset < chunk.byteLength;) {
         if (used === PART_SIZE) {
           upload ??= await bucket.createMultipartUpload(key, expected ? { customMetadata: { sha256: expected } } : {});
+          if (!upload) throw new Error('Missing multipart upload');
           parts.push(await upload.uploadPart(parts.length + 1, block));
           used = 0;
         }
@@ -159,8 +193,9 @@ export async function attachment(bucket, board, post, file) {
     if (expected && expected !== sha256) throw new Rejected('Attachment changed during collection');
     const last = block.subarray(0, used);
     if (upload) {
-      parts.push(await upload.uploadPart(parts.length + 1, last));
-      await upload.complete(parts);
+      const currentUpload = upload;
+      parts.push(await currentUpload.uploadPart(parts.length + 1, last));
+      await currentUpload.complete(parts);
     } else if (existing?.size !== size || storedHash !== sha256) {
       await bucket.put(key, last, { sha256 });
     }

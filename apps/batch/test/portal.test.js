@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listUrl, detailUrl, parseList, parseDetail, postVisibility } from '../src/portal.js';
+import { listUrl, detailUrl, parseList, parseDetail, postVisibility } from '../src/portal.ts';
 
 const titles = { 5: '일반공지사항', 6: '장학공지사항', 7: '학사공지사항' };
 const bulletin = { 5: 14, 6: 15, 7: 16 };

@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "koin-notice-batch-shadow",
-  "main": "src/index.js",
+  "main": "src/index.ts",
   "compatibility_date": "2026-12-30",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
@@ -23,8 +23,8 @@
       "name": "koin-notice-batch-stage",
       "workers_dev": true,
       "preview_urls": false,
-      "vars": { "MODE": "stage" },
-      "secrets": { "required": ["NOTICE_INGEST_TOKEN"] },
+      "vars": { "MODE": "stage", "PRIVATE_NOTICES": "true", "PORTAL_IP": "203.255.221.0" },
+      "secrets": { "required": ["NOTICE_INGEST_TOKEN", "PORTAL_ID", "PORTAL_PASSWORD"] },
       "r2_buckets": [{ "binding": "NOTICES", "bucket_name": "koin-public-notices-stage" }],
       "workflows": [
         {
@@ -39,8 +39,16 @@
       "name": "koin-notice-batch",
       "workers_dev": true,
       "preview_urls": false,
-      "vars": { "MODE": "production" },
-      "secrets": { "required": ["NOTICE_INGEST_TOKEN", "NOTICE_BATCH_TOKEN", "NOTICE_SLACK_WEBHOOK"] },
+      "vars": { "MODE": "production", "PRIVATE_NOTICES": "true", "PORTAL_IP": "203.255.221.0" },
+      "secrets": {
+        "required": [
+          "NOTICE_INGEST_TOKEN",
+          "NOTICE_BATCH_TOKEN",
+          "NOTICE_SLACK_WEBHOOK",
+          "PORTAL_ID",
+          "PORTAL_PASSWORD",
+        ],
+      },
       "services": [{ "binding": "SUMMARY", "service": "koin-notice-summary" }],
       "r2_buckets": [{ "binding": "NOTICES", "bucket_name": "koin-public-notices" }],
       "workflows": [

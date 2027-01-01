@@ -1,23 +1,20 @@
-import { WorkflowEntrypoint } from 'cloudflare:workers';
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { runBatch } from './collection.js';
-import { Rejected } from './source.js';
-import { serveContent } from './content.js';
+import { runBatch, type Run } from './collection.ts';
+import { Rejected } from './source.ts';
+import { serveContent } from './content.ts';
 
-/** @extends {WorkflowEntrypoint<Env, {commit?: boolean}>} */
-export class PublicNotices extends WorkflowEntrypoint {
-  /** @param {import('cloudflare:workers').WorkflowEvent<{commit?: boolean}>} event @param {import('cloudflare:workers').WorkflowStep} step */
-  async run(event, step) {
+export class PublicNotices extends WorkflowEntrypoint<Env, { commit?: boolean }> {
+  async run(event: WorkflowEvent<{ commit?: boolean }>, step: WorkflowStep) {
     if (this.env.MODE !== 'shadow' && !event.schedule && event.payload?.commit !== true) {
       throw new NonRetryableError('Manual imports require explicit commit');
     }
-    /** @type {import('./collection.js').Run} */
-    const run = (name, work, retry = true) =>
+    const run: Run = (name, work, retry = true, timeout = '3 minutes') =>
       step.do(
         name,
         {
           retries: { limit: retry ? 2 : 0, delay: '5 seconds', backoff: 'exponential' },
-          timeout: '3 minutes',
+          timeout,
         },
         async () => {
           try {
