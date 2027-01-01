@@ -4,6 +4,7 @@ interface ApiEnvironment {
   KOIN_ENVIRONMENT?: string;
   KOIN_API_ORIGIN?: string;
   KOIN_API?: Fetcher;
+  KOIN_PUBLIC_API?: Fetcher;
 }
 
 // 웹은 KOIN_API_V2(Java) 운영·stage 서버를 사용한다
@@ -57,12 +58,92 @@ export function forwardedApiHeaders(request: Request): Headers {
   return headers;
 }
 
-export function fetchApiRequest(request: Request): Promise<Response> {
+// 직접 연결은 nginx에서 이미 전환한 읽기 전용 경로의 부분집합이다. 상세의 조회수·검색어 기록은 제외한다.
+const PUBLIC_LIST = /^\?boardId=(?:[4-9]|12|13)&page=(?:[1-9]\d?|100)&limit=(?:[1-9]|[1-4]\d|50)$/;
+const PUBLIC_HEADERS =
+  /^(?:accept(?:-encoding|-language)?|connection|host|origin|referer|user-agent|priority|sec-(?:fetch|ch-ua)(?:-[\w-]+)?|cf-(?:connecting-ip|ipcountry|ray|visitor)|cdn-loop|x-(?:real-ip|forwarded-(?:for|proto|host|port)))$/i;
+
+function eligiblePublicPath(url: URL) {
+  const { pathname, search, searchParams } = url;
+  if (search.length > 256) return false;
+  switch (pathname) {
+    case '/depts':
+    case '/weather':
+    case '/shops/categories':
+    case '/banner-categories':
+    case '/semesters':
+    case '/v3/semesters':
+    case '/bus/courses':
+      return !search;
+    case '/articles':
+      return PUBLIC_LIST.test(search);
+    case '/dinings':
+      return !search || /^\?date=\d{6}$/.test(search);
+    case '/bus/timetable/city':
+      return (
+        searchParams.size === 2 &&
+        /^(400|402|405)$/.test(searchParams.get('bus_number') ?? '') &&
+        /^(종합터미널|병천3리|황사동|유관순열사사적지)$/.test(searchParams.get('direction') ?? '')
+      );
+    case '/bus':
+      return (
+        searchParams.size === 3 &&
+        searchParams.get('bus_type')?.toLowerCase() === 'city' &&
+        /^(koreatech|station|terminal)$/i.test(searchParams.get('depart') ?? '') &&
+        /^(koreatech|station|terminal)$/i.test(searchParams.get('arrival') ?? '')
+      );
+    default:
+      return false;
+  }
+}
+
+function anonymousJson(request: Request) {
+  for (const name of request.headers.keys()) if (!PUBLIC_HEADERS.test(name)) return false;
+  const accept = request.headers.get('accept');
+
+  return !accept || /^(?:application\/json|\*\/\*|application\/json,\s*text\/plain,\s*\*\/\*)$/i.test(accept);
+}
+
+async function fetchPublic(service: Fetcher, request: Request) {
+  let result: Response;
+  try {
+    result = await service.fetch(request);
+  } catch (error) {
+    if (request.signal.aborted) throw error;
+
+    return fetch(request);
+  }
+  if (result.status >= 500) {
+    await result.body?.cancel();
+    request.signal.throwIfAborted();
+
+    return fetch(request);
+  }
+  const response = new Response(result.body, result);
+  response.headers.set('X-Koin-Transport', 'service');
+
+  return response;
+}
+
+export function fetchApiRequest(request: Request, incoming?: Request): Promise<Response> {
   const bindings = getApiEnvironment();
-  if (new URL(request.url).origin !== bindings.KOIN_API_ORIGIN) {
+  const url = new URL(request.url);
+  if (url.origin !== bindings.KOIN_API_ORIGIN) {
     throw new Error('API request does not match the Worker environment.');
   }
 
-  // `KOIN_API`는 오프라인 검증 빌드에서만 붙는 로컬 API Worker다. 배포된 웹은 HTTP로 호출한다
-  return bindings.KOIN_API ? bindings.KOIN_API.fetch(request) : fetch(request);
+  // 로컬 전체 API 검증 바인딩은 운영용 읽기 바인딩보다 우선한다.
+  if (bindings.KOIN_API) return bindings.KOIN_API.fetch(request);
+  if (
+    bindings.KOIN_ENVIRONMENT === 'main' &&
+    bindings.KOIN_PUBLIC_API &&
+    request.method === 'GET' &&
+    eligiblePublicPath(url) &&
+    anonymousJson(request) &&
+    (!incoming || anonymousJson(incoming))
+  ) {
+    return fetchPublic(bindings.KOIN_PUBLIC_API, request);
+  }
+
+  return fetch(request);
 }
