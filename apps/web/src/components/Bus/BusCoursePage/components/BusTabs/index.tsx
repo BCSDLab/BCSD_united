@@ -5,6 +5,7 @@ import { useRouter, useLocation } from '@tanstack/react-router';
 import { BUS_TAB_ROUTES, LAST_TIMETABLE_TAB } from 'components/Bus/BusCoursePage/recentTimetable';
 import BusNotice from 'components/Bus/BusNotice';
 import { BUS_TYPES } from 'static/bus';
+import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import { isomorphicLocalStorage } from 'utils/ts/env';
 
@@ -28,7 +29,11 @@ export default function BusTabs() {
       event_label: 'bus__bus_timetable__filter__bus_type__click',
       value: type.tabValue,
     });
-    router.navigate({ href: BUS_TAB_ROUTES[type.key], replace: true });
+    if (type.key === 'shuttle' && selectedTab !== 'shuttle') {
+      router.navigate({ to: ROUTES.BusTimetable(), search: { tab: 'shuttle' }, replace: true });
+    } else {
+      router.navigate({ href: BUS_TAB_ROUTES[type.key], replace: true });
+    }
   };
 
   return (

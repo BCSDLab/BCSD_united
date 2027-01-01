@@ -11,7 +11,12 @@ import CityArrivalHistory from 'components/Bus/BusCoursePage/components/CityArri
 import Template from 'components/Bus/BusCoursePage/components/ExternalTemplate';
 import InfoFooter from 'components/Bus/BusCoursePage/components/InfoFooter';
 import useBusPrefetch from 'components/Bus/BusCoursePage/hooks/useBusPrefetch';
-import { type CitySelection, LAST_CITY_ROUTE, lastCityRoute } from 'components/Bus/BusCoursePage/recentTimetable';
+import {
+  type CitySelection,
+  LAST_CITY_ROUTE,
+  lastCityRoute,
+  RECENT_ROUTE_LABEL,
+} from 'components/Bus/BusCoursePage/recentTimetable';
 import Layout from 'components/layout';
 import Tooltip from 'components/ui/Tooltip';
 import { CITY_COURSES, CITY_COURSES_MAP, DEFAULT_CITY_BUS_NUMBER } from 'static/bus';
@@ -121,7 +126,7 @@ function CityBusTimetable() {
                 key={number}
                 open={previous?.busNumber === number}
                 arrow={tooltipArrows[index]}
-                content="마지막으로 봤던 노선입니다"
+                content={RECENT_ROUTE_LABEL}
               >
                 <button
                   className={cn({
