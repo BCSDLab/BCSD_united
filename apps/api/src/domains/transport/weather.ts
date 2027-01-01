@@ -76,11 +76,38 @@ export function mapForecast(items: ForecastItem[], start: Date): Record<string, 
   for (const [key, g] of groups) {
     for (const category of ['TMP', 'SKY', 'PTY'])
       if (!g[category]?.trim()) throw new WeatherFailure(`missing category: ${category}`);
-    if (!/^[+-]?\d+$/.test(g.TMP!)) throw new WeatherFailure('invalid category: TMP');
+    if (!/^[+-]?\d+$/.test(g.TMP!) || !Number.isSafeInteger(Number(g.TMP)))
+      throw new WeatherFailure('invalid category: TMP');
     result[key] = weatherCondition(Number(g.TMP), g.SKY!, g.PTY!);
   }
   return result;
 }
+/** Checks the entire rolling 24-hour snapshot, including every response field consumed by KOIN clients. */
+export function validForecastSnapshot(value: unknown, start: Date): value is Record<string, Weather> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value) || Object.keys(value).length !== 24)
+    return false;
+  const forecasts = value as Record<string, unknown>;
+  for (let offset = 0; offset < 24; offset++) {
+    const key = forecastKey(new Date(start.getTime() + offset * 3_600_000));
+    const weather = forecasts[key];
+    if (typeof weather !== 'object' || weather === null || Array.isArray(weather) || Object.keys(weather).length !== 4)
+      return false;
+    const entry = weather as Record<string, unknown>;
+    const id = entry.weather_id;
+    if (
+      !Number.isSafeInteger(entry.temperature) ||
+      typeof id !== 'number' ||
+      !Number.isInteger(id) ||
+      id < 1 ||
+      id > 7 ||
+      entry.weather !== names[id - 1] ||
+      entry.weather_icon_url !== `https://static.koreatech.in/upload/WEATHER/${icons[id - 1]}.webp`
+    )
+      return false;
+  }
+  return true;
+}
+
 async function fetchForecast(env: Bindings, base: Date, forecast: Date) {
   if (!env.OPEN_API_KEY_PUBLIC) throw new ApiError(503, 'CONFIGURATION_ERROR', 'OPEN_API_KEY_PUBLIC is required.');
   const key = forecastKey(base);
@@ -97,18 +124,44 @@ async function fetchForecast(env: Bindings, base: Date, forecast: Date) {
   }).toString();
   let response: Response;
   try {
-    response = await fetch(url, { headers: { Accept: '*/*' } });
+    response = await fetch(url, {
+      headers: { Accept: '*/*' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(8_000),
+    });
   } catch {
+    // A network error may contain the key-bearing request URL. Never include its message/cause.
     throw new WeatherFailure('network error');
   }
-  const text = await response.text();
-  if (
-    response.status === 429 ||
-    /API RATE LIMIT EXCEEDED|LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR/i.test(text)
-  )
+  if (!response.ok || response.redirected || Number(response.headers.get('content-length')) > 1_048_576) {
+    await response.body?.cancel();
+    if (response.status === 429) throw new WeatherFailure('rate limit', true);
+    throw new WeatherFailure('invalid KMA response');
+  }
+  let text = '';
+  try {
+    const reader = response.body?.getReader();
+    if (!reader) throw new WeatherFailure('response body is empty');
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 1_048_576) {
+        await reader.cancel();
+        throw new WeatherFailure('response too large');
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  } catch {
+    throw new WeatherFailure('response read error');
+  }
+  if (/API RATE LIMIT EXCEEDED|LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR/i.test(text))
     throw new WeatherFailure('rate limit', true);
   if (!text.trim()) throw new WeatherFailure('response body is empty');
-  if (!text.trim().startsWith('{')) throw new WeatherFailure(text);
+  if (!text.trim().startsWith('{')) throw new WeatherFailure('non JSON response');
   let data: {
     response?: { header?: { resultCode: string; resultMsg: string }; body?: { items?: { item?: ForecastItem[] } } };
   };
@@ -117,16 +170,23 @@ async function fetchForecast(env: Bindings, base: Date, forecast: Date) {
   } catch {
     throw new WeatherFailure('invalid JSON response');
   }
-  const result = data.response;
-  if (!result?.header || !result.body?.items?.item) throw new WeatherFailure('response body is empty');
-  if (!['00', '0'].includes(result.header.resultCode)) throw new WeatherFailure(result.header.resultMsg);
+  const result = data?.response;
+  if (!result?.header || !Array.isArray(result.body?.items?.item)) throw new WeatherFailure('response body is empty');
+  if (!['00', '0'].includes(result.header.resultCode)) {
+    if (/NO_DATA/.test(result.header.resultMsg ?? '')) throw new WeatherFailure('NO_DATA');
+    throw new WeatherFailure('API result error');
+  }
   return mapForecast(result.body.items.item, forecast);
 }
 /**
  * 기상청이 아직 해당 발표 시각 자료를 내지 않았으면(NO_DATA 등) 세 시간 전 발표분으로 한 번 물러난다.
  * 정기 갱신은 호출 제한 시 5초 간격으로 최대 여섯 번, 요청 시 빈 캐시 갱신은 한 번만 시도한다.
  */
-export async function refreshWeather(db: Database, env: Bindings, now: number, maxAttempts = 6) {
+export async function fetchWeatherForecast(
+  env: Bindings,
+  now: number,
+  maxAttempts = 6,
+): Promise<Record<string, Weather>> {
   const request = forecastRequest(now);
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
@@ -142,8 +202,7 @@ export async function refreshWeather(db: Database, env: Bindings, now: number, m
           throw error;
         map = await fetchForecast(env, new Date(request.base.getTime() - 10800000), request.forecast);
       }
-      await cacheWrite(db, 'Weather:byeongcheon', map, 86400000, now);
-      return;
+      return map;
     } catch (error) {
       if (!(error instanceof WeatherFailure) || !error.rateLimit || attempt === maxAttempts - 1) throw error;
       const { promise, resolve } = Promise.withResolvers<void>();
@@ -151,6 +210,11 @@ export async function refreshWeather(db: Database, env: Bindings, now: number, m
       await promise;
     }
   }
+  throw new WeatherFailure('forecast unavailable');
+}
+export async function refreshWeather(db: Database, env: Bindings, now: number, maxAttempts = 6) {
+  const map = await fetchWeatherForecast(env, now, maxAttempts);
+  await cacheWrite(db, 'Weather:byeongcheon', map, 86400000, now);
 }
 export async function getWeather(db: Database, env: Bindings, now = Date.now()) {
   const hour = kst(now);
