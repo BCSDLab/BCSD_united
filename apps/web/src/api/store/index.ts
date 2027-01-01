@@ -31,7 +31,7 @@ export const getStoreBenefitList = APIClient.of(StoreBenefitList);
 
 export const getStoreBenefitCategory = APIClient.of(StoreBenefitCategory);
 
-export const getStoreCategories = APIClient.of(StoreCategories);
+export const getStoreCategories = () => APIClient.request(new StoreCategories());
 
 export const getStoreCounts = APIClient.of(StoreCounts);
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 
 import { getRelateSearch } from 'api/store';
@@ -21,7 +21,7 @@ interface SearchBarModalProps {
 
 export default function SearchBarModal({ onClose }: SearchBarModalProps) {
   const storeRef = React.useRef<HTMLInputElement | null>(null);
-  const { data: categories } = useSuspenseQuery(storeQueries.categories());
+  const { data: categories } = useQuery(storeQueries.categories());
   const [relateSearchItems, setRelateSearchItems] = useState<RelatedSearchResponse>();
   const { params, searchParams, setParams } = useParamsHandler();
   const logger = useLogger();
@@ -66,7 +66,7 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
     logger.actionEventClick({
       event_name: 'DA1',
       event_label: 'shop__shop_list__search__click',
-      value: categories.shop_categories.find((category) => category.id === currentCategoryId)?.name || '전체보기',
+      value: categories?.shop_categories.find((category) => category.id === currentCategoryId)?.name || '전체보기',
     });
   };
 

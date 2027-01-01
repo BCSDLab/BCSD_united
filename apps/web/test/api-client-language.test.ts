@@ -35,7 +35,7 @@ test('언어 쿠키가 한국어가 아니면 번역 조회에만 language 쿼�
   const requested: string[] = [];
   t.mock.method(globalThis, 'fetch', async (input: Request | string) => {
     requested.push(typeof input === 'string' ? input : input.url);
-    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return Response.json({ shop_categories: [], total_count: 0 });
   });
   // APIClient가 로딩 시 브라우저 여부를 결정하므로 브라우저 전역을 설치한 뒤 가져온다.
   const { getStoreCategories } = await import('../src/api/store');
@@ -50,4 +50,21 @@ test('언어 쿠키가 한국어가 아니면 번역 조회에만 language 쿼�
   document.cookie = `${LANGUAGE_COOKIE_KEY}=ko-KR`;
   await getStoreCategories();
   assert.doesNotMatch(requested[2], /language=/);
+  // 모바일도 브라우저 전역을 설치한 뒤 같은 APIClient로 로드한다.
+  const { getShopCategories } = await import('../src/api/storeMobile');
+  for (const read of [getStoreCategories, getShopCategories]) {
+    for (const invalid of [
+      {},
+      null,
+      'bad gateway',
+      { shop_categories: {} },
+      { shop_categories: [null] },
+      { shop_categories: [{ id: 1 }] },
+    ]) {
+      const malformed = t.mock.method(globalThis, 'fetch', async () => Response.json(invalid));
+      await assert.rejects(read(), /상점 카테고리 응답/);
+      malformed.mock.restore();
+    }
+    assert.deepEqual((await read()).shop_categories, []);
+  }
 });

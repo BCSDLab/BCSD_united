@@ -1,5 +1,6 @@
 import type { DeleteResponse } from 'api/auth/entity';
-import { type APIRequest, HTTP_METHOD } from 'interfaces/APIRequest';
+import { HttpError } from 'interfaces/APIError';
+import { type APIRequest, type APIResult, HTTP_METHOD } from 'interfaces/APIRequest';
 
 import type {
   StoreListResponse,
@@ -101,8 +102,21 @@ export class StoreCategories<R extends StoreCategoriesResponse> implements APIRe
 
   path = 'shops/categories';
 
-  constructor() {
-    this.path = 'shops/categories';
+  parse({ data }: APIResult<R>): R {
+    if (
+      !Array.isArray(data?.shop_categories) ||
+      !data.shop_categories.every(
+        (category) =>
+          Number.isInteger(category?.id) &&
+          typeof category.name === 'string' &&
+          typeof category.image_url === 'string' &&
+          (category.display_name == null || typeof category.display_name === 'string'),
+      )
+    ) {
+      throw new HttpError('상점 카테고리 응답을 확인할 수 없습니다.');
+    }
+
+    return data;
   }
 }
 
