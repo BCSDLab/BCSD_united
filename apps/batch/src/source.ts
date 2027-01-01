@@ -10,7 +10,11 @@ import {
 import { detailUrl, listUrl, parseDetail, parseList, type ArticleData, type Attachment } from './portal.ts';
 
 export type StoredAttachment = Attachment & { sha256: string };
-export type Article = Omit<ArticleData, 'content'> & { post: number; contentSha256: string };
+export type Article = Omit<ArticleData, 'content' | 'attachments'> & {
+  post: number;
+  contentSha256: string;
+  attachments: StoredAttachment[];
+};
 export type ListingRow = { post: number; date: string };
 export type Request = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -95,7 +99,7 @@ export async function listing(board: number, request?: Request): Promise<Listing
   }
 }
 
-export async function article(bucket: R2Bucket, board: number, post: number, request?: Request): Promise<Article> {
+export async function article(bucket: R2Bucket, board: number, post: number, request?: Request) {
   const html = await readHtml(board === JOB_BOARD ? jobDetailUrl(post) : detailUrl(board, post), request);
   let item;
   try {
