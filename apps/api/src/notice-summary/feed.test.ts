@@ -207,6 +207,14 @@ test('a fully struck notice keeps its status distinct from empty content without
   const revised = await read('<s>5명</s> <ins>2명</ins>');
   assert.equal(revised.struckOnly, false);
   assert.equal(revised.contentText, '2명');
+  const oldVersion = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(revised.html));
+  assert.notEqual(revised.bodyVersion, Buffer.from(oldVersion).toString('hex'));
+  const active = await read('2명');
+  assert.equal(active.fingerprint, revised.fingerprint);
+  assert.equal(
+    active.bodyVersion,
+    Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('2명'))).toString('hex'),
+  );
 });
 
 test('only in-body portal poster operations can provide image-only notice text', async () => {

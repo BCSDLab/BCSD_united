@@ -116,15 +116,17 @@ function noticeBody(markup: string) {
     .replace(/[\s\u00a0]+/gu, ' ')
     .trim();
   const posterOnly = !text || (text.length <= 120 && /첨부|붙임|파일|문서|이미지/.test(text));
-  return { text, posters: posterOnly ? [...images] : [], resources, struckOnly: struckText && !text && !images.size };
+  return { text, posters: posterOnly ? [...images] : [], resources, struckText };
 }
 
 export async function noticeSource(title: string, html: string) {
   const markup = noticeBodyMarkup(html);
-  const { text, posters, resources, struckOnly } = noticeBody(markup);
+  const { text, posters, resources, struckText } = noticeBody(markup);
+  const struckOnly = struckText && !text && !posters.length;
   const heading = title.normalize('NFC').trim();
   const [bodyVersion, fingerprint] = await Promise.all([
-    digest(markup),
+    // 과거 번역은 일부 취소선도 통째로 생략했다. 해당 본문만 새 번역 형식으로 갱신한다.
+    digest(struckText ? `preserve-del-v1\n${markup}` : markup),
     digest(struckOnly ? JSON.stringify({ heading, struckOnly }) : [heading, text, ...posters].join('\n')),
   ]);
   return { text, posters, bodyVersion, fingerprint, resources, struckOnly };

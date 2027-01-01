@@ -577,7 +577,7 @@ export const CLOSED_NOTICE_TITLE = /[[(]\s*(?:(?:모집|접수|신청|지원)\s*
 const CLOSED_NOTICE_RULE =
   '제목에 마감이 명시되어 있습니다. 첫 문장에서 무엇이 마감되었는지 "마감되었습니다"로 알리세요. 본문의 기존 접수 기간과 링크를 근거로 신청을 권하지 말고, 선발 안내나 행사 일정 등 남은 정보를 요약하세요.';
 const STRUCK_NOTICE_RULE =
-  '본문 전체가 취소선 처리되었습니다. 행사명 또는 조치명과 현재 상태만 한 항목, 한 문장으로 작성하세요. 마감 공지라면 반드시 "행사명 모집이 마감되었습니다." 형태로 쓰세요. 누가 참여할 수 있는지, 참여 자격, 신청 기한은 제목에 있어도 전부 빼세요. 이유·재개 여부를 추측하지 마세요.';
+  '본문 전체가 취소선 처리되었습니다. 제목의 행사명 또는 조치명과 확인된 상태만 한 항목, 한 문장으로 작성하세요. 원래 제목의 모집·설문·접수·신청 등 명칭을 바꾸거나 덧붙이지 마세요. 현재 상태에 따라 "마감되었습니다." 또는 "완료되었습니다."로 끝내세요. 대상자·참여 자격·신청 기한은 빼고 이유·재개 여부를 추측하지 마세요.';
 
 export function describesClosedNotice(lines: string[]): boolean {
   // 이의 신청·선발자 오리엔테이션 등 별도 목적이 명시된 후속 절차까지 막지 않는다.
@@ -591,7 +591,7 @@ export function describesClosedNotice(lines: string[]): boolean {
 
 function struckNoticeStatus(source: SummarySource) {
   if (!source.struckOnly || !source.title) return null;
-  if (CLOSED_NOTICE_TITLE.test(source.title)) return '모집 마감';
+  if (CLOSED_NOTICE_TITLE.test(source.title)) return '마감';
   return /[[(]\s*완료\s*[\])]/u.test(source.title) ? '완료' : null;
 }
 
@@ -950,10 +950,8 @@ export async function generateSummary(
     if (
       statusOnly &&
       (checked.validLines.length !== 1 ||
-        /(?:참여|신청|지원|접수)\s*(?:할\s*수\s*있|가능|해야)/u.test(checked.validLines[0]!) ||
-        (closed
-          ? !/마감(?:되었|됐|했)습니다[.!]?$/.test(checked.validLines[0]!)
-          : !checked.validLines[0]!.includes('완료')))
+        /(?:참여|신청|지원|접수)\s*(?:할\s*수\s*있|가능|해야)|\s대상(?:자|으로|인)?\s/u.test(checked.validLines[0]!) ||
+        !(closed ? /마감(?:되었|됐|했)습니다[.!]?$/ : /완료(?:되었|됐|했)습니다[.!]?$/).test(checked.validLines[0]!))
     )
       return { validLines: [], failureReasons: [STRUCK_NOTICE_RULE] };
     // 날짜 검증에서 첫 문장이 빠진 경우에도 나머지 신청 안내만 노출하지 않는다.
