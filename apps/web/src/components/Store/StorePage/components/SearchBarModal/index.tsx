@@ -7,6 +7,7 @@ import type { RelatedSearchResponse } from 'api/store/entity';
 import { storeQueries } from 'api/store/queries';
 import DesktopSearchIcon from 'assets/svg/Store/search-icon.svg';
 import RelateSearchItem from 'components/Store/StorePage/components/RelateSearchItem';
+import { getCategoryLogName } from 'components/Store/utils/getCategoryLogName';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useParamsHandler from 'utils/hooks/routing/useParamsHandler';
@@ -66,7 +67,7 @@ export default function SearchBarModal({ onClose }: SearchBarModalProps) {
     logger.actionEventClick({
       event_name: 'DA1',
       event_label: 'shop__shop_list__search__click',
-      value: categories?.shop_categories.find((category) => category.id === currentCategoryId)?.name || '전체보기',
+      value: getCategoryLogName(categories, currentCategoryId),
     });
   };
 

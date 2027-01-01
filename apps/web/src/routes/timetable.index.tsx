@@ -189,7 +189,7 @@ const loadPage = definePageLoad(async ({ search: query, queryClient, getCookie }
   } else {
     initialSemester = resolveInitialTimetableSemester(query.year, query.term, savedSemester, undefined, now);
     setDefaultTimetableFrameList(queryClient, false, initialSemester);
-    cacheControl.enablePublicCache();
+    if (!savedSemester) cacheControl.enablePublicCache();
   }
 
   return { initialSemester, hasExplicitPreference };
@@ -211,7 +211,7 @@ function RouteComponent() {
   const { initialSemester, hasExplicitPreference } = Route.useLoaderData();
   const page = (
     <SemesterProvider
-      key={`${initialSemester.year}-${initialSemester.term}`}
+      key={`${initialSemester.year}-${initialSemester.term}-${hasExplicitPreference}`}
       initialSemester={initialSemester}
       hasExplicitPreference={hasExplicitPreference}
     >

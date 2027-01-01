@@ -18,6 +18,7 @@ import BottomModal, {
 } from 'components/Store/mobile/common/BottomModal';
 import ShopCard from 'components/Store/mobile/common/ShopCard';
 import { getLoggingTime, setStartLoggingTime } from 'components/Store/mobile/common/utils/loggingTime';
+import { getCategoryLogName } from 'components/Store/utils/getCategoryLogName';
 import Badge from 'components/ui/Badge';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
@@ -58,8 +59,7 @@ export default function StoreListPage() {
     return shop.category_ids?.includes(selectedCategory);
   });
 
-  const categoryName =
-    categories.data?.shop_categories.find((category) => category.id === selectedCategory)?.name || '전체보기';
+  const categoryName = getCategoryLogName(categories.data, selectedCategory);
 
   const replaceQuery = (key: 'category' | 'sort' | 'filter', value: string | null) => {
     const nextQuery = { ...optimisticSearch };

@@ -1,55 +1,39 @@
-import { createContext, createElement, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import { create } from 'zustand';
+import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createStore, useStore, type StoreApi } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 import type { Semester } from 'api/timetable/entity';
+import { TIMETABLE_SEMESTER_COOKIE_KEY } from 'static/url';
 import { getRecentSemester, getSemesterFromQuery } from 'utils/timetable/semester';
 import { writeSemesterCookie } from 'utils/timetable/semesterCookie';
+import { getCookie } from 'utils/ts/cookie';
 import { isomorphicLocalStorage } from 'utils/ts/env';
 
 interface State {
   semester: Semester;
 }
 
-interface Action {
-  action: {
-    updateSemester: (semester: State['semester']) => void;
-  };
-}
-
-const useSemesterStore = create(
-  persist<State & Action>(
-    (set) => ({
-      semester: getRecentSemester(),
-      action: {
-        updateSemester: (semester) => {
-          set(() => ({ semester }));
-          writeSemesterCookie(semester);
-        },
-      },
-    }),
-    {
-      name: 'semester',
-      partialize: (state) => ({ semester: state.semester }) as State & Action,
-      // 쿠키 도입 전부터 localStorage에만 학기가 있던 사용자도 첫 로드에서 쿠키가 채워지도록 한다.
-      onRehydrateStorage: () => (state) => {
-        if (state && isomorphicLocalStorage.getItem('semester')) {
-          writeSemesterCookie(state.semester);
-        }
-      },
-    },
-  ),
-);
-
-const InitialSemesterContext = createContext<Semester | null>(null);
-
 function readLegacySemester(): Semester | null {
-  const saved = isomorphicLocalStorage.getJSONItem<{ state?: { semester?: Semester } } | null>('semester', null);
+  const saved = isomorphicLocalStorage.getJSONItem<{ state?: State } | null>('semester', null);
 
   return getSemesterFromQuery(String(saved?.state?.semester?.year), saved?.state?.semester?.term);
 }
 
-/** 첫 렌더는 요청별 loader 값으로 고정하고, 마운트 뒤 저장소와 맞춘다. */
+// 다른 페이지와 공유하는 영속 스토어에는 직접 선택한 학기만 저장한다.
+const preference = createStore<State>()(
+  persist(() => ({ semester: getRecentSemester() }), {
+    name: 'semester',
+    onRehydrateStorage: () => () => {
+      if (getCookie(TIMETABLE_SEMESTER_COOKIE_KEY)) return;
+      const legacy = readLegacySemester();
+      if (legacy) writeSemesterCookie(legacy);
+    },
+  }),
+);
+
+const SemesterContext = createContext<StoreApi<State>>(preference);
+
+/** SSR·하이드레이션·클라이언트 이동 모두 로더가 결정한 학기로 시작한다. */
 export function SemesterProvider({
   initialSemester,
   hasExplicitPreference,
@@ -59,27 +43,30 @@ export function SemesterProvider({
   hasExplicitPreference: boolean;
   children?: ReactNode;
 }) {
-  const { updateSemester } = useSemesterAction();
+  const [view] = useState(() => createStore<State>(() => ({ semester: initialSemester })));
 
   useEffect(() => {
-    const selected = hasExplicitPreference ? initialSemester : (readLegacySemester() ?? initialSemester);
-    const current = useSemesterStore.getState().semester;
-    if (current.year !== selected.year || current.term !== selected.term) updateSemester(selected);
-  }, [hasExplicitPreference, initialSemester, updateSemester]);
+    if (hasExplicitPreference) return;
+    const legacy = readLegacySemester();
+    if (legacy) view.setState({ semester: legacy });
+  }, [hasExplicitPreference, view]);
 
-  return createElement(InitialSemesterContext.Provider, { value: initialSemester }, children);
+  return createElement(SemesterContext.Provider, { value: view }, children);
 }
 
-const getSemesterSnapshot = () => useSemesterStore.getState().semester;
+export const useSemester = () => useStore(useContext(SemesterContext), (state) => state.semester);
 
-export const useSemester = () => {
-  const initial = useContext(InitialSemesterContext);
-
-  return useSyncExternalStore(
-    useSemesterStore.subscribe,
-    getSemesterSnapshot,
-    () => initial ?? useSemesterStore.getInitialState().semester,
+export function useSemesterAction() {
+  const view = useContext(SemesterContext);
+  const updateSemester = useCallback(
+    (semester: Semester) => {
+      if (view !== preference) view.setState({ semester });
+      preference.setState({ semester });
+      writeSemesterCookie(semester);
+    },
+    [view],
   );
-};
+  const resetSemester = useCallback((semester: Semester) => view.setState({ semester }), [view]);
 
-export const useSemesterAction = () => useSemesterStore((store) => store.action);
+  return { updateSemester, resetSemester };
+}
