@@ -1,4 +1,4 @@
-import { translatedResourceVersion } from '@koin/notice-source';
+import { noticeResourceVersion } from '@koin/notice-source';
 
 import { isPublicNoticeBoard, type ArticleAiSummaryItem } from './entity';
 
@@ -71,11 +71,7 @@ export async function readNoticeCache(
   const koreanSummary = summaryItems(row.summary_json);
   // 수집기가 서식만 바꾼 경우 같은 입력의 요약은 유지하되, 원문 HTML에 종속된 번역은 재검증한다.
   if (row.body_version !== null && row.body_version !== article.bodyVersion) {
-    if (
-      !koreanSummary ||
-      !row.content_en ||
-      (await translatedResourceVersion(row.content_en)) !== article.resourceVersion
-    )
+    if (!koreanSummary || !row.content_en || (await noticeResourceVersion(row.content_en)) !== article.resourceVersion)
       return null;
 
     return { koreanSummary, english: null };

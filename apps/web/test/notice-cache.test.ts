@@ -156,6 +156,13 @@ test('일반 공지는 서식 변경만 허용하고 같은 문구의 링크나 
   assert.equal(await read(current.replace('신청', '마감')), null);
   assert.equal(await read(current.replace('/apply', '/closed')), null);
   assert.equal(await read(current.replace('fee.png', 'revised.png')), null);
+  assert.equal(await read(current.replace('신청', '<del>신청</del>')), null);
+  assert.equal(await read(current.replace('신청', '<s>신청</s>')), null);
+  assert.equal(await read(current.replace('<img ', '<img srcset="https://school.test/revised.png 2x" ')), null);
+  assert.equal(
+    await read(current.replace('<img ', '<picture><source srcset="new.png"><img ').replace('></p>', '></picture></p>')),
+    null,
+  );
   sqlite.prepare('DELETE FROM notice_translations').run();
   assert.equal(await read(current.replace('신청', '마감')), null);
 });

@@ -156,6 +156,13 @@ export async function executeOne(db: D1Database, month: string | null, infer: In
         const translation = await translateEnglish(plan, (prompt) => infer(prompt, (u) => result.usage.push(u)));
         if (Buffer.byteLength(translation.content) > 1_600_000) throw new EnglishValidationError('size');
         result.translated = translation;
+        if (
+          job.verifying &&
+          cachedItems &&
+          summary === 'CACHED' &&
+          source.registeredAt.slice(0, 10) === job.registeredAt
+        )
+          result.reusedSummaryHtml = source.html;
         result.status = 'SUCCESS';
         result.failure = null;
       } catch (error) {

@@ -26,6 +26,9 @@ const ignored: Record<string, true> = {
   iframe: true,
   object: true,
   svg: true,
+  del: true,
+  s: true,
+  strike: true,
 };
 const blocks: Record<string, true> = {
   address: true,
@@ -80,6 +83,10 @@ function noticeBody(markup: string) {
       return;
     }
     if ('tagName' in node && ignored[node.tagName]) return;
+    if ('tagName' in node && (node.tagName === 'img' || node.tagName === 'source')) {
+      const candidates = node.attrs.find((attr) => attr.name === 'srcset')?.value;
+      if (candidates) resources.push('srcset', candidates);
+    }
     if ('tagName' in node && (node.tagName === 'img' || node.tagName === 'a')) {
       const image = node.tagName === 'img';
       const value = node.attrs.find((attr) => attr.name === (image ? 'src' : 'href'))?.value;
@@ -125,8 +132,8 @@ export async function noticeCacheKeys(title: string, html: string) {
   return { bodyVersion, fingerprint, resourceVersion: await resourceDigest(resources) };
 }
 
-export function translatedResourceVersion(html: string) {
-  return resourceDigest(noticeBody(html).resources);
+export function noticeResourceVersion(html: string) {
+  return resourceDigest(noticeBody(noticeBodyMarkup(html)).resources);
 }
 
 /** Only the public portal's inline-image operation. User links, downloads and other hosts are never fetched. */

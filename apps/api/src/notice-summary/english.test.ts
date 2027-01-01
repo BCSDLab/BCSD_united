@@ -87,6 +87,17 @@ test('retains original safe images and links while discarding base64, scripts, e
   assert.doesNotMatch(result.content, /href="javascript|base64|<script|style=|onclick=/);
 });
 
+test('withdrawn text and posters do not become current requirements in the English edition', () => {
+  const plan = prepareEnglish(
+    'Update',
+    '<p><del>기존 조건</del><s>이전 조건</s>Open to everyone</p><a href="/form">Form<del><img src="https://school.test/old.png"></del></a>',
+    [],
+  );
+  const result = finishEnglish(plan, []);
+  assert.match(result.content, /Open to everyone/);
+  assert.doesNotMatch(result.content, /조건|old\.png/);
+});
+
 test('title-only image notices translate title and keep the original image even without summary items', () => {
   const plan = prepareEnglish(
     '행사 포스터',

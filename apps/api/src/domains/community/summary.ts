@@ -577,11 +577,12 @@ const CLOSED_NOTICE_RULE =
   '제목에 마감이 명시되어 있습니다. 첫 문장에서 무엇이 마감되었는지 "마감되었습니다"로 알리세요. 본문의 기존 접수 기간과 링크를 근거로 신청을 권하지 말고, 선발 안내나 행사 일정 등 남은 정보를 요약하세요.';
 
 export function describesClosedNotice(lines: string[]): boolean {
+  // 이의 신청·선발자 오리엔테이션 등 별도 목적이 명시된 후속 절차까지 막지 않는다.
+  const invitation =
+    /(?:^|[.!?]|까지|부터|링크에서|링크로|홈페이지에서)\s*(?:신청|접수|지원)(?:을|를)?\s*(?:해야|하세요|해\s*주세요|할\s*수\s*있|가능합니다)/u;
   return (
     /마감\s*(?:되었|됐|했|하였|된|입니다)/u.test(lines[0] ?? '') &&
-    !lines.some((line) =>
-      /(?:신청|접수|지원)(?:을|를)?\s*(?:해야|하세요|해\s*주세요|할\s*수\s*있|가능합니다)/u.test(line),
-    )
+    !lines.some((line) => invitation.test(line.replace(/^\p{So}\s*/u, '')))
   );
 }
 
