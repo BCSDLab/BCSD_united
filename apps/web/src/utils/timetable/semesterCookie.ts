@@ -6,7 +6,7 @@ import { getCookieDomain, setCookie } from 'utils/ts/cookie';
 const SEPARATOR = '-';
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
-/** 선택 학기를 서버도 읽을 수 있게 쿠키에 미러링한다. 원본은 zustand 스토어(localStorage)다. */
+/** 시간표 로더와 다른 화면이 같은 학기를 읽도록 명시적으로 선택한 학기를 저장한다. */
 export function writeSemesterCookie({ year, term }: Semester) {
   setCookie(TIMETABLE_SEMESTER_COOKIE_KEY, `${year}${SEPARATOR}${term}`, {
     maxAge: ONE_YEAR_SECONDS,

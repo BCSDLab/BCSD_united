@@ -18,7 +18,6 @@ import useTimetableFrameList from 'components/TimetablePage/hooks/useTimetableFr
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
-import { getRecentSemester } from 'utils/timetable/semester';
 import { setRedirectPath } from 'utils/ts/auth';
 import { useSemester } from 'utils/zustand/semester';
 
@@ -107,14 +106,13 @@ function CoursePage() {
   const routeLocation = useLocation();
   const isLoggedIn = useIsLoggedIn();
   const semester = useSemester();
-  const currentSemester = getRecentSemester();
 
   const { formInputs, searchParams, handleSearch, handleDepartmentChange, handleNameChange } = useCourseSearchForm({
     initialYear: semester.year,
     initialSemester: semester.term,
   });
 
-  const { data: timetableFrameList } = useTimetableFrameList(currentSemester);
+  const { data: timetableFrameList } = useTimetableFrameList(semester);
   const mainFrame = timetableFrameList?.find((frame) => frame.is_main);
   const timetableFrameId = mainFrame?.id ?? 0;
   const hasValidFrameId = !!mainFrame?.id;
@@ -154,7 +152,7 @@ function CoursePage() {
               <div className={styles.placeholder}>
                 {isLoggedIn ? (
                   <>
-                    현재 학기 시간표가 없습니다.
+                    선택한 학기의 시간표가 없습니다.
                     <Link to={ROUTES.Timetable()} className={styles.placeholder__link}>
                       시간표 만들러 가기
                     </Link>

@@ -12,7 +12,7 @@ function useTimetableFrameList(semester: Semester) {
   const userType = useUserType();
   const isLoggedIn = useIsLoggedIn();
   const { data: mySemester } = useSemesterCheck();
-  const hasUserSemester = useHasSemesterSelection() || mySemester?.semesters.length !== 0;
+  const hasUserSemester = useHasSemesterSelection() || (mySemester?.semesters.length ?? 0) > 0;
   const { data } = useSuspenseQuery(
     timetableQueries.frameList(isLoggedIn, semester, { fallbackOnError: true, hasUserSemester, userType }),
   );

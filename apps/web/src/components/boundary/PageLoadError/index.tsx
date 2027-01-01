@@ -19,8 +19,10 @@ export default function PageLoadError({ error, reset }: ErrorComponentProps) {
 
   return (
     <Layout>
-      <main role="alert">
-        <h1>페이지를 불러오지 못했습니다.</h1>
+      <main>
+        <h1>
+          <span role="alert">페이지를 불러오지 못했습니다.</span>
+        </h1>
         <Button kind="primary-outline" size="m" onClick={retry}>
           다시 시도
         </Button>
