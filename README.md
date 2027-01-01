@@ -98,7 +98,7 @@ API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접�
 
 ### KOIN_DB 모드 (공개 조회·식단·시내버스)
 
-`KOIN_DB_ENABLED=true`이면 아래 API만 Worker가 처리하고 나머지 인증·쓰기는 Java로 전달합니다. 공지 목록 전용 D1 조회 외에 레거시 업무는 차단합니다. 웹 `KOIN_API_ORIGIN`은 운영 `https://api.koreatech.in`, Preview·로컬 `https://api.stage.koreatech.in`입니다.
+`KOIN_DB_ENABLED=true`이면 아래 API만 Worker가 처리하고 나머지 인증·쓰기는 Java로 전달합니다. 학교 공지는 기존 D1을 사용하며 레거시 업무는 차단합니다. 웹 `KOIN_API_ORIGIN`은 운영 `https://api.koreatech.in`, Preview·로컬 `https://api.stage.koreatech.in`입니다.
 
 - 운영 진입점은 AWS nginx입니다. 해당 경로만 Worker로 보내고 5xx·시간 초과는 Java가 처리합니다(`PATCH /dining/like*`는 Java로 대체하지 않음). 설정 원본은 `BCSDLab/bcsdpdevops`의 `host/koin-edge`입니다. `API_ENABLED`와 `SOURCE_SYNC_ENABLED`는 계속 `false`로 둡니다.
 - KOIN_DB 조회는 고정 SELECT 전용 계정을 쓰는 AWS HTTPS 브리지로만 합니다(`dining_menus` 열 + `sold_out_source`, `dining_likes(dining_id,user_id)`, `users(id,user_type,is_deleted,is_authed,name,nickname,device_token)`, `dining_soldout_report*`, `coop_semester(id,is_applied)`·`coop_names(id,name)`·`coop_shop(id,coop_name_id,semester_id)`·`coop_opens`, `notification_subscribe(id,user_id,subscribe_type,detail_type)`). Tunnel·VPC·Hyperdrive와 `api.koreatech.in` DNS 프록시는 사용하지 않습니다.
@@ -122,16 +122,14 @@ API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접�
 
 ### 학교 공지 수집과 조회
 
-`apps/batch`의 `koin-notice-batch`는 일반·장학·학사(5·6·7)와 취업·현장실습·학생생활(8·12·13) 공지를 수집하는 TypeScript Worker입니다. 한국 시간 09·12·15·18·21시에 공개 게시판은 각 60행(+고정글)의 본문과 첨부를, 비공개 게시판은 취업 6페이지(날짜 2026-09-28부터)와 현장실습·학생생활 각 60행의 본문과 첨부를 읽습니다. 공개 게시판은 익명으로, 비공개 게시판은 `PORTAL_ID`·`PORTAL_PASSWORD`로 아우누리·취업 사이트에 로그인하며 요청에는 `PORTAL_IP`를 `X-Forwarded-For`·`X-Real-IP`로 전달합니다. AWS에 있던 출구 IP `203.255.221.0`을 기본값으로 둡니다. DB 비밀번호는 사용하지 않습니다. 게시글 ID와 검색·조회 통계는 Java/MySQL이 관리하고, D1에는 일간 요약용 수집 완료 기록을 보냅니다.
+`apps/batch`의 TypeScript Worker `koin-notice-batch`는 한국 시간 09·12·15·18·21시에 일반·장학·학사(5·6·7)와 취업·현장실습·학생생활(8·12·13) 공지를 수집합니다. 공개 게시판은 익명으로 각 60행과 고정글을 읽습니다. 비공개 게시판은 학교 계정으로 로그인해 취업 6페이지(2026-09-28부터)와 현장실습·학생생활 각 60행을 읽습니다. `PORTAL_IP`는 전달 헤더 값이며 실제 네트워크 출구 IP를 고정하지 않습니다.
 
 - `apps/batch`에서 `pnpm run deploy`는 예약과 쓰기 권한이 없는 비교용 Worker만 배포합니다. `pnpm exec wrangler workflows trigger koin-public-notices-shadow`로 수집하고 `pnpm exec wrangler workflows instances describe koin-public-notices-shadow latest`로 결과를 확인합니다. 비공개 R2 `koin-public-notices-shadow`의 `runs/<실행 ID>/<게시판 ID>.json`을 기존 수집 결과와 비교합니다. 비교용 데이터는 3일 뒤 만료합니다.
 - `pnpm exec wrangler deploy --env stage`는 스테이지 전용입니다. `pnpm exec wrangler workflows trigger koin-public-notices-stage '{"commit":true}' --env stage`는 스테이지 Java에만 저장합니다. 운영과 서로 다른 `NOTICE_INGEST_TOKEN`(32바이트 난수의 소문자 16진수)을 사용하며, Java에는 해당 문자열의 SHA-256 검증값만 둡니다. 스테이지에서는 알림과 요약 전송을 하지 않습니다.
 - 비공개 게시판 자격 증명은 `PORTAL_ID`·`PORTAL_PASSWORD` 시크릿으로 넣고 `PORTAL_IP`는 환경 변수입니다. `PRIVATE_NOTICES=false`로 배포하면 비공개 게시판 수집을 끌 수 있습니다. `apps/batch`에서 `pnpm exec wrangler secret put PORTAL_ID --env stage`처럼 등록한 뒤 stage에서 먼저 검증합니다.
-- 운영은 Java 조회·저장과 스테이지 재실행을 확인하고 AWS 수집이 끝난 뒤 전환합니다. 기존 크론의 명령 앞에 `KOIN_PUBLIC_NOTICE_OWNER=worker`와 `KOIN_PRIVATE_NOTICE_OWNER=worker`를 설정해 AWS의 공개·비공개 게시판 수집을 모두 멈춘 뒤 `pnpm exec wrangler deploy --env production`을 실행합니다. `NOTICE_SLACK_WEBHOOK`은 버스·생협·강의 승인 알림 전용입니다. 원문은 내용 해시로만 읽을 수 있고 첨부 링크는 학교 주소를 유지합니다. 운영·스테이지의 `runs/` 기록만 7일 후 만료합니다.
-- 되돌릴 때는 운영 Workflow의 `schedules`를 비워 다시 배포하고 진행 중인 실행이 없는지 확인한 뒤 AWS 크론에서 소유자 변수를 제거합니다. 기존 본문을 읽는 Worker와 R2는 유지합니다. 저장 도중 실패한 게시판은 다음 수집에서 다시 처리하며 기존 글에는 신규 알림을 보내지 않습니다.
-
-- 운영 수집기는 Java 저장 후 기존 `koin-api-import-20261029` D1의 `notice_crawl`에 게시판·원문 번호별 스냅샷과 철회를 직접 기록합니다. 기존 이관본의 글 번호와 현재 글 번호가 달라 `new_articles`와 기존 요약은 변경하지 않습니다. `apps/api/drizzle/0013_notice_articles.sql`을 적용한 뒤 KOIN_BATCH의 `notice_parity.py --full`로 과거 글을 가져옵니다.
-- `KOIN_NOTICE_READS=true`이면 익명 `GET /articles?boardId=4|5|6|7|8|9|12|13`은 원본 ID·조회수·삭제 상태를 매분 대조한 D1에서 응답합니다(`X-Koin-Source: d1`). 전체 공지(4)는 학생생활을 제외합니다. 비교 불일치·분할 전송 중·150초 초과 동기화 지연 시 기존 Java 조회 경로로 돌아갑니다. 즉시 되돌리려면 이 플래그만 `false`로 배포합니다. 상세 조회수, 검색 통계, 인증 요청, 키워드 알림은 Java가 처리합니다.
+- 운영은 기존 `koin-api-import-20261029` D1이 학교 공지 원본입니다. 본문과 첨부는 기존 R2에 보관합니다. 관리자가 작성하는 코인 공지(9), 커뮤니티와 분실물은 계속 Java가 관리합니다. 통합 목록에는 이 중 분실물을 제외한 공개 목록을 반영합니다.
+- `KOIN_NOTICE_READS=true`와 D1 소유권 전환 후에는 로그인 여부와 무관하게 학교 공지 목록·상세·검색·인기글·버스 공지를 Worker가 제공합니다. 키워드 알림은 신규 글 저장 후 Java로 전달하고, 미확인 전송은 5분마다 재시도합니다. `NOTICE_SLACK_WEBHOOK`은 버스·생협·강의 승인 알림 전용입니다.
+- 최초 전환은 기존 D1에 0014~0017을 적용하고, KOIN_BATCH의 일회성 이관과 글·첨부 대조 후 `notice_sync`의 소유권을 `d1`으로 바꿉니다. 이후에는 AWS 재수집과 MySQL 대조 크론을 켜거나 이전 Java 조회로 되돌리면 안 됩니다. 장애 시 수집 예약을 중지하고 D1 원본을 보존한 채 복구합니다. `runs/` 기록만 7일 후 만료합니다.
 
 ### 오늘의 주요 소식 · 공지 요약과 영어 번역
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { commitNotices, noticeCandidates } from './notice-owner.ts';
 import { Rejected, requireSuccess, type Article } from './source.ts';
 
 const id = z.int().positive().max(2147483647);
@@ -18,9 +19,9 @@ export type Receipt = {
   created: { post: number; id: number }[];
 };
 
-async function post(env: Env, action: 'snapshot' | 'candidates', body: unknown): Promise<unknown> {
+async function post(env: Env, action: 'snapshot' | 'candidates' | 'keywords', body: unknown): Promise<unknown> {
   const token = env.NOTICE_INGEST_TOKEN;
-  if (!token || !/^[a-f0-9]{64}$/.test(token) || !['stage', 'production'].includes(env.MODE)) {
+  if (!token || !/^[a-f0-9]{64}$/.test(token) || env.MODE !== (action === 'keywords' ? 'production' : 'stage')) {
     throw new Rejected('Ingestion is disabled');
   }
   const origin = env.MODE === 'stage' ? 'https://api.stage.koreatech.in' : 'https://api.koreatech.in';
@@ -36,7 +37,13 @@ async function post(env: Env, action: 'snapshot' | 'candidates', body: unknown):
   return response.json();
 }
 
-export async function findCandidates(env: Env, boardId: number, posts: number[]): Promise<number[]> {
+export async function findCandidates(
+  env: Env,
+  boardId: number,
+  posts: number[],
+  observedAt = Date.now(),
+): Promise<number[]> {
+  if (env.MODE === 'production') return noticeCandidates(productionDb(env), boardId, posts, observedAt);
   const result = candidates.safeParse(await post(env, 'candidates', { boardId, posts }));
   if (
     !result.success ||
@@ -49,6 +56,7 @@ export async function findCandidates(env: Env, boardId: number, posts: number[])
 }
 
 export async function commitBoard(env: Env, snapshot: Snapshot): Promise<Receipt> {
+  if (env.MODE === 'production') return commitNotices(productionDb(env), snapshot);
   const result = receipt.safeParse(await post(env, 'snapshot', snapshot));
   if (
     !result.success ||
@@ -66,6 +74,38 @@ export async function commitBoard(env: Env, snapshot: Snapshot): Promise<Receipt
     throw new Rejected('Invalid new article identities');
   }
   return result.data;
+}
+
+function productionDb(env: Env): D1Database {
+  if (env.MODE !== 'production' || !env.DB) throw new Rejected('Missing production notice database');
+  return env.DB;
+}
+
+type KeywordArticle = { id: number; boardId: number; title: string };
+
+export async function sendKeywords(env: Env, articles: KeywordArticle[]) {
+  const result = await post(env, 'keywords', { articles });
+  if (!z.strictObject({ accepted: z.literal(true) }).safeParse(result))
+    throw new Error('Unacknowledged keyword delivery');
+}
+
+// The database transaction, not the Workflow checkpoint, owns the pending set.
+// If the acknowledgement is lost Java deduplicates by article ID.
+export async function flushKeywords(env: Env) {
+  const db = productionDb(env);
+  const { results } = await db
+    .prepare(`SELECT a.id,a.board_id boardId,a.title FROM notice_keyword_outbox o
+    JOIN notice_articles a ON a.id=o.article_id WHERE o.delivered_at IS NULL AND a.is_deleted=0
+    ORDER BY o.created_at,o.article_id LIMIT 100`)
+    .all<KeywordArticle>();
+  if (!results.length) return 0;
+  await sendKeywords(env, results);
+  await db
+    .prepare(`UPDATE notice_keyword_outbox SET delivered_at=? WHERE delivered_at IS NULL
+    AND article_id IN (SELECT value FROM json_each(?))`)
+    .bind(Date.now(), JSON.stringify(results.map((row) => row.id)))
+    .run();
+  return results.length;
 }
 
 export async function enqueueCreated(

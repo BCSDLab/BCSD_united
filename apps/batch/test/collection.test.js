@@ -6,6 +6,7 @@ import { runBatch } from '../src/collection.ts';
 import { serveContent } from '../src/content.ts';
 import { commitBoard, findCandidates, publish } from '../src/delivery.ts';
 import { attachment, readHtml, Rejected } from '../src/source.ts';
+import { fixture } from './notice-database.js';
 
 const labels = { 14: '일반공지사항', 15: '장학공지사항', 16: '학사공지사항' };
 const token = 'd'.repeat(64);
@@ -70,8 +71,20 @@ function scenario(t, mode, fail = '') {
     },
   };
   if (mode !== 'shadow') env.NOTICE_INGEST_TOKEN = token;
-  if (mode === 'production')
+  const keywords = [];
+  const identities = new Map();
+  let database;
+  if (mode === 'production') {
+    database = fixture(t);
+    const insert = database.sql.prepare(`INSERT INTO notice_articles VALUES(?,?,?,'old','학교',0,0,
+      '2026-12-31 12:00:00','2026-12-31 12:00:00',0,1,NULL,NULL,'[]',1)`);
+    for (const board of [5, 6, 7]) {
+      for (let post = 1; post <= 59; post++) insert.run(100 * board + post, board, post);
+      for (const post of [80, 81, 82]) insert.run(100 * board + post, board, post);
+    }
+    database.own();
     Object.assign(env, {
+      DB: database.db,
       NOTICE_BATCH_TOKEN: 'b'.repeat(64),
       NOTICE_SLACK_WEBHOOK: 'https://hooks.slack.com/services/fake/unit/test',
       SUMMARY: {
@@ -91,6 +104,7 @@ function scenario(t, mode, fail = '') {
         },
       },
     });
+  }
   let checkingAccess = false;
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     const u = new URL(input);
@@ -105,8 +119,10 @@ function scenario(t, mode, fail = '') {
       )
         return asHtml('login required');
       if (u.searchParams.get('b') === '15') {
-        if (checkingAccess && fail === 'denied') return restrictedPage(u);
-        if (checkingAccess && fail === 'login') return asHtml('login required');
+        if (checkingAccess && Number(u.searchParams.get('p')) <= 60) {
+          if (fail === 'denied') return restrictedPage(u);
+          if (fail === 'login') return asHtml('login required');
+        }
         if (u.searchParams.get('p') === '82') checkingAccess = true;
       }
       return portalPage(u);
@@ -122,6 +138,11 @@ function scenario(t, mode, fail = '') {
     assert.equal(u.hostname, mode === 'stage' ? 'api.stage.koreatech.in' : 'api.koreatech.in');
     assert.equal(init.headers['X-Koin-Service-Token'], token);
     const data = JSON.parse(init.body);
+    if (mode === 'production') {
+      assert.equal(u.pathname, '/internal/notice-batch/keywords');
+      keywords.push(...data.articles);
+      return Response.json({ accepted: true });
+    }
     if (u.pathname.endsWith('/candidates')) return Response.json({ posts: [80, 81, 82] });
     assert.equal(u.pathname, '/internal/notice-batch/snapshot');
     const seen = commits.some((c) => c.boardId === data.boardId);
@@ -135,7 +156,12 @@ function scenario(t, mode, fail = '') {
   });
   const run = async (_key, fn, retry = true) => {
     try {
-      return await fn();
+      const result = await fn();
+      if (database && _key.startsWith('commit-')) {
+        commits.push(JSON.parse(writes.get(`runs/run-a/${result.boardId}.json`)));
+        for (const { id } of result.created) identities.set(result.boardId, id);
+      }
+      return result;
     } catch (e) {
       if (retry && !(e instanceof Rejected)) return fn();
       throw e;
@@ -150,6 +176,8 @@ function scenario(t, mode, fail = '') {
     writes,
     messages,
     ingested,
+    keywords,
+    identities,
     approvals,
     commits,
     attempts,
@@ -260,7 +288,8 @@ test('an incomplete file blocks its board and the daily snapshot, not successful
   await assert.rejects(runBatch(s.context), /Unexpected portal document/);
   assert.deepEqual(s.commits.map((b) => b.boardId).sort(), [5, 7]);
   assert.ok(s.commits.every((b) => String(b.withdrawn) === '80'));
-  assert.deepEqual(s.ingested.flatMap((event) => event.notices.map((row) => row.id)).sort(), [505, 507]);
+  assert.deepEqual(s.ingested.flatMap((event) => event.notices.map((row) => row.boardId)).sort(), [5, 7]);
+  assert.deepEqual(s.keywords.map((row) => row.boardId).sort(), [5, 7]);
   assert.deepEqual(s.attempts, []);
   assert.equal(s.approvals.length, 1);
 });
@@ -289,18 +318,19 @@ test('only committed new IDs notify, a retried report retains one KST timestamp 
   );
   assert.equal(s.messages[0].views[0].title, '[수강신청] 2027학년도 1학기 수강신청 안내');
   assert.deepEqual(Object.keys(s.messages[0].views[0]).sort(), ['boardId', 'hit', 'post', 'title']);
-  await runBatch(s.context);
+  await runBatch({ ...s.context, observedAt: observedAt + 1000 });
+  assert.equal(s.keywords.length, 3);
   assert.deepEqual(
-    s.ingested.sort((a, b) => a.notices[0].id - b.notices[0].id),
+    s.ingested.sort((a, b) => a.notices[0].boardId - b.notices[0].boardId),
     s.messages[0].views.map(({ boardId, title }) => ({
       observedAt,
-      notices: [{ id: 500 + boardId, boardId, registeredAt: '2027-01-01', title }],
+      notices: [{ id: s.identities.get(boardId), boardId, registeredAt: '2027-01-01', title }],
     })),
   );
   assert.equal(s.approvals.length, 1);
   const [yes, no] = s.approvals[0].blocks[1].elements;
   assert.deepEqual([yes.action_id, no.action_id], ['lecture:detected', 'lecture:detected_ignore']);
-  assert.deepEqual(JSON.parse(yes.value), { article_id: 505 });
+  assert.deepEqual(JSON.parse(yes.value), { article_id: s.identities.get(5) });
 });
 
 test('a lost detail notification does not repeat board writes or suppress approvals and daily views', async (t) => {

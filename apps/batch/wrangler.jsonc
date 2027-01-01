@@ -37,6 +37,7 @@
     },
     "production": {
       "name": "koin-notice-batch",
+      "triggers": { "crons": ["*/5 * * * *"] },
       "workers_dev": true,
       "preview_urls": false,
       "vars": { "MODE": "production", "PRIVATE_NOTICES": "true", "PORTAL_IP": "203.255.221.0" },

@@ -12,6 +12,7 @@ export interface Principal {
 export interface Bindings {
   DB: D1Database;
   FILES: R2Bucket;
+  NOTICES?: R2Bucket;
   COORDINATOR: DurableObjectNamespace;
   COMMUNITY_CHAT: DurableObjectNamespace;
   JOBS: Queue<Job>;
@@ -21,6 +22,7 @@ export interface Bindings {
   /** 익명 공개 조회 HTTPS bridge·Java 프록시 경로. 활성화하면 레거시 D1 업무는 항상 차단한다. */
   KOIN_DB_ENABLED?: string;
   KOIN_NOTICE_READS?: string;
+  KOIN_NOTICE_PROXY_IP?: string;
   KOIN_DB_BRIDGE_URL?: string;
   KOIN_DB_BRIDGE_TOKEN?: string;
   KOIN_AWS_ORIGIN?: string;

@@ -1,12 +1,11 @@
 import { alertsFor, sendAlert } from './alerts.ts';
 import { loginPortal } from './auth.ts';
-import { commitBoard, enqueueCreated, findCandidates, publish } from './delivery.ts';
+import { commitBoard, enqueueCreated, findCandidates, flushKeywords, publish } from './delivery.ts';
 import { detailUrl as jobDetailUrl, postVisibility as jobPostVisibility } from './job.ts';
 import { detailUrl, postVisibility } from './portal.ts';
-import { writeSnapshot } from './notice-mirror.ts';
 import { article, attachment, listing, readHtml, Rejected, type Article, type StoredAttachment } from './source.ts';
 import type { PortalRequest, PortalSession } from './auth.ts';
-import type { Receipt, Snapshot } from './delivery.ts';
+import type { Snapshot } from './delivery.ts';
 import type { WorkflowTimeoutDuration } from 'cloudflare:workers';
 
 export type Run = <T extends Rpc.Serializable<T>>(
@@ -50,7 +49,7 @@ async function collectBoard(
     for (const [index, file] of detail.attachments.entries()) {
       const slot = new URL(file.url).searchParams.get('fs') ?? `file-${index + 1}`;
       const saved = await run(`attachment-${key}-${slot}`, () => attachment(env.NOTICES, boardId, post, file, request));
-      // The MySQL uniqueness key is (article_id, binary SHA-256), not the file name.
+      // A portal file can be linked more than once under different names.
       if (!files.has(saved.sha256)) files.set(saved.sha256, saved);
     }
     articles.push({ ...detail, attachments: [...files.values()] });
@@ -60,7 +59,7 @@ async function collectBoard(
   const restricted: number[] = [];
   if (env.MODE !== 'shadow') {
     const posts = articles.map((a) => a.post);
-    const missing = await run(`candidates-${boardId}`, () => findCandidates(env, boardId, posts));
+    const missing = await run(`candidates-${boardId}`, () => findCandidates(env, boardId, posts, observedAt));
     for (const post of missing) {
       const url = boardDetailUrl(boardId, post);
       const visibility = await run(`withdrawal-${boardId}-${post}`, async () => {
@@ -146,25 +145,17 @@ async function recordPrivateResult(
 export async function runBatch(context: Collection) {
   const { env, run } = context;
   const webhook = env.NOTICE_SLACK_WEBHOOK;
-  if (env.MODE === 'production' && (!env.NOTICE_BATCH_TOKEN || !env.SUMMARY || !webhook)) {
+  if (
+    env.MODE === 'production' &&
+    (!env.DB || !env.NOTICE_INGEST_TOKEN || !env.NOTICE_BATCH_TOKEN || !env.SUMMARY || !webhook)
+  ) {
     throw new Rejected('Production publication is not configured');
   }
   // One request chain per board. A failure cannot abandon another board mid-commit.
   const failed: unknown[] = [];
-  async function mirror({ snapshot, receipt }: { snapshot: Snapshot; receipt: Receipt | null }) {
-    const db = env.DB;
-    if (env.MODE !== 'production' || !db || !receipt) return;
-    try {
-      await run(`mirror-${snapshot.boardId}`, () => writeSnapshot(db, snapshot, receipt.created));
-    } catch (error) {
-      // The Java commit is durable. Mirror failures must not swallow new article notifications.
-      failed.push(error);
-    }
-  }
   const results = await Promise.allSettled(
     PUBLIC_BOARDS.map(async (id) => {
       const result = await collectBoard(context, id);
-      await mirror(result);
       const { receipt, snapshot } = result;
       if (env.MODE === 'production' && receipt?.created.length) {
         try {
@@ -240,7 +231,6 @@ export async function runBatch(context: Collection) {
         failed.push(error);
         continue;
       }
-      await mirror(result);
       const { snapshot, receipt } = result;
       boards.push({
         boardId,
@@ -265,6 +255,7 @@ export async function runBatch(context: Collection) {
       }
     }
   }
+  if (env.MODE === 'production') await run('notify-keywords', () => flushKeywords(env));
   if (failed.length) throw failed[0];
   return { mode: env.MODE, boards, publication };
 }
