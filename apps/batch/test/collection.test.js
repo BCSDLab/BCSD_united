@@ -31,6 +31,10 @@ function portalPage(url) {
     return asHtml(
       `${title}<div class="bc-s-poplayout"><h2>페이지 접근 안내</h2><p class="bc-s-boxgray">죄송합니다. 요청하신 페이지는 존재하지 않는 페이지입니다.</p></div>`,
     );
+  if (post === 82)
+    return asHtml(`<link href="/eXPortal/ctt/css/error.css">
+    <script>var requestUrl = "${url.pathname}${url.search}";</script>
+    <div id="postReadErrDiv" class="bc-s-poplayout"><h2>권한안내</h2><p class="bc-s-boxgray">Access is denied</p></div>`);
   const name = post === 60 && b === 14 ? '[수강신청] 2027학년도 1학기 수강신청 안내' : `공지 ${b}:${post}`;
   const files =
     post === 60
@@ -98,7 +102,7 @@ function scenario(t, mode, fail = '') {
     assert.equal(u.hostname, mode === 'stage' ? 'api.stage.koreatech.in' : 'api.koreatech.in');
     assert.equal(init.headers['X-Koin-Service-Token'], token);
     const data = JSON.parse(init.body);
-    if (u.pathname.endsWith('/candidates')) return Response.json({ posts: [80, 81] });
+    if (u.pathname.endsWith('/candidates')) return Response.json({ posts: [80, 81, 82] });
     assert.equal(u.pathname, '/internal/notice-batch/snapshot');
     const seen = commits.some((c) => c.boardId === data.boardId);
     commits.push(data);
@@ -160,6 +164,14 @@ test('only committed new IDs notify, a retried report retains one KST timestamp 
   const s = scenario(t, 'production');
   const result = await runBatch(s.context);
   assert.equal(result.publication.views, 3);
+  assert.deepEqual(
+    result.boards.map((b) => b.restricted),
+    [[82], [82], [82]],
+  );
+  assert.deepEqual(
+    s.commits.map((b) => b.withdrawn),
+    [[80], [80], [80]],
+  );
   assert.deepEqual(s.attempts, [observedAt + 1500, observedAt + 1500]);
   assert.equal(s.messages[0].date, '2027-01-01');
   assert.deepEqual(
