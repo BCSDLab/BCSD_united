@@ -122,13 +122,18 @@ API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접�
 - 익명 공개 GET은 [참조 데이터](apps/api/src/koin-db/public-reference.ts), [상점·모집](apps/api/src/koin-db/public-catalog.ts), [공지·배너·복덕방](apps/api/src/koin-db/public-campus.ts), [학사·교통](apps/api/src/koin-db/public-schedules.ts)의 경로·쿼리 허용 목록만 지역별 Cache API를 사용합니다. 첫 응답은 Java(`X-Koin-Backend: aws`), 적중은 `workers`입니다. 버전·공지는 30초, 날씨는 최대 60초(정각 이전), 학과·학기는 5분입니다. 인증·조건부 요청, 개인화·조회수·검색 통계는 공유하지 않습니다.
 - `BCSDLab/bcsdpdevops`의 `host/koin-edge`에서 `/depts` → 참조 → 카탈로그 순으로 별도 include합니다. 직통 응답과 Java 본문·상태, nginx 경유 응답, 장애 시 Java 대체를 확인합니다. p95·오류율·원본 요청량이 악화되면 해당 include만 제거하고 `nginx -t` 후 reload합니다.
 - 시내버스 실시간은 Durable Object `CITY_BUS`(`cheonan`)가 TAGO(`TAGO_SERVICE_KEY`, 천안 34010)로 만듭니다. 7개 정류소 경유 노선은 하루 한 번 받고, 운행 시간(KV 시간표 첫차-15분~막차+120분)에만 1분 cron이 노선 위치를 조회해 정류소 도착을 DO SQLite에 8주 보관합니다. `CITY_BUS_TRACKING`: `location`(기본, 위치 API 실패 시 30분간 도착 API로 대체)·`arrival`·`off`.
-- `GET /bus?bus_type=city`: Java `BusRemainTimeResponse`와 같습니다. 다른 `bus_type`·비정규 파라미터·TAGO 실패는 Java로 전달합니다. `GET /bus/city/arrival-history?station=&direction=north|south&bus_number=&weeks=1..8`: 지난주부터 같은 요일 현재 시각 ±30분의 도착 기록입니다. 정류장에서 직접 관측하지 못해 당시 운행 정보로 추정한 시각에는 ‘약’을 표시합니다.
-- 버스 시간표 바로가기는 이 브라우저에서 마지막으로 본 탭을 엽니다. 시내버스는 노선·방향·정류장, 대성고속은 방면, 셔틀은 노선 분류·노선·등하교 방향이나 회차를 기억합니다. 이전 노선에 안내를 표시하고, 운행 목록에서 사라진 셔틀은 목록으로 돌아갑니다.
+- `GET /bus?bus_type=city`: Java `BusRemainTimeResponse`와 같습니다. 다른 `bus_type`·비정규 파라미터·TAGO 실패는 Java로 전달합니다. `GET /bus/city/arrival-history?station=&direction=north|south&bus_number=&weeks=1..8`: 지난 주들의 같은 요일 현재 시각 ±30분 실제 도착.
 - 식단·좋아요 원본은 Durable Object `DINING`(KST 날짜별 인스턴스)입니다. 메뉴는 1분 cron이 브리지 MySQL로 덮어쓰고(어제~6일 뒤), 좋아요는 DO만 씁니다. 변경 시 DO alarm이 KV(`koin:dining:v1:<날짜>`)를 다시 씁니다.
 - `GET /dinings`: 익명은 KV, 로그인은 DO의 `is_liked`. `PATCH /dining/like`, `/dining/like/cancel`: Java와 같은 권한·오류 JSON. Bearer는 `KOIN_JWT_SECRET`(Java `jwt.secret-key`)로 검증하고 회원 상태는 브리지 `/users`(30초 캐시)로 확인합니다. 웹 쿠키는 Java `GET /v2/web/auth/session`으로 세션·출처를 확인하고 CSRF 토큰을 비교합니다.
 - 품절·사진·품절 제보 소유권(`KOIN_DINING_COOP_OWNER=true` + nginx `$koin_dining_coop_owner 1`): DO `coop` 인스턴스가 원본입니다. Worker 처리: `PATCH /coop/dining/soldout|image`, `GET /coop/dining/excel|image`, `GET /dinings/search`(COOP), `POST /dinings/{id}/soldout-reports`(STUDENT), `/internal/dining/soldout-reports/**`(`X-Koin-Service-Token` = `DINING_REPORT_BOT_TOKEN`), `GET /admin/dining/soldout-reports[/{id}]`(ADMIN). 품절·사진 FCM은 Java와 같은 조건·장소별 2시간 제한으로 직접 보냅니다(`FCM_PROJECT_ID`·`FCM_CLIENT_EMAIL`·`FCM_PRIVATE_KEY`, MySQL `notification` 이력은 남기지 않음).
 - 가져오기(workers.dev, `Authorization: Bearer <KOIN_DB_BRIDGE_TOKEN>`, 반복 실행 안전): 좋아요 `POST /internal/workers/dining-likes/import?from=YYYY-MM-DD&to=YYYY-MM-DD`(최대 62일), 품절·제보 `POST /internal/workers/dining-coop/import`(재전환은 `?force=1`). 완료된 가져오기에 뒤늦게 도착한 페이지는 `409 DINING_COOP_ALREADY_IMPORTED`로 거부하여 전환 후 저장한 사진·품절·제보를 보존합니다.
 - 소유권 전환 순서: 브리지·권한 배포 → Worker 배포(플래그·시크릿) → nginx `$koin_dining_coop_owner 1`(가져오기 전 coop 쓰기는 503) → 수 초 뒤 coop 가져오기. 되돌림: nginx 0 + 플래그 `false`(다음 cron에 MySQL 값). 전환 중 DO에서만 생긴 제보·품절·사진은 MySQL로 돌아가지 않습니다.
+
+### 버스 시간표
+
+버스 시간표 바로가기는 이 브라우저에서 마지막으로 본 탭을 엽니다. 시내버스는 노선·방향·정류장, 대성고속은 방면, 셔틀은 노선 분류·노선·등하교 방향이나 회차를 기억합니다. 이전 노선에 안내를 표시하고, 운행 목록에서 사라진 셔틀은 목록으로 돌아갑니다.
+
+지난 도착 기록은 같은 요일 현재 시각 전후 30분의 운행 기록입니다. 정류장 도착을 직접 관측하지 못해 당시 운행 정보로 추정한 시각에는 ‘약’을 표시합니다.
 
 ### 아우누리 공개 공지 수집
 
