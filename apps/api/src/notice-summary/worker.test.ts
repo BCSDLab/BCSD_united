@@ -560,6 +560,44 @@ test('a closed notice replaces cached and upstream invitations, then reuses the 
   assert.equal(verified.status, 'SUCCESS');
 });
 
+test('a previously skipped full strike can publish the title status without replaying cancelled instructions', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const title = '(마감) 교육 모집';
+  const notice = { ...item(42), title };
+  const snapshot = await source();
+  await sync(db, [notice], now, 0);
+  sqlite.prepare(`UPDATE notice_summaries SET status='SKIPPED',source_fingerprint=?`).run(snapshot.fingerprint);
+  sqlite
+    .prepare(`UPDATE notice_translations SET status='SUCCESS',title_en='Recruiting',body_version=?,source_version=?`)
+    .run(snapshot.bodyVersion, snapshot.version);
+  const result = await executeOne(
+    db,
+    null,
+    async (prompt, record) => {
+      record(usage);
+      if (prompt.user.includes('texts'))
+        return JSON.stringify(['Training applications closed', 'Applications have closed.', 'Apply now.']);
+      assert.doesNotMatch(prompt.user, /지금 신청/);
+      return JSON.stringify({ items: [{ icon_key: 'NOTICE', text: '교육 모집이 마감되었습니다.' }] });
+    },
+    async () => ({
+      ...snapshot,
+      title,
+      contentText: '',
+      html: '<p><strike>지금 신청하세요.</strike></p>',
+      struckOnly: true,
+      existing: [{ icon: 'x', text: '지금 신청하세요.' }],
+    }),
+  );
+  assert.equal(result.status, 'SUCCESS');
+  assert.equal(result.summary, 'SUCCESS');
+  const row = sqlite
+    .prepare('SELECT s.summary_json,t.content_en FROM notice_summaries s JOIN notice_translations t USING(article_id)')
+    .get()!;
+  assert.match(String(row.summary_json), /교육 모집이 마감되었습니다/);
+  assert.equal(row.content_en, '<p><del>Apply now.</del></p>');
+});
+
 test('a real upstream summary is reused; a missing version never publishes an unpinned translation', async (t) => {
   const { db, sqlite } = fixture(t);
   await sync(db, [item(42)], now, 0);

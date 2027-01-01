@@ -189,6 +189,43 @@ test('a closed title overrides an old application window even after partial vali
   assert.equal(followUp.lines.length, 3);
 });
 
+test('a struck-out recruitment cannot carry the old invitation forward from the title', async () => {
+  const replies = [
+    result('교육 신청이 마감되었습니다. 재학생도 참여할 수 있습니다.'),
+    result('교육 신청이 마감되었습니다.'),
+  ];
+  const summarized = await generateSummary(
+    { ...source, title: '(마감) 교육 모집! 재학생 참여 가능!', contentText: '', struckOnly: true },
+    1,
+    async () => replies.shift()!,
+  );
+  assert.match(summarized.lines[0]!, /교육 신청이 마감되었습니다\.$/);
+  await assert.rejects(
+    generateSummary(
+      { ...source, title: '(마감) 교육 모집! 재학생 참여 가능!', contentText: '', struckOnly: true },
+      1,
+      async () => result('재학생이 참여할 수 있는 교육 신청이 마감되었습니다.'),
+    ),
+    SummaryValidationError,
+  );
+});
+
+test('struck text alone never implies completion and a confirmed status cannot be cached as an empty result', async () => {
+  const inactive = { ...source, contentText: '', struckOnly: true };
+  const empty = await generateSummary(inactive, 1, async () => assert.fail('no verified status'));
+  assert.ok(empty.skipped);
+  for (const text of ['점검은 완료 예정입니다.', '점검은 아직 완료되지 않았습니다.']) {
+    await assert.rejects(
+      generateSummary({ ...inactive, title: '점검 공지(완료)' }, 1, async () => result(text)),
+      SummaryValidationError,
+    );
+  }
+  await assert.rejects(
+    generateSummary({ ...inactive, title: '점검 공지(완료)' }, 1, async () => result()),
+    SummaryValidationError,
+  );
+});
+
 test('worker keeps initial valid lines when correction loses all valid information', async () => {
   const replies = [result('재학생은 5월 20일까지 신청합니다.', '신청은 5월 21일까지입니다.'), result()];
   const generated = await generateSummary(source, 1, async () => replies.shift()!);
