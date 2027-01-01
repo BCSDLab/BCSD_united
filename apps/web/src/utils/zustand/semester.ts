@@ -57,7 +57,7 @@ export function SemesterProvider({
 }: {
   initialSemester: Semester;
   hasExplicitPreference: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const { updateSemester } = useSemesterAction();
 

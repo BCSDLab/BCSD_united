@@ -27,11 +27,11 @@ test('직접 진입 시 사용자 학기와 저장 선택을 동일한 서버/�
   for (const semester of [user, saved, query]) {
     assert.equal(
       renderToString(
-        createElement(SemesterProvider, {
-          initialSemester: semester,
-          hasExplicitPreference: true,
-          children: createElement(SemesterLabel),
-        }),
+        createElement(
+          SemesterProvider,
+          { initialSemester: semester, hasExplicitPreference: true },
+          createElement(SemesterLabel),
+        ),
       ),
       `<span>${semester.year}년 ${semester.term}</span>`,
     );
@@ -49,11 +49,11 @@ test('빈 계정과 비회원은 서버 요청의 KST 시각을 사용하며 1�
   assert.deepEqual(winter, { year: 2026, term: '겨울학기' });
   assert.equal(
     renderToString(
-      createElement(SemesterProvider, {
-        initialSemester: winter,
-        hasExplicitPreference: false,
-        children: createElement(SemesterLabel),
-      }),
+      createElement(
+        SemesterProvider,
+        { initialSemester: winter, hasExplicitPreference: false },
+        createElement(SemesterLabel),
+      ),
     ),
     '<span>2026년 겨울학기</span>',
   );
