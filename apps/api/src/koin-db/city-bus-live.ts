@@ -1,4 +1,10 @@
-import { cityBusKey, DIRECTIONS, snapshot } from '@api/koin-db/city-bus';
+import {
+  cityBusKey,
+  completeCityBuses,
+  DIRECTIONS,
+  snapshot,
+  type CompleteCityBusSnapshot,
+} from '@api/koin-db/city-bus';
 import { tago, type TagoArrival, type TagoLocation } from '@api/koin-db/city-bus-tago';
 
 /** Java BusStation 선언 순서. 출발 순번 < 도착 순번이면 SOUTH(하교), 아니면 NORTH(등교)다. */
@@ -317,19 +323,31 @@ export class CityBusLive {
   private async serviceWindow(): Promise<Routes['window']> {
     const kv = this.options.kv;
     if (!kv) return DEFAULT_WINDOW;
-    const keys = TRACKED_BUS_NUMBERS.flatMap((number) => Object.keys(DIRECTIONS).map((d) => cityBusKey(number, d)));
-    const values = await Promise.allSettled(keys.map((key) => kv.get(key, 'json')));
-    const minutes = values.flatMap((value) => {
-      const parsed = value.status === 'fulfilled' ? snapshot.safeParse(value.value) : null;
-      if (!parsed?.success) return [];
-      return parsed.data.records.flatMap((record) =>
+    let current: CompleteCityBusSnapshot | null = null;
+    try {
+      current = completeCityBuses(await kv.get('koin:bus:city:v2', 'json'));
+    } catch {
+      // New batch data is optional: retain Pi timetable and default-window fallbacks.
+    }
+    const values =
+      current ??
+      (await (async () => {
+        const keys = TRACKED_BUS_NUMBERS.flatMap((number) => Object.keys(DIRECTIONS).map((d) => cityBusKey(number, d)));
+        const legacy = await Promise.allSettled(keys.map((key) => kv.get(key, 'json')));
+        return legacy.flatMap((value) => {
+          const parsed = value.status === 'fulfilled' ? snapshot.safeParse(value.value) : null;
+          return parsed?.success ? [parsed.data] : [];
+        });
+      })());
+    const minutes = values.flatMap((value) =>
+      value.records.flatMap((record) =>
         record.departInfo.map((time) => {
           const minute = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
           // 03시 전 출발은 전날 운행의 심야 차편이다.
           return minute < 180 ? minute + 1440 : minute;
         }),
-      );
-    });
+      ),
+    );
     if (!minutes.length) return DEFAULT_WINDOW;
     return { start: Math.max(0, Math.min(...minutes) - WINDOW_BEFORE), end: Math.max(...minutes) + WINDOW_AFTER };
   }

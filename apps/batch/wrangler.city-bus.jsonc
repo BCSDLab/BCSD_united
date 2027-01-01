@@ -1,0 +1,31 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "koin-city-timetable-shadow",
+  "main": "transit/worker.js",
+  "compatibility_date": "2026-12-30",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  "vars": { "PUBLISH_TIMETABLE": "false" },
+  "workflows": [{ "name": "koin-city-timetable-shadow", "binding": "TIMETABLE", "class_name": "CityTimetable" }],
+  "env": {
+    "production": {
+      "name": "koin-city-timetable",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "PUBLISH_TIMETABLE": "true" },
+      "kv_namespaces": [{ "binding": "BATCH_KV", "id": "7d4c6599e0cc4c6ba6ccf2c46fb7a772" }],
+      "workflows": [
+        {
+          "name": "koin-city-timetable",
+          "binding": "TIMETABLE",
+          "class_name": "CityTimetable",
+          "concurrency": { "limit": 1 },
+          // KST 00:10. Keep the independent Pi keys intact as a fallback.
+          "schedules": ["10 15 * * *"],
+        },
+      ],
+    },
+  },
+}

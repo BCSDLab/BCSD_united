@@ -8,6 +8,7 @@ import { readDepartments } from '@api/koin-db/depts';
 import { coopOwner } from '@api/koin-db/dining';
 import { handleDiningImport, handleDiningLike, handleDinings } from '@api/koin-db/dining-api';
 import { anonymousJsonRead, fetchPublicOrOrigin } from '@api/koin-db/public-reads';
+import { readWeather } from '@api/koin-db/weather';
 import type { Bindings } from '@api/runtime';
 
 function withBackend(response: Response, backend: 'workers' | 'aws'): Response {
@@ -86,8 +87,12 @@ gateway.all('*', async (c) => {
   const request = c.req.raw;
   const url = new URL(request.url);
   // 스냅샷도 캐시와 같은 익명 JSON 조회에만 쓴다. 쿠키·토큰·다른 Accept는 Java가 원래 요청 그대로 처리한다.
-  if (request.method === 'GET' && url.pathname === '/depts' && anonymousJsonRead(request)) {
-    const response = await readDepartments(c.env);
+  if (
+    request.method === 'GET' &&
+    (url.pathname === '/depts' || (url.pathname === '/weather' && !url.search)) &&
+    anonymousJsonRead(request)
+  ) {
+    const response = url.pathname === '/depts' ? await readDepartments(c.env) : await readWeather(c.env, Date.now());
     if (response) return fromBatch(response, request, c.env);
   }
   // 시내버스 시간표는 Java도 인증을 보지 않는 공개 API다. KV에 없거나 비정규 파라미터면 Java로 보낸다.
