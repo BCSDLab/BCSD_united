@@ -18,6 +18,7 @@ import { Route as ApiImageRouteImport } from './routes/api.image'
 import { Route as ArticlesIndexRouteImport } from './routes/articles.index'
 import { Route as AuthIndexRouteImport } from './routes/auth.index'
 import { Route as BenefitstoreIndexRouteImport } from './routes/benefitstore.index'
+import { Route as BusIndexRouteImport } from './routes/bus.index'
 import { Route as CafeteriaIndexRouteImport } from './routes/cafeteria.index'
 import { Route as CallvanIndexRouteImport } from './routes/callvan.index'
 import { Route as CampusinfoIndexRouteImport } from './routes/campusinfo.index'
@@ -148,6 +149,11 @@ const AuthIndexRoute = AuthIndexRouteImport.update({
 const BenefitstoreIndexRoute = BenefitstoreIndexRouteImport.update({
   id: '/benefitstore/',
   path: '/benefitstore/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BusIndexRoute = BusIndexRouteImport.update({
+  id: '/bus/',
+  path: '/bus/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CafeteriaIndexRoute = CafeteriaIndexRouteImport.update({
@@ -608,6 +614,7 @@ export interface FileRoutesByFullPath {
   '/articles/': typeof ArticlesIndexRoute
   '/auth/': typeof AuthIndexRoute
   '/benefitstore/': typeof BenefitstoreIndexRoute
+  '/bus/': typeof BusIndexRoute
   '/cafeteria/': typeof CafeteriaIndexRoute
   '/callvan/': typeof CallvanIndexRoute
   '/campusinfo/': typeof CampusinfoIndexRoute
@@ -705,6 +712,7 @@ export interface FileRoutesByTo {
   '/articles': typeof ArticlesIndexRoute
   '/auth': typeof AuthIndexRoute
   '/benefitstore': typeof BenefitstoreIndexRoute
+  '/bus': typeof BusIndexRoute
   '/cafeteria': typeof CafeteriaIndexRoute
   '/callvan': typeof CallvanIndexRoute
   '/campusinfo': typeof CampusinfoIndexRoute
@@ -803,6 +811,7 @@ export interface FileRoutesById {
   '/articles/': typeof ArticlesIndexRoute
   '/auth/': typeof AuthIndexRoute
   '/benefitstore/': typeof BenefitstoreIndexRoute
+  '/bus/': typeof BusIndexRoute
   '/cafeteria/': typeof CafeteriaIndexRoute
   '/callvan/': typeof CallvanIndexRoute
   '/campusinfo/': typeof CampusinfoIndexRoute
@@ -902,6 +911,7 @@ export interface FileRouteTypes {
     | '/articles/'
     | '/auth/'
     | '/benefitstore/'
+    | '/bus/'
     | '/cafeteria/'
     | '/callvan/'
     | '/campusinfo/'
@@ -999,6 +1009,7 @@ export interface FileRouteTypes {
     | '/articles'
     | '/auth'
     | '/benefitstore'
+    | '/bus'
     | '/cafeteria'
     | '/callvan'
     | '/campusinfo'
@@ -1096,6 +1107,7 @@ export interface FileRouteTypes {
     | '/articles/'
     | '/auth/'
     | '/benefitstore/'
+    | '/bus/'
     | '/cafeteria/'
     | '/callvan/'
     | '/campusinfo/'
@@ -1194,6 +1206,7 @@ export interface RootRouteChildren {
   ArticlesIndexRoute: typeof ArticlesIndexRoute
   AuthIndexRoute: typeof AuthIndexRoute
   BenefitstoreIndexRoute: typeof BenefitstoreIndexRoute
+  BusIndexRoute: typeof BusIndexRoute
   CafeteriaIndexRoute: typeof CafeteriaIndexRoute
   CallvanIndexRoute: typeof CallvanIndexRoute
   CampusinfoIndexRoute: typeof CampusinfoIndexRoute
@@ -1345,6 +1358,13 @@ declare module '@tanstack/react-router' {
       path: '/benefitstore'
       fullPath: '/benefitstore/'
       preLoaderRoute: typeof BenefitstoreIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bus/': {
+      id: '/bus/'
+      path: '/bus'
+      fullPath: '/bus/'
+      preLoaderRoute: typeof BusIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cafeteria/': {
@@ -1962,6 +1982,7 @@ const rootRouteChildren: RootRouteChildren = {
   ArticlesIndexRoute: ArticlesIndexRoute,
   AuthIndexRoute: AuthIndexRoute,
   BenefitstoreIndexRoute: BenefitstoreIndexRoute,
+  BusIndexRoute: BusIndexRoute,
   CafeteriaIndexRoute: CafeteriaIndexRoute,
   CallvanIndexRoute: CallvanIndexRoute,
   CampusinfoIndexRoute: CampusinfoIndexRoute,

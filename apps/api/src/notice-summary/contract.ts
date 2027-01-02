@@ -1,10 +1,11 @@
+import { posterUrl } from '@koin/notice-source';
 import { z } from 'zod';
-import { posterUrl } from './poster';
 
 export const MODEL = 'openai-codex/gpt-6-luna';
 export const BATCH_SIZE = 5;
 export const KST = 9 * 3600_000;
 export const koreanDate = (now: number) => new Date(now + KST).toISOString().slice(0, 10);
+export const isDailyDue = (now: number) => (now + KST) % 86_400_000 >= (18 * 60 + 30) * 60_000;
 
 const id = z.int().positive().max(2147483647);
 const counter = z.int().min(0).max(2_000_000);

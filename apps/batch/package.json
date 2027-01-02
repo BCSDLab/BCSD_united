@@ -1,0 +1,23 @@
+{
+  "name": "@koin/batch",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.city-bus.json --noEmit",
+    "types": "wrangler types src/worker-configuration.d.ts --include-runtime=false",
+    "city:types": "wrangler types transit/worker-configuration.d.ts --config wrangler.city-bus.jsonc --env-interface CityBusEnv --include-runtime=false",
+    "city:build": "wrangler deploy --config wrangler.city-bus.jsonc --dry-run --outdir dist/city-bus",
+    "city:deploy": "wrangler deploy --config wrangler.city-bus.jsonc",
+    "test": "node --test \"test/*.test.js\"",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "parse5": "8.1.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
+}

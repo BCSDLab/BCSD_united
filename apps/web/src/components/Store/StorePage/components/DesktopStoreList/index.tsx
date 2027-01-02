@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
 import type { StoreListV2 } from 'api/store/entity';
@@ -7,6 +7,7 @@ import EventIcon from 'assets/svg/event.svg';
 import EmptyStar from 'assets/svg/Review/empty-star.svg';
 import Star from 'assets/svg/Review/star.svg';
 import { getCategoryDurationTime } from 'components/Store/utils/durationTime';
+import { getCategoryLogName } from 'components/Store/utils/getCategoryLogName';
 import ROUTES from 'static/routes';
 import type { StorePageType } from 'static/store';
 import useLogger from 'utils/hooks/analytics/useLogger';
@@ -38,9 +39,9 @@ export default function DesktopStoreList(storeListProps: StoreListProps) {
   const dayOfWeek = isMounted ? getDayOfWeek() : null;
 
   const { searchParams } = useParamsHandler();
-  const { data: categories } = useSuspenseQuery(storeQueries.categories());
+  const { data: categories } = useQuery(storeQueries.categories());
   const selectedCategory = Number(searchParams.get('category'));
-  const koreanCategory = categories?.shop_categories.find((category) => category.id === selectedCategory)?.name;
+  const categoryName = getCategoryLogName(categories, selectedCategory);
 
   return (
     <div className={styles['store-list']}>
@@ -58,7 +59,7 @@ export default function DesktopStoreList(storeListProps: StoreListProps) {
                   ? 'shop__shop_benefit__shop_detail__entry__click'
                   : 'shop__shop_list__shop_detail__entry__click',
               value: store.name,
-              previous_page: `${koreanCategory || '전체보기'}`,
+              previous_page: categoryName,
               current_page: `${store.name}`,
               duration_time: getCategoryDurationTime(),
             })

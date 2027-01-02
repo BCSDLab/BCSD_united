@@ -1,3 +1,4 @@
+import { noticeResourceVersion } from '@koin/notice-source';
 import {
   BATCH_SIZE,
   claim,
@@ -162,20 +163,36 @@ export async function sync(
   return rows.length;
 }
 
-export async function claimNext(db: D1Database, now: number, month: string | null) {
-  const runId = crypto.randomUUID();
-  const row = await db
-    .prepare(`UPDATE notice_translations SET status=CASE WHEN status='SUCCESS' THEN status ELSE 'PROCESSING' END,
-    run_id=?,ready_at=?,attempt=attempt+1
-    WHERE article_id=(SELECT t.article_id FROM notice_translations t JOIN notice_summaries s USING(article_id)
+const NEXT_NOTICE = `SELECT t.article_id FROM notice_translations t JOIN notice_summaries s USING(article_id)
       WHERE (t.status='WAIT' OR (t.status IN ('FAILED','PROCESSING') AND t.ready_at<=?)
         OR (t.status='SUCCESS' AND t.verified_at IS NULL AND (t.run_id IS NULL OR t.ready_at<=?) AND
           (? IS NOT NULL OR s.registered_at=? OR s.article_id IN (${PUBLISHED_IDS}))))
         AND (? IS NULL OR substr(s.registered_at,1,7)=?)
         AND (s.registered_at<>? OR s.listed_at=0 OR s.listed_at=(SELECT synced FROM notice_feed WHERE id=1))
-      ORDER BY t.status='SUCCESS',t.attempt,s.registered_at DESC,t.article_id DESC LIMIT 1)
+      ORDER BY t.status='SUCCESS',t.attempt,s.registered_at DESC,t.article_id DESC LIMIT 1`;
+
+function noticeBindings(now: number, month: string | null) {
+  const today = koreanDate(now);
+  return [now, now, month, today, month, month, today];
+}
+
+export async function hasPendingNotice(db: D1Database, now: number) {
+  return (
+    (await db
+      .prepare(NEXT_NOTICE)
+      .bind(...noticeBindings(now, null))
+      .first()) !== null
+  );
+}
+
+export async function claimNext(db: D1Database, now: number, month: string | null) {
+  const runId = crypto.randomUUID();
+  const row = await db
+    .prepare(`UPDATE notice_translations SET status=CASE WHEN status='SUCCESS' THEN status ELSE 'PROCESSING' END,
+    run_id=?,ready_at=?,attempt=attempt+1
+    WHERE article_id=(${NEXT_NOTICE})
     RETURNING article_id,status`)
-    .bind(runId, now + 20 * 60_000, now, now, month, koreanDate(now), month, month, koreanDate(now))
+    .bind(runId, now + 20 * 60_000, ...noticeBindings(now, month))
     .first<{ article_id: number; status: string }>();
   if (!row) return null;
   const value = await db
@@ -297,14 +314,47 @@ export async function saveSummary(db: D1Database, job: NoticeClaim, result: Rece
 
 export interface EnglishResult extends Outcome {
   version: string | null;
+  reusedSummaryHtml?: string;
   bodyVersion?: string;
   portalNum?: number | null;
   fingerprint: string | null;
   translated?: { title: string; content: string; items: { icon: string; text: string }[] };
 }
+
+/** 재수집 때 요약과 참조 대상이 모두 그대로면 기사 내용·순위는 건드리지 않고 해당 인용의 버전만 갱신한다. */
+async function renewCitation(db: D1Database, job: NoticeClaim, result: EnglishResult) {
+  if (!result.reusedSummaryHtml || !result.translated || !result.bodyVersion || !result.portalNum) return null;
+  const previous = await db
+    .prepare(`SELECT ref.key AS slot,ref.value AS citation,t.content_en AS html
+      FROM notice_daily d JOIN json_each(d.source_key) ref
+      JOIN notice_summaries s ON s.article_id=ref.value->>'$.id' AND s.registered_at=d.day
+      JOIN notice_translations t USING(article_id)
+      WHERE d.day=? AND d.checked_at IS NOT NULL AND s.article_id=? AND s.portal_num=? AND s.title=?
+        AND s.status='SUCCESS' AND s.source_fingerprint=? AND s.source_fingerprint=ref.value->>'$.fingerprint'
+        AND t.source_fingerprint=s.source_fingerprint AND t.body_version=ref.value->>'$.version'
+        AND t.run_id=? AND t.status='PROCESSING'`)
+    .bind(job.registeredAt, job.id, result.portalNum, job.title, result.fingerprint, job.runId)
+    .first<{ slot: number; citation: string; html: string | null }>();
+  if (!previous?.html) return null;
+  const [oldResources, newResources] = await Promise.all([
+    noticeResourceVersion(previous.html),
+    noticeResourceVersion(result.reusedSummaryHtml),
+  ]);
+  if (oldResources !== newResources) return null;
+  // 동시에 다른 인용을 확인해도 해당 위치만 비교·교체한다. 임대가 바뀐 실행기는 갱신할 수 없다.
+  const path = `$[${previous.slot}]`;
+  return db
+    .prepare(`UPDATE notice_daily SET source_key=json_replace(source_key,?,?)
+      WHERE day=? AND checked_at IS NOT NULL AND json_extract(source_key,?)=?
+        AND EXISTS (SELECT 1 FROM notice_translations WHERE article_id=? AND run_id=? AND status='PROCESSING')`)
+    .bind(`${path}.version`, result.bodyVersion, job.registeredAt, path, previous.citation, job.id, job.runId);
+}
+
 export async function finish(db: D1Database, job: NoticeClaim, result: EnglishResult, now: number) {
   const data = result.translated;
+  const citation = result.reusedSummaryHtml ? await renewCitation(db, job, result) : null;
   const records = await db.batch([
+    ...(citation ? [citation] : []),
     ledger(db, 'notice_translation_runs', job, result, now),
     db
       .prepare(`UPDATE notice_summaries SET portal_num=? WHERE article_id=? AND board_id=? AND title=?
@@ -335,5 +385,5 @@ export async function finish(db: D1Database, job: NoticeClaim, result: EnglishRe
         job.title,
       ),
   ]);
-  return records[2]!.results.length === 1;
+  return records.at(-1)!.results.length === 1;
 }

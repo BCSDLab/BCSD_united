@@ -439,12 +439,13 @@ const loadPage = definePageLoad(async ({ params, queryClient }, cacheControl, se
 
   // 모바일 화면은 KOIN_ORDER_WEBVIEW 상점 상세 화면을 그린다. order가 부르는 API(요약·v2 상세·메뉴·이벤트)만 미리 받아 본문까지 렌더한다
   if (isMobileView(serverRequest.device)) {
+    const events = storeMobileQueries.events(storeId);
     try {
       await Promise.all([
         queryClient.fetchQuery(storeMobileQueries.summary(storeId)),
         queryClient.fetchQuery(storeMobileQueries.detail(storeId)),
         queryClient.fetchQuery(storeMobileQueries.menus(storeId)),
-        queryClient.fetchQuery(storeMobileQueries.events(storeId)),
+        queryClient.prefetchQuery(events),
       ]);
     } catch (error) {
       if (isNotFoundKoinError(error)) {
@@ -453,7 +454,7 @@ const loadPage = definePageLoad(async ({ params, queryClient }, cacheControl, se
       throw error;
     }
 
-    cacheControl.enablePublicCache(STORE_PUBLIC_SSR_CACHE_CONTROL);
+    if (queryClient.getQueryData(events.queryKey)) cacheControl.enablePublicCache(STORE_PUBLIC_SSR_CACHE_CONTROL);
 
     return { id: storeId };
   }

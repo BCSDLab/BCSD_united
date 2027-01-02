@@ -28,6 +28,40 @@ const rows = (db: DatabaseSync, query: string) =>
     .all()
     .map((row) => ({ ...row }));
 
+test('daily tracking window uses the complete fresh batch before stale Pi keys', async (t) => {
+  mockTago(t);
+  t.mock.method(Date, 'now', () => NOW);
+  const updatedAt = new Date(NOW + 9 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+  const complete = (
+    [
+      [400, '병천3리'],
+      [400, '종합터미널'],
+      [402, '황사동'],
+      [402, '종합터미널'],
+      [405, '유관순열사사적지'],
+      [405, '종합터미널'],
+    ] as const
+  ).map(([busNumber, direction]) => ({
+    schemaVersion: 1,
+    kind: 'city_bus',
+    busNumber,
+    direction,
+    updatedAt,
+    records: ['평일', '주말', '공휴일', '임시'].map((dayOfWeek) => ({
+      dayOfWeek,
+      departInfo: ['03:40', '23:59'],
+    })),
+  }));
+  const kv = { get: async (key: string) => (key === 'koin:bus:city:v2' ? complete : null) } as unknown as KVNamespace;
+  const { live, db } = memoryCityBus('off', 'test-key', kv);
+  try {
+    await live.tick(NOW);
+    assert.deepEqual(live.routes()?.window, { start: 205, end: 1559 });
+  } finally {
+    db.close();
+  }
+});
+
 test('tracking mode defaults to location and accepts arrival/off', () => {
   assert.equal(trackingMode(undefined), 'location');
   assert.equal(trackingMode('arrival'), 'arrival');
@@ -177,6 +211,48 @@ test('GET /bus city answers from the last success for 3 minutes when TAGO fails 
   t.mock.restoreAll();
   mockTago(t).failures.set('getSttnAcctoArvlPrearngeInfoList', new Response(NOT_REGISTERED, { status: 200 }));
   assert.equal(await readCityBusRemainTime(env, query, NOW + 3 * MINUTE), null);
+});
+
+test('concurrent readers share a TAGO rate limit and never reuse expired arrivals', async (t) => {
+  const tago = mockTago(t);
+  const { live } = memoryCityBus('off');
+  await live.tick(NOW);
+  const env = cityBusEnv(live);
+  const endpoint = 'getSttnAcctoArvlPrearngeInfoList';
+  const count = () => tago.calls.filter((name) => name === endpoint).length;
+  const read = (seconds: number) =>
+    readCityBusRemainTime(env, bus('bus_type=city&depart=koreatech&arrival=terminal'), NOW + seconds * 1000);
+  tago.arrivals.set(KOREATECH_SOUTH, [arrivalItem(KOREATECH_SOUTH, '400S', 300, 3)]);
+  const first = await Promise.all([read(0), read(0), read(0)]);
+  assert.equal(count(), 1);
+  for (const result of first) {
+    assert.deepEqual(await result?.json(), {
+      bus_type: 'city',
+      now_bus: { bus_number: 400, remain_time: 300 },
+      next_bus: null,
+    });
+  }
+  tago.failures.set(endpoint, new Response('Rate limited', { status: 429 }));
+  const limited = await Promise.all([read(61), read(61), read(61)]);
+  for (const result of limited) {
+    assert.deepEqual(await result?.json(), {
+      bus_type: 'city',
+      now_bus: { bus_number: 400, remain_time: 239 },
+      next_bus: null,
+    });
+  }
+  assert.equal(count(), 2);
+  await read(90);
+  assert.equal(count(), 2);
+  assert.equal(await read(180), null);
+  assert.equal(count(), 3);
+  tago.failures.clear();
+  tago.arrivals.set(KOREATECH_SOUTH, [arrivalItem(KOREATECH_SOUTH, '402S', 45, 1)]);
+  assert.deepEqual(await (await read(210))?.json(), {
+    bus_type: 'city',
+    now_bus: { bus_number: 402, remain_time: 45 },
+    next_bus: null,
+  });
 });
 
 test('arrival mode records a vehicle reaching the stop and serves same-weekday history', async (t) => {

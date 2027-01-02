@@ -33,6 +33,25 @@ test('정적 txt 본문을 HTML로 읽어 게시글 사진과 텍스트를 정�
   assert.doesNotMatch(visibleHtml, /articles\/content/);
 });
 
+test('Object.hasOwn 없는 WebView에서도 공지의 속성을 읽고 위험한 태그와 이벤트만 제거한다', async () => {
+  const original = Object.getOwnPropertyDescriptor(Object, 'hasOwn')!;
+  try {
+    Reflect.deleteProperty(Object, 'hasOwn');
+    // 브라우저 부트스트랩 시점에만 실행되는 폴리필을 기능이 없는 상태에서 로드한다.
+    await import('../src/utils/ts/objectHasOwn');
+    const content = sanitizeHtml(
+      '<p title="공지" onclick="bad()">안내</p><img src="/poster.png" onerror="bad()"><script>bad()</script>',
+    );
+    assert.match(content, /<p title="공지">안내<\/p>/);
+    assert.match(content, /src="\/poster.png"/);
+    assert.doesNotMatch(content, /onclick|onerror|bad\(\)|script/);
+    assert.equal(Object.hasOwn(Object.create({ url: CONTENT_URL }), 'url'), false);
+    assert.equal(Object.hasOwn(Object.assign(Object.create(null), { url: CONTENT_URL }), 'url'), true);
+  } finally {
+    Object.defineProperty(Object, 'hasOwn', original);
+  }
+});
+
 test('인라인 HTML은 외부 본문 URL로 취급하지 않고 이미지를 유지한다', () => {
   const html = '<p>공지</p><img src="https://static.koreatech.in/poster.jpg" alt="사진">';
   assert.equal(getArticleContentUrl(html), null);
@@ -41,6 +60,11 @@ test('인라인 HTML은 외부 본문 URL로 취급하지 않고 이미지를 �
     getArticleContentUrl('https://stage-static.koreatech.in/articles/content/board_4/notice-1.txt'),
     'https://stage-static.koreatech.in/articles/content/board_4/notice-1.txt',
   );
+});
+
+test('철회한 문구는 원문과 번역 모두 취소선을 유지한다', () => {
+  const html = '<strike>신청하세요</strike><s>지원 기간</s><del>Apply now</del>';
+  assert.equal(sanitizeHtml(html), html);
 });
 
 test('본문 조회는 허용된 정적 출처와 경로만 접근한다', async (t) => {

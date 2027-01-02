@@ -24,7 +24,10 @@
       "migrations_dir": "drizzle",
     },
   ],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "koin-api-files" }],
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "koin-api-files" },
+    { "binding": "NOTICES", "bucket_name": "koin-public-notices" },
+  ],
   "kv_namespaces": [{ "binding": "BATCH_KV", "id": "7d4c6599e0cc4c6ba6ccf2c46fb7a772" }],
   "durable_objects": {
     "bindings": [
@@ -54,6 +57,8 @@
     // 업무 API 비활성(기본). 정확히 "true"로 바꿔야만 HTTP/cron/queue/Durable Object 업무가 실행된다.
     "API_ENABLED": "false",
     "KOIN_DB_ENABLED": "true",
+    "KOIN_NOTICE_READS": "true",
+    "KOIN_NOTICE_PROXY_IP": "52.78.46.60",
     "KOIN_DINING_COOP_OWNER": "true",
     "KOIN_AWS_ORIGIN": "https://admin.koreatech.in",
     "SOURCE_SYNC_ENABLED": "false",

@@ -32,6 +32,7 @@ const ROUTES = {
   OrderCancel: ({ paymentId }: ROUTESParams<'paymentId'>) => `/order/cancel/${paymentId}`,
   OrderList: () => '/order/orders',
   BusRoute: () => '/bus/route',
+  BusTimetable: () => '/bus',
   BusCourseShuttle: () => '/bus/shuttle',
   BusCourseExpress: () => '/bus/express',
   BusCourseCity: () => '/bus/city',

@@ -1,7 +1,6 @@
 import { koreanDate, meter, MODEL, summaryItems, type Inference, type PortalReport, type TokenUsage } from './contract';
 import { writeDigest } from './digest';
 import { listNotices, readNoticeSource } from './feed';
-import { snapshot } from './jobs';
 
 type Candidate = {
   id: number;
@@ -113,15 +112,17 @@ export async function checkRetainedEdition(db: D1Database, now: number, list = l
     .all<Omit<Candidate, 'summary'> & { date: string; checkedAt: number; syncedAt: number }>();
   const edition = results[0];
   if (!edition) return;
-  const { rows, nextPage } = await snapshot(0, now, list, 1, edition.date);
-  const missing = results.some(
-    (ref) =>
-      !rows.some(
-        (row) =>
-          row.id === ref.id && row.boardId === ref.boardId && row.title === ref.title && row.registeredAt === ref.date,
-      ),
-  );
-  if (missing && !nextPage) {
+  const missing = new Map(results.map((ref) => [ref.id, ref]));
+  for (let page = 1; missing.size; page++) {
+    const { notices, hasMore } = await list(page);
+    for (const row of notices) {
+      const ref = missing.get(row.id);
+      if (ref && row.boardId === ref.boardId && row.title === ref.title && row.registeredAt === ref.date)
+        missing.delete(row.id);
+    }
+    if (!hasMore || notices.some((row) => row.registeredAt < edition.date)) break;
+  }
+  if (missing.size) {
     await db
       .prepare(`UPDATE notice_daily SET checked_at=NULL WHERE day=? AND checked_at=?
       AND (SELECT synced FROM notice_feed WHERE id=1)=?`)

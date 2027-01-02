@@ -6,6 +6,8 @@ import { test, type TestContext } from 'node:test';
 import { collectedViews } from './batch';
 import { MODEL, meter, type Receipt, type PortalReport } from './contract';
 import { checkRetainedEdition, publishDaily } from './daily';
+import { discoverNotices } from './inbox';
+import { runQueue } from './runner';
 import { claimNext, finish, refreshFeed, saveSummary, sync } from './store';
 import worker, { executeOne } from './worker';
 
@@ -23,8 +25,11 @@ function fixture(t: TestContext) {
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0008_notice_feed.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0009_notice_daily.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0010_notice_batch.sql'), 'utf8'));
-  sqlite.function('unixepoch', () => Math.floor(Date.now() / 1000));
+  sqlite.function('unixepoch', (precision) =>
+    precision === 'subsec' ? Date.now() / 1000 : Math.floor(Date.now() / 1000),
+  );
   sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0011_notice_lease_clock.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(import.meta.dirname, '../../drizzle/0012_notice_lease_precision.sql'), 'utf8'));
   function prepare(sql: string, args: SQLInputValue[] = []) {
     const execute = () => ({ results: sqlite.prepare(sql).all(...args) });
     return {
@@ -92,6 +97,165 @@ test('rejects unrelated callers and private feeds; sync prioritizes recent notic
   assert.equal((await next())?.id, 7);
   assert.equal((await next())?.id, 1);
   assert.equal(await next(), null);
+});
+
+test('a committed notice is claimable before batch completion; competing deliveries and retries preserve its lease', async (t) => {
+  const { send, next, sqlite } = fixture(t);
+  const receipt = { observedAt: now, notices: [item(42)] };
+  assert.equal((await send('ingest', receipt)).status, 401);
+  assert.equal((await send('updates', undefined, batchKey)).status, 401);
+  for (const notices of [
+    [],
+    [item(42), item(42)],
+    [{ ...item(42), boardId: 14 }],
+    [{ ...item(42), boardId: 9 }],
+    [item(42), { ...item(43), boardId: 7 }],
+    [{ ...item(42), registeredAt: '2026-12-28' }],
+    [{ ...item(42), url: 'https://example.org' }],
+  ])
+    assert.equal((await send('ingest', { ...receipt, notices }, batchKey)).status, 400);
+  for (const observedAt of [now - 3_600_001, now + 60_001])
+    assert.equal((await send('ingest', { ...receipt, observedAt }, batchKey)).status, 409);
+  assert.equal(await next(), null);
+  const deliveries = await Promise.all([send('ingest', receipt, batchKey), send('ingest', receipt, batchKey)]);
+  assert.deepEqual(
+    deliveries.map((r) => r.status),
+    [200, 200],
+  );
+  assert.equal((await send('sync')).status, 409);
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  assert.deepEqual(await (await send('updates')).json(), { pending: true });
+  const job = (await next())!;
+  assert.equal(job.id, 42);
+  await send('ingest', { ...receipt, notices: [{ ...item(42), title: '지연된 수집 결과' }] }, batchKey);
+  assert.equal(await next(), null);
+  assert.equal(sqlite.prepare('SELECT run_id FROM notice_translations').get()!.run_id, job.runId);
+  assert.equal(sqlite.prepare('SELECT title FROM notice_summaries').get()!.title, job.title);
+  assert.equal(sqlite.prepare('SELECT synced FROM notice_feed').get()!.synced, null);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM notice_batch').get()!.n, 0);
+});
+
+test('committed private board notices wait in the existing summary queue', async (t) => {
+  const { next, send, sqlite } = fixture(t);
+  for (const boardId of [8, 12, 13]) {
+    const receipt = { observedAt: now, notices: [{ ...item(50 + boardId), boardId }] };
+    assert.equal((await send('ingest', receipt, batchKey)).status, 200);
+  }
+  assert.deepEqual(
+    (await Promise.all([next(), next(), next(), next()])).map((job) => job?.boardId).sort(),
+    [undefined, 8, 12, 13].sort(),
+  );
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM notice_summaries WHERE status='WAIT'").get()!.n, 3);
+});
+
+test('a midnight recovery finds missed and non-portal registrations, excludes the archive and keeps the daily cursor', async (t) => {
+  const { db, next, send, sqlite } = fixture(t);
+  await sync(db, [], now - 150_000, 40);
+  const previousDay = { ...item(41), registeredAt: '2026-12-29' };
+  const queued = await send('ingest', { observedAt: now - 120_000, notices: [previousDay] }, batchKey);
+  assert.equal(queued.status, 200);
+  const fresh = { ...item(42), boardId: 13 };
+  const list = async (page: number) => ({
+    notices: (page === 1
+      ? [fresh, previousDay]
+      : [
+          { ...item(39), boardId: 8, registeredAt: '2026-12-29' },
+          { ...item(36), registeredAt: '2026-12-01' },
+        ]
+    ).map((entry) => ({ ...entry, updatedAt: '2026-12-30' })),
+    hasMore: page === 1,
+  });
+  await discoverNotices(db, now, list);
+  await discoverNotices(db, now + 60_000, list);
+  assert.deepEqual(
+    (await Promise.all([next(), next(), next(), next()])).map((job) => job?.id),
+    [42, 41, 39, undefined],
+  );
+  assert.equal(sqlite.prepare('SELECT latest FROM notice_feed').get()!.latest, 40);
+  assert.equal(sqlite.prepare('SELECT synced FROM notice_feed').get()!.synced, now - 150_000);
+  await discoverNotices(db, now + 120_000, async () => ({
+    notices: [{ ...fresh, title: '정정 안내', updatedAt: '2026-12-30' }],
+    hasMore: false,
+  }));
+  assert.equal((await next())?.title, '정정 안내');
+  assert.equal(await next(), null);
+});
+
+test('minute runs summarize and translate once, leave daily news alone and recheck edits without billing unchanged content', async (t) => {
+  const { db, send, sqlite } = fixture(t);
+  const receipt = { observedAt: now, notices: [item(42)] };
+  const request = async (path: string) => (await send(path)).json();
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      articles: [
+        {
+          id: 42,
+          board_id: 5,
+          title: '공지 42',
+          registered_at: '2026-12-30',
+          updated_at: '2026-12-30',
+          hit: Date.now(),
+        },
+      ],
+      current_page: 1,
+      total_page: 1,
+      current_count: 1,
+      total_count: 1,
+    }),
+  );
+  let calls = 0;
+  let executors = 0;
+  let metrics = 0;
+  const tick = () =>
+    runQueue(
+      ['--notices'],
+      request,
+      async (month, daily) => {
+        assert.equal(month, undefined);
+        assert.equal(daily, undefined);
+        executors++;
+        return executeOne(
+          db,
+          null,
+          async (prompt, record) => {
+            calls++;
+            record(usage);
+            return prompt.user.includes('texts')
+              ? JSON.stringify(['Notice 42', 'Enroll in the course.', 'Please enroll in the course.'])
+              : JSON.stringify({ items: [{ icon_key: 'ACTION', text: '교육을 신청해 주세요.' }] });
+          },
+          source,
+        );
+      },
+      async () => {
+        metrics++;
+      },
+    );
+  await send('ingest', receipt, batchKey);
+  await tick();
+  assert.equal(calls, 2);
+  assert.equal(sqlite.prepare('SELECT title_en FROM notice_translations').get()!.title_en, 'Notice 42');
+  assert.equal(sqlite.prepare('SELECT status FROM notice_summaries').get()!.status, 'SUCCESS');
+  await send('ingest', receipt, batchKey);
+  await tick();
+  assert.equal(metrics, 1);
+  assert.equal(executors, 2);
+  const later = now + 600_000;
+  t.mock.method(Date, 'now', () => later);
+  const report = {
+    date: '2026-12-30',
+    finishedAt: later,
+    views: [{ boardId: 5, post: 37788, title: '공지 42', hit: 10 }],
+  };
+  await send('batch', report, batchKey);
+  await tick();
+  await send('batch', report, batchKey);
+  await tick();
+  assert.equal(metrics, 2);
+  assert.equal(calls, 2);
+  assert.equal(sqlite.prepare('SELECT verified_at FROM notice_translations').get()!.verified_at, later);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM notice_daily').get()!.n, 0);
+  assert.equal(sqlite.prepare('SELECT synced FROM notice_feed').get()!.synced, null);
 });
 
 test('batch notifications are write-only, validated and ordered; yesterday cannot trigger a new edition', async (t) => {
@@ -522,6 +686,79 @@ test('public image-only notices use measured transcription for both the Korean s
   assert.equal(sqlite.prepare('SELECT sum(total_tokens) AS n FROM notice_ai_usage').get()!.n, 360);
 });
 
+test('a closed notice replaces cached and upstream invitations, then reuses the corrected result', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const title = '[마감] 교육 신청';
+  const notice = { ...item(42), title };
+  const existing = [{ icon: 'x', text: '교육을 신청해 주세요.' }];
+  const load = async () => ({ ...(await source()), title, existing });
+  const { fingerprint, version, bodyVersion } = await load();
+  await sync(db, [notice], now, 0);
+  sqlite
+    .prepare(`UPDATE notice_summaries SET status='SUCCESS',source_fingerprint=?,summary_json=?`)
+    .run(fingerprint, JSON.stringify(existing));
+  sqlite
+    .prepare(
+      `UPDATE notice_translations SET status='SUCCESS',title_en='Closed',source_version=?,body_version=?,source_fingerprint=?`,
+    )
+    .run(version, bodyVersion, fingerprint);
+  const corrected = await executeOne(
+    db,
+    null,
+    async (prompt, record) => {
+      record(usage);
+      if (prompt.user.includes('texts'))
+        return JSON.stringify(['Registration is closed.', 'Please register for the course.']);
+      return JSON.stringify({ items: [{ icon_key: 'NOTICE', text: '교육 신청이 마감되었습니다.' }] });
+    },
+    load,
+  );
+  assert.equal(corrected.status, 'SUCCESS');
+  const stored = sqlite.prepare('SELECT summary_json FROM notice_summaries WHERE article_id=42').get()!;
+  assert.equal(JSON.parse(String(stored.summary_json))[0].text, '교육 신청이 마감되었습니다.');
+  await sync(db, [notice], now + 1, 42, true);
+  const verified = await executeOne(db, '2026-12', async () => assert.fail('corrected notice billed twice'), load);
+  assert.equal(verified.status, 'SUCCESS');
+});
+
+test('a previously skipped full strike can publish the title status without replaying cancelled instructions', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const title = '(마감) 교육 모집';
+  const notice = { ...item(42), title };
+  const snapshot = await source();
+  await sync(db, [notice], now, 0);
+  sqlite.prepare(`UPDATE notice_summaries SET status='SKIPPED',source_fingerprint=?`).run(snapshot.fingerprint);
+  sqlite
+    .prepare(`UPDATE notice_translations SET status='SUCCESS',title_en='Recruiting',body_version=?,source_version=?`)
+    .run(snapshot.bodyVersion, snapshot.version);
+  const result = await executeOne(
+    db,
+    null,
+    async (prompt, record) => {
+      record(usage);
+      if (prompt.user.includes('texts'))
+        return JSON.stringify(['Training applications closed', 'Applications have closed.', 'Apply now.']);
+      assert.doesNotMatch(prompt.user, /지금 신청/);
+      return JSON.stringify({ items: [{ icon_key: 'NOTICE', text: '교육 모집이 마감되었습니다.' }] });
+    },
+    async () => ({
+      ...snapshot,
+      title,
+      contentText: '',
+      html: '<p><strike>지금 신청하세요.</strike></p>',
+      struckOnly: true,
+      existing: [{ icon: 'x', text: '지금 신청하세요.' }],
+    }),
+  );
+  assert.equal(result.status, 'SUCCESS');
+  assert.equal(result.summary, 'SUCCESS');
+  const row = sqlite
+    .prepare('SELECT s.summary_json,t.content_en FROM notice_summaries s JOIN notice_translations t USING(article_id)')
+    .get()!;
+  assert.match(String(row.summary_json), /교육 모집이 마감되었습니다/);
+  assert.equal(row.content_en, '<p><del>Apply now.</del></p>');
+});
+
 test('a real upstream summary is reused; a missing version never publishes an unpinned translation', async (t) => {
   const { db, sqlite } = fixture(t);
   await sync(db, [item(42)], now, 0);
@@ -586,6 +823,60 @@ async function dailyFixture(t: TestContext) {
   };
   return { ...f, report, notices };
 }
+
+test('only the evening run can publish after draining; concurrent runs, late notices and midnight cannot republish', async (t) => {
+  const { db, sqlite, report, send } = await dailyFixture(t);
+  const evening = Date.parse('2026-12-30T18:30:00+09:00');
+  let clock = evening - 1;
+  t.mock.method(Date, 'now', () => clock);
+  const early = await worker.fetch(
+    new Request('https://unit.test/daily', {
+      headers: { Authorization: `Bearer ${key}`, Upgrade: 'websocket' },
+    }),
+    { DB: db, NOTICE_EXECUTOR_TOKEN: key, NOTICE_BATCH_TOKEN: batchKey },
+  );
+  assert.equal(early.status, 409);
+  let calls = 0;
+  const run = () => {
+    let drained = false;
+    return runQueue(
+      ['--daily'],
+      async (path) => {
+        assert.equal(path, 'sync');
+        return { nextPage: null, daily: { date: report.date, syncedAt: report.syncedAt } };
+      },
+      async (_month, daily) => {
+        if (!daily) {
+          drained = true;
+          return { status: 'idle' };
+        }
+        assert.ok(drained);
+        return publishDaily(db, { ...daily, views: report.views }, async (_prompt, record) => {
+          calls++;
+          record(usage);
+          return JSON.stringify(story);
+        });
+      },
+      async () => {
+        assert.ok(drained);
+      },
+    );
+  };
+  await assert.rejects(run(), /not due/);
+  clock = evening;
+  await Promise.all([run(), run()]);
+  assert.equal(calls, 1);
+  const edition = sqlite.prepare('SELECT source_key,title,checked_at FROM notice_daily').get();
+  clock += 3 * 3_600_000;
+  const delivery = await send('ingest', { observedAt: clock, notices: [item(42)] }, batchKey);
+  assert.equal(delivery.status, 200);
+  assert.equal((await claimNext(db, clock, null))?.id, 42);
+  await run();
+  assert.deepEqual(sqlite.prepare('SELECT source_key,title,checked_at FROM notice_daily').get(), edition);
+  clock = Date.parse('2026-12-31T00:00:00+09:00');
+  await assert.rejects(run(), /not due/);
+  assert.equal(calls, 1);
+});
 
 test('one KST edition freezes the portal ranking even if later hits or the leaders change', async (t) => {
   const { db, sqlite, send, report } = await dailyFixture(t);
@@ -689,6 +980,45 @@ test('the live window keeps every citation from the last published date across a
   );
 });
 
+test('backfill keeps a published citation through formatting changes but not a changed registration link', async (t) => {
+  const { db, sqlite, report, notices } = await dailyFixture(t);
+  await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  sqlite
+    .prepare(`UPDATE notice_translations SET content_en=?,source_version=?`)
+    .run('<p><a href="https://school.test/enroll">Enroll</a></p>', 'e'.repeat(64));
+  await sync(db, notices.slice(0, 2), now + 1, 5, true);
+  for (let i = 0; i < 2; i++) {
+    const result = await executeOne(
+      db,
+      '2026-12',
+      async (_prompt, record) => {
+        record(usage);
+        return JSON.stringify(['Course registration notice.', 'Enroll']);
+      },
+      async ({ id }) => ({
+        ...(await source()),
+        articleId: id,
+        title: notices[id - 1]!.title,
+        bodyVersion: 'c'.repeat(64),
+        portalNum: 100 + id,
+        html: `<p><a href="https://school.test/${id === 1 ? 'enroll' : 'changed'}">등록</a></p>`,
+      }),
+    );
+    assert.equal(result.status, 'SUCCESS');
+    assert.equal(result.summary, 'CACHED');
+  }
+  const edition = sqlite.prepare('SELECT title,source_key FROM notice_daily').get()!;
+  assert.equal(edition.title, story.title);
+  const pins = JSON.parse(String(edition.source_key));
+  assert.equal(pins[0].version, 'c'.repeat(64));
+  assert.equal(pins[1].version, 'b'.repeat(64));
+  assert.equal(pins[2].version, 'b'.repeat(64));
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM notice_daily_runs').get()!.n, 1);
+});
+
 test('with no new edition, a same-title correction to a retained citation invalidates the old body', async (t) => {
   const { db, sqlite, report, notices } = await dailyFixture(t);
   await publishDaily(db, report, async (_prompt, record) => {
@@ -757,6 +1087,42 @@ test('no batch: withdrawal hides the retained issue without advancing the cursor
   assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, null);
   assert.equal(sqlite.prepare('SELECT synced FROM notice_feed').get()!.synced, now);
   assert.equal(sqlite.prepare('SELECT sum(calls) n FROM notice_ai_usage').get()!.n, 1);
+});
+
+test('missing batch checks continue past page ten and never mistake a failed response for a withdrawal', async (t) => {
+  const { db, sqlite, report, notices, send } = await dailyFixture(t);
+  await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  const tomorrow = now + 86_400_000;
+  t.mock.method(Date, 'now', () => tomorrow);
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  const missing = await send('sync');
+  assert.equal(missing.status, 409);
+  assert.deepEqual(await missing.json(), { error: 'batch-not-ready' });
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, now);
+  const list = async (page: number) => ({
+    notices: (page === 11 ? notices : [item(100 - page)]).map((row) => ({ ...row, updatedAt: row.registeredAt })),
+    hasMore: page < 12,
+  });
+  await checkRetainedEdition(db, tomorrow, list, async ({ id }) => ({
+    ...(await source()),
+    articleId: id,
+    portalNum: id + 100,
+    title: notices[id - 1]!.title,
+  }));
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, now);
+  await checkRetainedEdition(
+    db,
+    tomorrow + 1,
+    async (page) => {
+      const response = await list(page);
+      return { ...response, notices: response.notices.filter((entry) => entry.id !== 2) };
+    },
+    async () => assert.fail('missing citation cannot be revalidated'),
+  );
+  assert.equal(sqlite.prepare('SELECT checked_at FROM notice_daily').get()!.checked_at, null);
 });
 
 test('no batch: a failed lookup preserves the issue, but a confirmed same-title edit hides the citation', async (t) => {
@@ -837,13 +1203,13 @@ test('a resumed feed can commit its original timestamp once the real publication
   sqlite
     .prepare(`INSERT INTO notice_daily(day,source_key,run_id,ready_at)
     VALUES('2026-12-30','[]','abandoned',?)`)
-    .run(now + 300_000);
+    .run(now + 300_550);
   sqlite
     .prepare('INSERT INTO notice_feed_pages(next_page,started_at,rows_json) VALUES(11,?,?)')
     .run(started, JSON.stringify(notices));
   const lastPage = async () => ({ notices: [], hasMore: false });
   await assert.rejects(refreshFeed(db, started, lastPage), /NOTICE_PUBLICATION_IN_PROGRESS/);
-  const resumed = now + 301_000;
+  const resumed = now + 300_551;
   t.mock.method(Date, 'now', () => resumed);
   const result = await refreshFeed(db, resumed, lastPage);
   assert.equal(result.daily?.syncedAt, started);

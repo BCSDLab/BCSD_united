@@ -36,6 +36,9 @@ test('publishes the ordered Java response unchanged and falls back without repla
   const hit = await get();
   assert.equal(hit.headers.get('X-Koin-Backend'), 'workers');
   assert.equal(await hit.text(), java);
+  const withQuery = await get('/depts?language=ko-KR');
+  assert.equal(withQuery.headers.get('X-Koin-Backend'), 'workers');
+  assert.equal(await withQuery.text(), java);
   for (const [path, method] of [
     ['/dept', 'GET'],
     ['/depts/major', 'GET'],

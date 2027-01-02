@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-router';
 
 import ApplicationProviders from 'components/app/ApplicationProviders';
+import PageLoadError from 'components/boundary/PageLoadError';
 import Layout from 'components/layout';
 import Seo from 'components/seo/Seo';
 import { NotFoundPage } from 'routes/404.index';

@@ -1,0 +1,74 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "koin-notice-batch-shadow",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-30",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  // Default deployment has no HTTP route, schedule, API credentials or service bindings.
+  "vars": { "MODE": "shadow" },
+  "r2_buckets": [{ "binding": "NOTICES", "bucket_name": "koin-public-notices-shadow" }],
+  "workflows": [
+    {
+      "name": "koin-public-notices-shadow",
+      "binding": "COLLECT",
+      "class_name": "PublicNotices",
+      "concurrency": { "limit": 1 },
+    },
+  ],
+  "env": {
+    "stage": {
+      "name": "koin-notice-batch-stage",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": { "MODE": "stage", "PRIVATE_NOTICES": "true", "PORTAL_IP": "203.255.221.0" },
+      "secrets": { "required": ["NOTICE_INGEST_TOKEN", "PORTAL_ID", "PORTAL_PASSWORD"] },
+      "r2_buckets": [{ "binding": "NOTICES", "bucket_name": "koin-public-notices-stage" }],
+      "workflows": [
+        {
+          "name": "koin-public-notices-stage",
+          "binding": "COLLECT",
+          "class_name": "PublicNotices",
+          "concurrency": { "limit": 1 },
+        },
+      ],
+    },
+    "production": {
+      "name": "koin-notice-batch",
+      "triggers": { "crons": ["*/5 * * * *"] },
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": { "MODE": "production", "PRIVATE_NOTICES": "true", "PORTAL_IP": "203.255.221.0" },
+      "secrets": {
+        "required": [
+          "NOTICE_INGEST_TOKEN",
+          "NOTICE_BATCH_TOKEN",
+          "NOTICE_SLACK_WEBHOOK",
+          "PORTAL_ID",
+          "PORTAL_PASSWORD",
+        ],
+      },
+      "services": [{ "binding": "SUMMARY", "service": "koin-notice-summary" }],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "koin-api-import-20261029",
+          "database_id": "d84f0d7c-a82e-4d18-ad07-50b675fa2abf",
+        },
+      ],
+      "r2_buckets": [{ "binding": "NOTICES", "bucket_name": "koin-public-notices" }],
+      "workflows": [
+        {
+          "name": "koin-public-notices",
+          "binding": "COLLECT",
+          "class_name": "PublicNotices",
+          "concurrency": { "limit": 1 },
+          // KST 09:00, 12:00, 15:00, 18:00, 21:00. Deploy only after AWS is in private-only mode.
+          "schedules": ["0 0,3,6,9,12 * * *"],
+        },
+      ],
+    },
+  },
+}

@@ -89,7 +89,10 @@ function MobilePage({ timetableFrameId, setCurrentFrameId }: MobilePageProps) {
         aria-label="시간표"
         onClick={handleTimetableClick}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') handleTimetableClick();
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleTimetableClick();
+          }
         }}
       >
         <Timetable

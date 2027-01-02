@@ -8,6 +8,7 @@ KOIN 웹앱과 관련 Worker를 함께 관리하는 Cloudflare 기반 모노레�
 apps/
   web/                 TanStack Start 프론트엔드·SSR Worker
   api/                 Hono API Worker (레거시 D1 비활성, KOIN_DB 배치·식단·시내버스 API)
+  batch/               TypeScript Workflows (학교 공지와 천안 시내버스 시간표)
   b-bot/               Slack 봇 Worker
   attendance/          비공개 Pi 관측 스냅샷 뷰어·오류 수신/Rocky 읽기 전용 모니터
   error-automation/    오류 웹훅 수신과 자동 수정 작업 시작
@@ -84,6 +85,10 @@ pnpm build
 
 운영 `koreatech.in`과 stage `stage.koreatech.in`의 HTTP 요청과 비표준 HTTPS 포트 요청은 SSR·Java API 호출 전에 경로와 쿼리를 보존한 기본 HTTPS Origin(443)의 308로 이동합니다. 로컬 개발 서버의 `http://localhost:3000`은 그대로 사용합니다. Java API의 Origin 허용 목록을 우회하거나 웹 요청의 Origin을 임의로 바꾸지 않습니다.
 
+iOS 분실물 유니버설 링크는 두 도메인의 `/.well-known/apple-app-site-association`에서 리다이렉트 없이 JSON으로 제공합니다. 연결 규칙을 변경할 때는 R2의 `koin-web-well-known-test`(stage)에서 먼저 검증한 뒤 `koin-web-well-known`(운영)에 반영합니다. 두 버킷 모두 객체 키는 확장자 없는 `.well-known/apple-app-site-association`입니다.
+
+Android 분실물 앱 링크는 `https://koreatech.in/.well-known/assetlinks.json`에서 제공합니다. 운영 R2의 `.well-known/assetlinks.json`은 `in.koreatech.koin`에 링크 처리와 로그인 정보 공유를 허용하므로 stage에 복사하지 않습니다. stage는 `in.koreatech.koin.dev`의 서명 인증서 SHA-256 지문을 확인해 별도로 등록하기 전까지 404를 반환합니다.
+
 stage는 검색 색인에서 뺍니다. `KOIN_ENVIRONMENT`가 `main`이 아닌 Worker는 SSR 응답에, stage 빌드는 `_headers`로 정적 자산에 `X-Robots-Tag: noindex, nofollow`를 붙입니다. 크롤러가 이 헤더를 읽어야 기존 색인이 지워지므로 stage `robots.txt`는 크롤링을 허용하고 sitemap은 만들지 않습니다. 봇은 [별도 안내](apps/b-bot/README.md)를 따릅니다.
 
 stage 빌드는 브라우저 JavaScript를 축소하지 않습니다. `SENTRY_AUTH_TOKEN`이 있으면 Sentry에 소스맵을 올립니다. 토큰 유무와 관계없이 배포 전에 평문 소스맵을 지웁니다. 원본이 있는 스크립트는 소스 본문을 뺀 맵을 `apps/web/scripts/stage-maps.pub`로 암호화해 `.js` 옆에 `.js.kmap`으로 둡니다. 복호화에는 실행기가 보관하는 개인 키와 빌드의 `WORKERS_CI_COMMIT_SHA`(소문자 40자리), 해당 스크립트의 `/assets/…js` 경로가 필요합니다.
@@ -94,41 +99,60 @@ API gateway는 원문 `/api` 접두사를 검증하며 인코딩된 다른 접�
 
 ### 레거시 Worker API 비활성화와 복원
 
-`koin-api` Worker는 `apps/api/wrangler.jsonc`의 `API_ENABLED`가 `"false"`라 모든 요청에 `503 API_DISABLED`로 응답합니다. 코드와 D1·R2·Queue·DO 리소스는 삭제하지 않습니다.
+`koin-api` Worker는 `API_ENABLED`가 `"false"`이면 레거시 업무 API를 비활성화합니다. `KOIN_DB_ENABLED`도 꺼진 환경에서는 `503 API_DISABLED`로 응답합니다. 코드와 D1·R2·Queue·DO 리소스는 삭제하지 않습니다.
 
 - 비활성 배포 전후: `wrangler queues pause-delivery koin-api-jobs`
 - 복원: `API_ENABLED`를 `"true"`로 바꿔 배포한 뒤 `wrangler queues resume-delivery koin-api-jobs`
 
-### KOIN_DB 모드 (식단·시내버스)
+### KOIN_DB 모드 (공개 조회·식단·시내버스)
 
-`KOIN_DB_ENABLED=true`이면 아래 API만 Worker가 처리하고 나머지 인증·쓰기는 Java로 전달합니다. D1 업무는 차단합니다. 웹 `KOIN_API_ORIGIN`은 운영 `https://api.koreatech.in`, Preview·로컬 `https://api.stage.koreatech.in`입니다.
+`KOIN_DB_ENABLED=true`이면 아래 API만 Worker가 처리하고 나머지 인증·쓰기는 Java로 전달합니다. 학교 공지는 기존 D1을 사용하며 레거시 업무는 차단합니다. 웹 `KOIN_API_ORIGIN`은 운영 `https://api.koreatech.in`, Preview·로컬 `https://api.stage.koreatech.in`입니다.
 
-- 운영 진입점은 AWS nginx입니다. 해당 경로만 Worker로 보내고 5xx·시간 초과는 Java가 처리합니다(`PATCH /dining/like*`는 Java로 대체하지 않음). 설정 원본은 `bcsdpdevops-ops/host/koin-edge`입니다.
+- 운영 진입점은 AWS nginx입니다. 해당 경로만 Worker로 보내고 5xx·시간 초과는 Java가 처리합니다(`PATCH /dining/like*`는 Java로 대체하지 않음). 설정 원본은 `BCSDLab/bcsdpdevops`의 `host/koin-edge`입니다. `API_ENABLED`와 `SOURCE_SYNC_ENABLED`는 계속 `false`로 둡니다.
 - KOIN_DB 조회는 고정 SELECT 전용 계정을 쓰는 AWS HTTPS 브리지로만 합니다(`dining_menus` 열 + `sold_out_source`, `dining_likes(dining_id,user_id)`, `users(id,user_type,is_deleted,is_authed,name,nickname,device_token)`, `dining_soldout_report*`, `coop_semester(id,is_applied)`·`coop_names(id,name)`·`coop_shop(id,coop_name_id,semester_id)`·`coop_opens`, `notification_subscribe(id,user_id,subscribe_type,detail_type)`). Tunnel·VPC·Hyperdrive와 `api.koreatech.in` DNS 프록시는 사용하지 않습니다.
-- `GET /bus/timetable/city`: Pi 배치가 매일 쓰는 KV(`bus:city:v1:<번호>:<방향>`)로 응답하고, KV 누락·비정규 파라미터는 Java로 전달합니다.
+- `GET /bus/timetable/city`: `koin-city-timetable`이 한국 시간 00:10에 천안 BIS의 400·402·405 양방향을 수집합니다. 평일·주말·공휴일·임시 표를 전부 검증한 뒤 단일 KV `koin:bus:city:v2`를 교체합니다. 갱신 실패 시 마지막 정상본을 최대 36시간 사용하고, 누락·손상·만료 시 Pi의 `bus:city:v1:<번호>:<방향>`, 그다음 Java로 돌아갑니다. 기점 기준 원시 시각에 터미널행 한기대 이동 시간은 응답 시 한 번만 더합니다. Java 경로 검색이 읽는 MongoDB는 별개입니다.
+- `apps/batch`에서 `pnpm run city:deploy`는 예약·쓰기가 없는 비교용입니다. `pnpm exec wrangler deploy --config wrangler.city-bus.jsonc --env production`은 운영 수집만 배포합니다. 즉시 되돌릴 때는 해당 Workflow 예약을 비우고 실행 종료를 확인한 뒤 v2 키만 제거합니다. Pi 키를 지우거나 전체 API cron을 중지하지 않습니다.
+- `GET /weather`: 매 정각 `koin-api`가 `OPEN_API_KEY_PUBLIC`으로 병천의 기상청 예보 24시간을 검증한 뒤 `koin:weather:v1`을 교체합니다. 익명·쿼리 없는 JSON 조회에만 해당 정각 스냅샷을 씁니다. 시간 불일치·실패 시 기존 Java 조회와 최대 60초 캐시(정각에 만료)로 돌아갑니다. 시간별 Java 예보는 이 복구 경로에 필요합니다.
 - `GET /depts`: 15분마다 Java 응답을 `BATCH_KV`에 게시합니다. 누락·KV 오류·수집 후 1시간 경과 시 Java가 응답합니다.
 - 익명 공개 GET은 [참조 데이터](apps/api/src/koin-db/public-reference.ts), [상점·모집](apps/api/src/koin-db/public-catalog.ts), [공지·배너·복덕방](apps/api/src/koin-db/public-campus.ts), [학사·교통](apps/api/src/koin-db/public-schedules.ts)의 경로·쿼리 허용 목록만 지역별 Cache API를 사용합니다. 첫 응답은 Java(`X-Koin-Backend: aws`), 적중은 `workers`입니다. 버전·공지는 30초, 날씨는 최대 60초(정각 이전), 학과·학기는 5분입니다. 인증·조건부 요청, 개인화·조회수·검색 통계는 공유하지 않습니다.
-- `BCSDLab/bcsdpdevops`의 `host/koin-edge`에서 `/depts` → 참조 → 카탈로그 순으로 별도 include합니다. 직통 응답과 Java 본문·상태, nginx 경유 응답, 장애 시 Java 대체를 확인합니다. p95·오류율·원본 요청량이 악화되면 해당 include만 제거하고 `nginx -t` 후 reload합니다.
+- 운영 nginx는 `/etc/nginx/koin-edge/`의 `depts-location.conf` → `reference-location.conf` → `catalog-location.conf`를 각각 사용합니다. 익명 GET의 상태·본문을 Java와 비교하고 쿠키·인증 요청이 Java로 가는지 확인합니다. 오류율·p95·원본 요청량이 악화되면 해당 include만 제거하고 운영 설정으로 `nginx -t` 후 reload합니다. 버스·식단과 원본 전용 `/_koin_api/`는 독립적으로 유지합니다.
+- 비용은 같은 길이·요일의 전환 전후 구간을 비교합니다. nginx 공개 경로 요청·전송량과 Java 원본 호출, 오류율에 더해 Workers 요청·CPU, Workflows 실행, KV·R2·DO·D1 사용량을 같은 구간으로 집계합니다. AWS 진입점과 인스턴스가 유지되므로 캐시 적중 건수는 청구액 절감분과 다릅니다.
+- 실시간 버스 위치 기록은 최대 150초만 사용합니다. 도착 API는 정류소별 동시 호출을 합치고 성공 60초·실패 30초를 캐시합니다. 직전 성공이 3분 미만이면 재조회에 최대 1.5초만 기다린 뒤 절대 도착 시각에서 남은 시간을 다시 계산합니다. 이미 도착한 차는 제외하며 유효한 대체값이 없으면 Java로 전달합니다.
 - 시내버스 실시간은 Durable Object `CITY_BUS`(`cheonan`)가 TAGO(`TAGO_SERVICE_KEY`, 천안 34010)로 만듭니다. 7개 정류소 경유 노선은 하루 한 번 받고, 운행 시간(KV 시간표 첫차-15분~막차+120분)에만 1분 cron이 노선 위치를 조회해 정류소 도착을 DO SQLite에 8주 보관합니다. `CITY_BUS_TRACKING`: `location`(기본, 위치 API 실패 시 30분간 도착 API로 대체)·`arrival`·`off`.
-- `GET /bus?bus_type=city`: Java `BusRemainTimeResponse`와 같습니다. 다른 `bus_type`·비정규 파라미터·TAGO 실패는 Java로 전달합니다. `GET /bus/city/arrival-history?station=&direction=north|south&bus_number=&weeks=1..8`: 지난 주들의 같은 요일 현재 시각 ±30분 실제 도착.
+- `GET /bus?bus_type=city`: Java `BusRemainTimeResponse`와 같습니다. 다른 `bus_type`·비정규 파라미터·TAGO 실패는 Java로 전달합니다. `GET /bus/city/arrival-history?station=&direction=north|south&bus_number=&weeks=1..8`: 지난주부터 같은 요일 현재 시각 ±30분의 도착 기록입니다. 정류장에서 직접 관측하지 못해 당시 운행 정보로 추정한 시각에는 ‘약’을 표시합니다.
+- 버스 시간표 바로가기는 이 브라우저에서 마지막으로 본 탭을 엽니다. 시내버스는 노선·방향·정류장, 대성고속은 방면, 셔틀은 노선 분류·노선·등하교 방향이나 회차를 기억합니다. 이전 노선에 안내를 표시하고, 운행 목록에서 사라진 셔틀은 목록으로 돌아갑니다.
 - 식단·좋아요 원본은 Durable Object `DINING`(KST 날짜별 인스턴스)입니다. 메뉴는 1분 cron이 브리지 MySQL로 덮어쓰고(어제~6일 뒤), 좋아요는 DO만 씁니다. 변경 시 DO alarm이 KV(`koin:dining:v1:<날짜>`)를 다시 씁니다.
+- 학교 인증이 필요한 메뉴 수집은 AWS `KOIN_BATCH`가 담당합니다. 원문 장소명과 언어별 표시명은 구분하고 번역 버전은 메뉴 내용만 기준으로 계산합니다.
 - `GET /dinings`: 익명은 KV, 로그인은 DO의 `is_liked`. `PATCH /dining/like`, `/dining/like/cancel`: Java와 같은 권한·오류 JSON. Bearer는 `KOIN_JWT_SECRET`(Java `jwt.secret-key`)로 검증하고 회원 상태는 브리지 `/users`(30초 캐시)로 확인합니다. 웹 쿠키는 Java `GET /v2/web/auth/session`으로 세션·출처를 확인하고 CSRF 토큰을 비교합니다.
 - 품절·사진·품절 제보 소유권(`KOIN_DINING_COOP_OWNER=true` + nginx `$koin_dining_coop_owner 1`): DO `coop` 인스턴스가 원본입니다. Worker 처리: `PATCH /coop/dining/soldout|image`, `GET /coop/dining/excel|image`, `GET /dinings/search`(COOP), `POST /dinings/{id}/soldout-reports`(STUDENT), `/internal/dining/soldout-reports/**`(`X-Koin-Service-Token` = `DINING_REPORT_BOT_TOKEN`), `GET /admin/dining/soldout-reports[/{id}]`(ADMIN). 품절·사진 FCM은 Java와 같은 조건·장소별 2시간 제한으로 직접 보냅니다(`FCM_PROJECT_ID`·`FCM_CLIENT_EMAIL`·`FCM_PRIVATE_KEY`, MySQL `notification` 이력은 남기지 않음).
 - 가져오기(workers.dev, `Authorization: Bearer <KOIN_DB_BRIDGE_TOKEN>`, 반복 실행 안전): 좋아요 `POST /internal/workers/dining-likes/import?from=YYYY-MM-DD&to=YYYY-MM-DD`(최대 62일), 품절·제보 `POST /internal/workers/dining-coop/import`(재전환은 `?force=1`). 완료된 가져오기에 뒤늦게 도착한 페이지는 `409 DINING_COOP_ALREADY_IMPORTED`로 거부하여 전환 후 저장한 사진·품절·제보를 보존합니다.
 - 소유권 전환 순서: 브리지·권한 배포 → Worker 배포(플래그·시크릿) → nginx `$koin_dining_coop_owner 1`(가져오기 전 coop 쓰기는 503) → 수 초 뒤 coop 가져오기. 되돌림: nginx 0 + 플래그 `false`(다음 cron에 MySQL 값). 전환 중 DO에서만 생긴 제보·품절·사진은 MySQL로 돌아가지 않습니다.
 
+### 학교 공지 수집과 조회
+
+`apps/batch`의 TypeScript Worker `koin-notice-batch`는 한국 시간 09·12·15·18·21시에 일반·장학·학사(5·6·7)와 취업·현장실습·학생생활(8·12·13) 공지를 수집합니다. 공개 게시판은 익명으로 각 60행과 고정글을 읽습니다. 비공개 게시판은 학교 계정으로 로그인해 취업 6페이지(2026-09-28부터)와 현장실습·학생생활 각 60행을 읽습니다. `PORTAL_IP`는 전달 헤더 값이며 실제 네트워크 출구 IP를 고정하지 않습니다.
+
+- `apps/batch`에서 `pnpm run deploy`는 예약과 쓰기 권한이 없는 비교용 Worker만 배포합니다. `pnpm exec wrangler workflows trigger koin-public-notices-shadow`로 수집하고 `pnpm exec wrangler workflows instances describe koin-public-notices-shadow latest`로 결과를 확인합니다. 비공개 R2 `koin-public-notices-shadow`의 `runs/<실행 ID>/<게시판 ID>.json`을 기존 수집 결과와 비교합니다. 비교용 데이터는 3일 뒤 만료합니다.
+- `pnpm exec wrangler deploy --env stage`는 스테이지 전용입니다. `pnpm exec wrangler workflows trigger koin-public-notices-stage '{"commit":true}' --env stage`는 스테이지 Java에만 저장합니다. 운영과 서로 다른 `NOTICE_INGEST_TOKEN`(32바이트 난수의 소문자 16진수)을 사용하며, Java에는 해당 문자열의 SHA-256 검증값만 둡니다. 스테이지에서는 알림과 요약 전송을 하지 않습니다.
+- 비공개 게시판 자격 증명은 `PORTAL_ID`·`PORTAL_PASSWORD` 시크릿으로 넣고 `PORTAL_IP`는 환경 변수입니다. `PRIVATE_NOTICES=false`로 배포하면 비공개 게시판 수집을 끌 수 있습니다. `apps/batch`에서 `pnpm exec wrangler secret put PORTAL_ID --env stage`처럼 등록한 뒤 stage에서 먼저 검증합니다.
+- 운영은 기존 `koin-api-import-20261029` D1이 학교 공지 원본입니다. 본문과 첨부는 기존 R2에 보관합니다. 관리자가 작성하는 코인 공지(9), 커뮤니티와 분실물은 계속 Java가 관리합니다. 통합 목록에는 이 중 분실물을 제외한 공개 목록을 반영합니다.
+- `KOIN_NOTICE_READS=true`와 D1 소유권 전환 후에는 로그인 여부와 무관하게 학교 공지 목록·상세·검색·인기글·버스 공지를 Worker가 제공합니다. 키워드 알림은 신규 글 저장 후 Java로 전달하고, 미확인 전송은 5분마다 재시도합니다. `NOTICE_SLACK_WEBHOOK`은 버스·생협·강의 승인 알림 전용입니다.
+- 최초 전환은 기존 D1에 0014~0017을 적용하고, KOIN_BATCH의 일회성 이관과 글·첨부 대조 후 `notice_sync`의 소유권을 `d1`으로 바꿉니다. 이후에는 AWS 재수집과 MySQL 대조 크론을 켜거나 이전 Java 조회로 되돌리면 안 됩니다. 장애 시 수집 예약을 중지하고 D1 원본을 보존한 채 복구합니다. `runs/` 기록만 7일 후 만료합니다.
+
 ### 오늘의 주요 소식 · 공지 요약과 영어 번역
 
 메인에는 한국 시간 기준 하루에 한 편의 **오늘의 주요 소식**이 올라옵니다. 아우누리의 공개 일반·장학·학사 게시판에서 당일 조회수가 높은 공지 최대 3건을 골라 한영 기사로 엮습니다. 코인 합산 조회수는 쓰지 않습니다. 동률이면 코인 게시글 번호가 큰 순서로 고릅니다. 원문 공지를 펼치면 각 링크와 아우누리 조회수를 확인할 수 있습니다.
 
-한국 시간 매일 18:30에 그날 수집을 마친 공지를 처리합니다. 일간 기사 작성은 실패와 중복 실행을 포함해 하루 한 번만 시도합니다. 순위가 바뀌어도 다시 쓰지 않습니다. 새 기사가 발행되기 전까지 직전 기사를 실제 발행일과 함께 보여주며, 인용한 공지가 철회되거나 원문이 달라지면 숨깁니다. 열어 둔 홈은 18:31·19:00·자정에 저장된 기사만 다시 확인합니다. 메인 조회는 공지 상세의 조회수를 올리지 않습니다.
+개별 공지는 코인에 등록될 때마다 요약과 영어 번역을 준비합니다. 일반·장학·학사 공지는 게시판별 저장 직후 대기열에 넣고, 매분 다른 게시판과 누락된 공지까지 공개 목록에서 확인합니다. 같은 공지를 다시 수집해도 원문이 같으면 기존 결과를 사용합니다. 공지 상세를 열어야 처리가 시작되는 것은 아닙니다. 준비 중인 새 공지를 열어 두면 원문 조회수를 올리지 않고 15초마다 최대 20회 저장된 결과를 확인합니다.
 
-영어 번역이 준비된 공지는 상세에서 한국어와 영어를 전환할 수 있습니다. 아우누리의 머리말 스크립트만 바뀌면 번역을 유지하고 제목·본문·링크·이미지가 달라지면 이전 번역을 노출하지 않습니다. 번역 준비 전에는 원문 AI 요약과 기존 번역 기능을 유지합니다. 첨부파일은 원본을 유지합니다.
+메인 기사는 한국 시간 매일 18:30에 그날 수집을 마친 공지로 작성합니다. 실패와 중복 실행을 포함해 하루 한 번만 시도합니다. 이후 공지가 올라오거나 순위가 바뀌어도 다시 쓰지 않습니다. 새 기사가 발행되기 전까지 직전 기사를 실제 발행일과 함께 보여주며, 인용한 공지가 철회되거나 원문이 달라지면 숨깁니다. 열어 둔 홈은 18:31·19:00·자정에 저장된 기사만 다시 확인합니다. 메인 조회는 공지 상세의 조회수를 올리지 않습니다.
 
-- `apps/api/drizzle`의 `0006_notice_summaries.sql`부터 `0011_notice_lease_clock.sql`까지 웹과 공유하는 D1에 순서대로 적용합니다. 운영·테스트 DB는 분리합니다. 원문과 기존 `article_ai_summaries`는 덮어쓰지 않습니다.
+본문이 포스터뿐인 공지도 이미지의 글자를 읽어 요약합니다. 수집기가 HTML 서식만 바꿔도 제목·본문 글자·링크·이미지 순서가 같으면 한국어 요약을 유지합니다. 영어 번역이 준비된 공지는 상세에서 한국어와 영어를 전환할 수 있습니다. 아우누리의 머리말 스크립트만 바뀌면 번역을 유지하고 제목·본문·링크·이미지가 달라지면 이전 번역을 노출하지 않습니다. 첨부파일은 원본을 유지합니다.
+
+- `apps/api/drizzle`의 `0006_notice_summaries.sql`부터 `0012_notice_lease_precision.sql`까지 웹과 공유하는 D1에 순서대로 적용합니다. 운영·테스트 DB는 분리합니다. 원문과 기존 `article_ai_summaries`는 덮어쓰지 않습니다.
 - `pnpm --dir apps/api notice:deploy`는 전용 Worker `koin-notice-summary`만 배포합니다. 이 Worker와 Rocky Desktop의 `~/.local/share/koin-notice-summary/executor.token`에 같은 전용 `NOTICE_EXECUTOR_TOKEN`을 별도 등록합니다(무작위 32바이트를 소문자 16진수로 변환, 파일 권한 0600). 일반 API·오류 자동화·모델 키와 공유하지 않습니다.
-- 별도 발급한 `NOTICE_BATCH_TOKEN`은 운영 [KOIN_BATCH](https://github.com/BCSDLab/KOIN_BATCH)의 `BATCH_CONFIG['notice_batch_token']`과 Worker에만 설정합니다. `crawling/koreatech_article/run.sh`의 두 수집 작업이 모두 성공하면 공개 공지의 당일 조회수가 전달됩니다. 당일 완료 기록이 없으면 직전 기사 인용 공지의 철회·정정만 확인하고 새 글은 작성하지 않습니다.
-- 당일 결과가 전달된 뒤 `pnpm --dir apps/api notice:build`로 실행기를 빌드하고 Rocky Desktop에서 `apps/api/scripts/install-notice-summary.sh`에 `dist/notice-runner.mjs` 경로를 넘깁니다. 처리 전에 미완료 페이지부터 이어받고 새 공지와 정정본을 확인합니다. 00:01에는 사용량 지표만 갱신하며 모델을 부르지 않습니다.
+- `NOTICE_BATCH_TOKEN`은 요약 Worker와 운영 수집기 사이의 전송 전용 키입니다. 공개 게시판 3개의 저장과 철회 확인을 모두 마친 수집기만 당일 조회수를 전달합니다. 공지가 없는 날도 완료를 알립니다. 당일 완료 기록이 없으면 직전 기사 인용 공지의 철회·정정만 확인하고 새 글은 작성하지 않습니다.
+- `pnpm --dir apps/api notice:build`로 실행기를 빌드하고 Rocky Desktop에서 `apps/api/scripts/install-notice-summary.sh`에 `dist/notice-runner.mjs` 경로를 넘깁니다. 매분 `run --notices`로 개별 공지를 처리하며 대기 중인 작업이 없으면 모델을 부르지 않습니다. `run --daily`는 18:30에 수집 결과를 대조하고 메인 기사를 작성합니다. 00:01의 `run --metrics`는 사용량 지표만 갱신합니다.
 - 전용 Worker가 코인 공개 목록과 수집 결과를 대조해 요약·번역·기사 작성, 검증과 저장을 담당합니다. Rocky Desktop은 인증된 연결로 Luna 호출을 중계합니다. 본문에 글이 없으면 학교 포털의 공개 포스터를 읽습니다. 첨부파일이나 본문 링크는 열지 않습니다. 메인에서는 모델을 호출하지 않습니다.
 - `~/.local/share/koin-notice-summary/run --backfill 2026-12`는 한국 시간 기준 해당 월의 누락분과 정정본을 처리합니다. 원문이 같은 요약과 번역은 모델을 다시 호출하지 않고 재사용합니다. `run --status`로 실행 중에도 처리 현황을 확인합니다.
 - `notice_ai_usage`에서 `summary`, `translation_en`(포스터 문자 인식 포함), `daily_news`(한영 기사)를 구분합니다. 실패·재선별을 포함한 시도별 모델, 호출 수, 입력·캐시·출력 토큰과 호출별 `usage_json`을 저장합니다. 캐시 읽기는 입력에 이미 포함됩니다. 측정 불가 호출은 `unmetered_calls`로 구분합니다.

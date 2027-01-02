@@ -23,6 +23,47 @@ export const snapshot = z.object({
 });
 
 export const cityBusKey = (busNumber: number, direction: string) => `bus:city:v1:${busNumber}:${direction}`;
+const COMPLETE_KEY = 'koin:bus:city:v2';
+const BUS_DIRECTIONS: Readonly<Record<number, string>> = { 400: '병천3리', 402: '황사동', 405: '유관순열사사적지' };
+const completeSnapshot = z
+  .array(
+    snapshot.strict().extend({
+      busNumber: z.union([z.literal(400), z.literal(402), z.literal(405)]),
+      records: z.tuple([
+        z.object({ dayOfWeek: z.literal('평일'), departInfo: z.array(time).min(1) }).strict(),
+        z.object({ dayOfWeek: z.literal('주말'), departInfo: z.array(time) }).strict(),
+        z.object({ dayOfWeek: z.literal('공휴일'), departInfo: z.array(time) }).strict(),
+        z.object({ dayOfWeek: z.literal('임시'), departInfo: z.array(time) }).strict(),
+      ]),
+    }),
+  )
+  .length(6);
+export type CompleteCityBusSnapshot = z.infer<typeof completeSnapshot>;
+
+export function completeCityBuses(value: unknown): CompleteCityBusSnapshot | null {
+  const parsed = completeSnapshot.safeParse(value);
+  if (!parsed.success) return null;
+  const items = parsed.data;
+  const timestamp = items[0]!.updatedAt;
+  const time = Date.parse(`${timestamp.replace(' ', 'T')}+09:00`);
+  if (
+    !Number.isFinite(time) ||
+    new Date(time + 9 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ') !== timestamp ||
+    time > Date.now() + 5 * 60_000 ||
+    Date.now() - time >= 36 * 3_600_000
+  )
+    return null;
+  const keys = new Set(items.map((item) => `${item.busNumber}:${item.direction}`));
+  if (
+    keys.size !== 6 ||
+    items.some((item) => item.updatedAt !== timestamp) ||
+    Object.entries(BUS_DIRECTIONS).some(
+      ([number, other]) => !keys.has(`${number}:종합터미널`) || !keys.has(`${number}:${other}`),
+    )
+  )
+    return null;
+  return items;
+}
 
 // LocalTime.plusMinutes는 자정을 넘기면 순환하고, 초가 0이면 toString은 HH:mm이다.
 function shift(value: string, minutes: number): string {
@@ -45,10 +86,20 @@ export async function readCityBusTimetable(env: Bindings, url: URL): Promise<Res
   if (!/^\d{1,15}$/.test(rawNumber) || !Object.hasOwn(DIRECTIONS, direction)) return null;
   const busNumber = Number(rawNumber);
   let cached: unknown;
-  try {
-    cached = await env.BATCH_KV.get(cityBusKey(busNumber, direction), 'json');
-  } catch {
-    return null;
+  if (Object.hasOwn(BUS_DIRECTIONS, busNumber)) {
+    try {
+      const complete = completeCityBuses(await env.BATCH_KV.get(COMPLETE_KEY, 'json'));
+      cached = complete?.find((item) => item.busNumber === busNumber && item.direction === direction);
+    } catch {
+      // A damaged/unavailable new snapshot must not interfere with the legacy Pi keys.
+    }
+  }
+  if (!cached) {
+    try {
+      cached = await env.BATCH_KV.get(cityBusKey(busNumber, direction), 'json');
+    } catch {
+      return null;
+    }
   }
   const parsed = snapshot.safeParse(cached);
   if (!parsed.success || parsed.data.busNumber !== busNumber || parsed.data.direction !== direction) return null;

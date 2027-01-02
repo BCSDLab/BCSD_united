@@ -1,6 +1,7 @@
 import { batchSnapshot, koreanDate, type PortalReport } from './contract';
+import { acceptCommittedBoard } from './inbox';
 
-/** Only the crawler can publish views. A late delivery must not replace a newer complete collection. */
+/** 게시판별 등록은 개별 요약만 요청할 수 있다. 메인 순위에는 전체 수집 완료 결과만 쓴다. */
 export async function acceptBatch(db: D1Database, request: Request, now: number) {
   const length = Number(request.headers.get('Content-Length'));
   if (!Number.isSafeInteger(length) || length <= 0 || length > 256 * 1024) return 413;
@@ -12,6 +13,7 @@ export async function acceptBatch(db: D1Database, request: Request, now: number)
     if (error instanceof SyntaxError) return 400;
     throw error;
   }
+  if (new URL(request.url).pathname === '/ingest') return acceptCommittedBoard(db, value, now);
   const parsed = batchSnapshot.safeParse(value);
   if (!parsed.success) return 400;
   const { date, finishedAt, views } = parsed.data;
@@ -32,6 +34,13 @@ export async function acceptBatch(db: D1Database, request: Request, now: number)
     db
       .prepare('INSERT OR IGNORE INTO notice_batch(finished_at,views_json) VALUES(?,?)')
       .bind(finishedAt, JSON.stringify(views)),
+    // 같은 제목으로 본문만 수정된 경우도 수집 완료 후 확인한다. 단순 재전송은 검증을 반복하지 않는다.
+    db
+      .prepare(`UPDATE notice_translations SET verified_at=NULL
+        WHERE status='SUCCESS' AND run_id IS NULL AND verified_at<? AND article_id IN
+          (SELECT article_id FROM notice_summaries WHERE registered_at=? AND board_id IN (5,6,7))
+          AND ?=(SELECT max(finished_at) FROM notice_batch)`)
+      .bind(finishedAt, date, finishedAt),
     db
       .prepare(`DELETE FROM notice_batch WHERE finished_at<? AND
       finished_at IS NOT (SELECT batch_finished_at FROM notice_feed WHERE id=1)`)
