@@ -1,3 +1,4 @@
+import { jobAttachmentUrl } from './job.ts';
 import { Rejected } from './source.ts';
 import type { Receipt, Snapshot } from './delivery.ts';
 
@@ -7,8 +8,6 @@ const ORIGIN = 'https://koin-notice-batch.bcsdlab.workers.dev';
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const HASH = /^[a-f0-9]{64}$/;
-const JOB_FILE =
-  /^https:\/\/job\.koreatech\.ac\.kr\/App\/System\/Common\/DownLoadAction\.aspx\?fN=[A-Za-z0-9%._~+=-]{1,2000}$/;
 const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/;
 
 function invalid(): never {
@@ -102,7 +101,7 @@ function validatedRows(snapshot: Snapshot) {
         invalid();
       const validUrl =
         boardId === 8
-          ? JOB_FILE.test(file.url)
+          ? jobAttachmentUrl(file.url) === file.url
           : new RegExp(
               `^https://portal\\.koreatech\\.ac\\.kr/ctt/bb/bulletin\\?b=${PORTAL_BOARDS[boardId]}&p=${article.post}&a=fd&fs=[1-9][0-9]*$`,
             ).test(file.url);

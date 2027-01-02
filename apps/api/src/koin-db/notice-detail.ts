@@ -177,7 +177,7 @@ export async function readNoticeDetail(
   env: Bindings,
   id: number,
   boardId: number | undefined,
-  v2: boolean,
+  view: 'v1' | 'v2' | 'translation-source',
   now: number,
 ): Promise<Response | null> {
   const article = await env.DB.prepare(
@@ -185,19 +185,26 @@ export async function readNoticeDetail(
   )
     .bind(id)
     .first<NoticeRow>();
-  if (!article) {
-    if (id < 1_000_000_000) return null;
-    notFound();
+  if (!article || !SCHOOL_BOARDS.has(article.board_id)) {
+    if (view === 'translation-source' || (!article && id >= 1_000_000_000)) notFound();
+    return null;
   }
-  if (!SCHOOL_BOARDS.has(article.board_id)) return null;
   if (article.is_deleted) notFound();
   if (boardId !== undefined && boardId !== article.board_id && !(boardId === 4 && article.is_notice))
     throw new ApiError(400, '', '게시판 정보와 게시글 정보가 일치하지 않습니다.');
   if (!DATE_TIME.test(article.registered_at) || !DATE_TIME.test(article.updated_at))
     throw new Error('Invalid notice dates');
 
+  if (view === 'translation-source') {
+    const { content, aiSummary } = await readSource(env, article);
+    return Response.json(
+      { id, board_id: article.board_id, content, ai_summary: aiSummary },
+      { headers: { 'X-Koin-Source': 'd1' } },
+    );
+  }
+
   const filterArgs = boardId !== undefined && boardId !== 4 ? [boardId] : [];
-  const [attachments, previous, next, summary] = await Promise.all([
+  const [attachments, previous, next, { content, aiSummary }] = await Promise.all([
     env.DB.prepare('SELECT id,name,url,created_at,updated_at FROM notice_attachments WHERE article_id=? ORDER BY id')
       .bind(id)
       .all<Attachment>(),
@@ -207,32 +214,9 @@ export async function readNoticeDetail(
     env.DB.prepare(neighborQuery(boardId, false))
       .bind(...filterArgs, article.registered_at, id)
       .first<{ id: number }>(),
-    env.DB.prepare(`SELECT s.status,s.source_fingerprint,s.summary_json,a.items AS archive_items
-      FROM (SELECT 1) LEFT JOIN notice_summaries s ON s.article_id=?
-      LEFT JOIN notice_archive_summaries a ON a.article_id=?`)
-      .bind(id, id)
-      .first<SummaryRow>(),
+    readSource(env, article),
   ]);
   if (!attachments.success) throw new Error('Notice attachments unavailable');
-  const content = await resolveContent(article.content, article.board_id, env.NOTICES);
-  const fingerprint =
-    content !== null && summary?.summary_json && summary.source_fingerprint
-      ? (await noticeSource(article.title, content)).fingerprint
-      : null;
-  const live =
-    fingerprint !== null && summary?.status === 'SUCCESS' && summary.source_fingerprint === fingerprint
-      ? parseItems(summary.summary_json)
-      : [];
-  const items = live.length ? live : parseItems(summary?.archive_items ?? null);
-  const aiSummary = {
-    status: items.length
-      ? 'SUCCESS'
-      : summary?.status === 'WAIT' || summary?.status === 'PROCESSING'
-        ? 'PENDING'
-        : 'UNAVAILABLE',
-    items,
-    translation_source_version: items.length ? await sha256(JSON.stringify({ items })) : null,
-  };
 
   let hit = article.hit;
   const ip = request.headers.get('CF-Connecting-IP')?.trim();
@@ -257,8 +241,8 @@ export async function readNoticeDetail(
     id,
     board_id: article.board_id,
     title: article.title,
-    content: v2 ? content : prependSummary(content, items),
-    ...(v2 ? { ai_summary: aiSummary } : {}),
+    content: view === 'v2' ? content : prependSummary(content, aiSummary.items),
+    ...(view === 'v2' ? { ai_summary: aiSummary } : {}),
     author: article.author,
     hit: hit + article.portal_hit,
     url: article.url,
@@ -270,4 +254,34 @@ export async function readNoticeDetail(
     translation_source_version: await sha256(JSON.stringify({ content })),
   };
   return Response.json(response, { headers: { 'X-Koin-Source': 'd1' } });
+}
+
+async function readSource(env: Bindings, article: NoticeRow) {
+  const [content, summary] = await Promise.all([
+    resolveContent(article.content, article.board_id, env.NOTICES),
+    env.DB.prepare(`SELECT s.status,s.source_fingerprint,s.summary_json,a.items AS archive_items
+      FROM (SELECT 1) LEFT JOIN notice_summaries s ON s.article_id=?
+      LEFT JOIN notice_archive_summaries a ON a.article_id=?`)
+      .bind(article.id, article.id)
+      .first<SummaryRow>(),
+  ]);
+  const fingerprint =
+    content !== null && summary?.summary_json && summary.source_fingerprint
+      ? (await noticeSource(article.title, content)).fingerprint
+      : null;
+  const live =
+    fingerprint !== null && summary?.status === 'SUCCESS' && summary.source_fingerprint === fingerprint
+      ? parseItems(summary.summary_json)
+      : [];
+  const items = live.length ? live : parseItems(summary?.archive_items ?? null);
+  const aiSummary = {
+    status: items.length
+      ? 'SUCCESS'
+      : summary?.status === 'WAIT' || summary?.status === 'PROCESSING'
+        ? 'PENDING'
+        : 'UNAVAILABLE',
+    items,
+    translation_source_version: items.length ? await sha256(JSON.stringify({ items })) : null,
+  };
+  return { content, aiSummary };
 }

@@ -129,6 +129,21 @@ test('validates board snapshots, dates and attachment authority before writing',
   assert.equal(one('SELECT COUNT(*) n FROM notice_commits').n, 0);
 });
 
+test('job snapshots preserve reserved filename characters but reject extra parameters and fragments', async (t) => {
+  t.mock.method(Date, 'now', () => now + 1000);
+  const { db, one, own } = fixture(t);
+  own();
+  const prefix = 'https://job.koreatech.ac.kr/App/System/Common/DownLoadAction.aspx?fN=';
+  const job = (url) => ({ ...snapshot([{ ...article(10), attachments: [{ ...attachment, url }] }]), boardId: 8 });
+  for (const value of ['', '%20+', 'a&fN=b', 'a&other=b', 'a#fragment', '%xx', 'a\nb']) {
+    await assert.rejects(commitNotices(db, job(prefix + value)), /Invalid notice snapshot/);
+  }
+  await assert.rejects(commitNotices(db, job(prefix.replace('job.', 'other.') + 'a')), /Invalid notice snapshot/);
+  const url = prefix + 'folder/(2027)/A%2BB%26C==';
+  await commitNotices(db, job(url));
+  assert.equal(one('SELECT url FROM notice_attachments').url, url);
+});
+
 test('candidate windows rotate by KST day, exclude deleted posts and pre-cutoff job notices', async (t) => {
   const { db, sql, own } = fixture(t);
   own();

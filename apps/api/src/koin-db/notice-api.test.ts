@@ -73,6 +73,33 @@ test('D1 owns school reads regardless of cookie and cache directives and never r
   assert.equal(upstream.mock.callCount(), 1);
 });
 
+test('translation reads return the same stored source without consuming a visit or falling through to Java', async (t) => {
+  const { get, sql } = fixture(t);
+  const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({ origin: true }));
+  const headers = { 'CF-Connecting-IP': '192.0.2.1', 'X-Koin-Notice-Visitor': '192.0.2.2' };
+  const source = (id: number) => get(`/v2/articles/${id}?view=translation-source`, headers);
+  sql.exec(
+    `INSERT INTO notice_archive_summaries VALUES (1000000001,'[{"icon":"\\ud83d\\udccc","text":"저장한 요약"}]')`,
+  );
+  const before = sql.prepare('SELECT total_changes() n').get()?.n;
+  const response = await source(1000000001);
+  assert.equal(response.status, 200);
+  const data = await response.json<{ content: string; ai_summary: { status: string } }>();
+  assert.equal(data.content, '본문');
+  assert.equal(data.ai_summary.status, 'SUCCESS');
+  assert.equal('attachments' in data, false);
+  assert.equal((await source(42)).status, 404);
+  assert.equal(sql.prepare('SELECT total_changes() n').get()?.n, before);
+  const detail = await (await get('/v2/articles/1000000001', headers)).json<{ ai_summary: unknown; hit: number }>();
+  assert.deepEqual(data.ai_summary, detail.ai_summary);
+  assert.equal(detail.hit, 10);
+  sql.exec('UPDATE notice_articles SET id=42');
+  assert.equal((await source(42)).status, 200);
+  sql.exec('UPDATE notice_articles SET is_deleted=1');
+  assert.equal((await source(42)).status, 404);
+  assert.equal(upstream.mock.callCount(), 0);
+});
+
 test('notice IP is delegated only by the production nginx, shared by v1/v2', async (t) => {
   const { get } = fixture(t);
   const view = async (proxy: string, visitor: string, v = '') => {

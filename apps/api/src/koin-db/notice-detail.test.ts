@@ -104,7 +104,7 @@ function fixture() {
   const request = (ip?: string) =>
     new Request(`https://api.test/v2/articles/${NEW_ID}`, ip ? { headers: { 'CF-Connecting-IP': ip } } : undefined);
   const detail = (id = NEW_ID, board?: number, v2 = true, ip?: string, time = NOW) =>
-    readNoticeDetail(request(ip), env, id, board, v2, time);
+    readNoticeDetail(request(ip), env, id, board, v2 ? 'v2' : 'v1', time);
   return { sqlite, env, detail, reads };
 }
 
@@ -180,7 +180,7 @@ test('hashed visitor dedupe increments atomically once per hour and never tracks
     f.env,
     100,
     undefined,
-    true,
+    'v2',
     NOW,
   );
   assert.equal(((await withoutTrustedIp!.json()) as Detail).hit, 5);
