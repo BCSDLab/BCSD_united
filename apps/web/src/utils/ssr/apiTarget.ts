@@ -118,7 +118,7 @@ async function fetchPublic(service: Fetcher, request: Request) {
   } catch (error) {
     if (request.signal.aborted) throw error;
 
-    return fetch(request);
+    return fetch(request, { signal: request.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -127,7 +127,7 @@ async function fetchPublic(service: Fetcher, request: Request) {
     void result.body?.cancel().catch(() => console.warn('Public API error body cancellation failed'));
     request.signal.throwIfAborted();
 
-    return fetch(request);
+    return fetch(request, { signal: request.signal });
   }
   const response = new Response(result.body, result);
   response.headers.set('X-Koin-Transport', 'service');
@@ -155,5 +155,5 @@ export function fetchApiRequest(request: Request, incoming?: Request): Promise<R
     return fetchPublic(bindings.KOIN_PUBLIC_API, request);
   }
 
-  return fetch(request);
+  return fetch(request, { signal: request.signal });
 }

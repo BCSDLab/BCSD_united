@@ -54,8 +54,8 @@ test('웹 서비스 바인딩은 운영 익명 공개 조회만 처리하고 쓰
   });
   Object.assign(env, { KOIN_ENVIRONMENT: 'main', KOIN_API_ORIGIN: main, KOIN_PUBLIC_API: { fetch: direct } });
   const handlers = Route.options.server?.handlers as { GET: (context: { request: Request }) => Promise<Response> };
-  const proxy = (path: string, headers?: Record<string, string>) =>
-    handlers.GET({ request: new Request(`https://koreatech.in/api${path}`, { headers }) });
+  const proxy = (path: string, headers?: Record<string, string>, signal?: AbortSignal) =>
+    handlers.GET({ request: new Request(`https://koreatech.in/api${path}`, { headers, signal }) });
   for (const path of [
     '/depts',
     '/weather',
@@ -123,7 +123,16 @@ test('웹 서비스 바인딩은 운영 익명 공개 조회만 처리하고 쓰
   }
   assert.equal(http.mock.callCount(), before);
   code = 503;
-  assert.deepEqual(await (await proxy('/weather')).json(), { path: `${main}/weather`, method: 'GET' });
+  controller = new AbortController();
+  assert.deepEqual(await (await proxy('/weather', undefined, controller.signal)).json(), {
+    path: `${main}/weather`,
+    method: 'GET',
+  });
+  const fallbackSignal = (http.mock.calls.at(-1)?.arguments[1] as RequestInit | undefined)?.signal;
+  assert.ok(fallbackSignal);
+  assert.equal(fallbackSignal.aborted, false);
+  controller.abort();
+  assert.equal(fallbackSignal.aborted, true);
   fail = 'error';
   assert.deepEqual(await (await proxy('/weather')).json(), { path: `${main}/weather`, method: 'GET' });
   fail = 'brokenBody';
@@ -135,9 +144,9 @@ test('웹 서비스 바인딩은 운영 익명 공개 조회만 처리하고 쓰
     cancellation.resolve();
   }
   fail = 'abortedResponse';
-  await assert.rejects(fetchApiRequest(new Request(`${main}/weather`, { signal: controller.signal })), {
-    name: 'AbortError',
-  });
+  controller = new AbortController();
+  await assert.rejects(proxy('/weather', undefined, controller.signal), { name: 'AbortError' });
+  assert.equal(http.mock.callCount(), before + 4);
   fail = 'abort';
   controller = new AbortController();
   await assert.rejects(
@@ -173,6 +182,7 @@ test('웹 서비스 바인딩은 운영 익명 공개 조회만 처리하고 쓰
     const cancelled = new Request(`${main}/weather`, { signal: caller.signal });
     const reading = fetchApiRequest(cancelled);
     caller.abort();
+    assert.equal(signals[1].aborted, true);
     await assert.rejects(reading, { name: 'AbortError' });
     await assert.rejects(fetchApiRequest(cancelled), { name: 'AbortError' });
     t.mock.timers.tick(5_000);
