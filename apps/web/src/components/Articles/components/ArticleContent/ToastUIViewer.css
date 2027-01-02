@@ -36,12 +36,12 @@
 
 table.ProseMirror-selectednode {
   border-radius: 2px;
-  outline: 2px solid #00a9ff;
+  outline: 2px solid var(--koin-primary-500);
 }
 
 .html-block.ProseMirror-selectednode {
   border-radius: 2px;
-  outline: 2px solid #00a9ff;
+  outline: 2px solid var(--koin-primary-500);
 }
 
 .toastui-editor-contents {
@@ -233,7 +233,7 @@ table.ProseMirror-selectednode {
 }
 
 .toastui-editor-contents td.toastui-editor-cell-selected {
-  background-color: #d8dfec;
+  background-color: var(--koin-primary-100);
 }
 
 .toastui-editor-contents th.toastui-editor-cell-selected {
@@ -310,11 +310,11 @@ table.ProseMirror-selectednode {
 
 .toastui-editor-contents a {
   text-decoration: underline;
-  color: #4b96e6;
+  color: var(--koin-primary-600);
 }
 
 .toastui-editor-contents a:hover {
-  color: #1f70de;
+  color: var(--koin-primary-700);
 }
 
 .toastui-editor-contents .image-link {
@@ -363,7 +363,7 @@ table.ProseMirror-selectednode {
 }
 
 .toastui-editor-contents .task-list-item.checked::before {
-  background-image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOCIgaGVpZ2h0PSIxOCIgdmlld0JveD0iMCAwIDE4IDE4Ij4KICAgIDxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+CiAgICAgICAgPGcgZmlsbD0iIzRCOTZFNiI+CiAgICAgICAgICAgIDxnPgogICAgICAgICAgICAgICAgPGc+CiAgICAgICAgICAgICAgICAgICAgPHBhdGggZD0iTTE2IDBjMS4xMDUgMCAyIC44OTUgMiAydjE0YzAgMS4xMDUtLjg5NSAyLTIgMkgyYy0xLjEwNSAwLTItLjg5NS0yLTJWMkMwIC44OTUuODk1IDAgMiAwaDE0em0tMS43OTMgNS4yOTNjLS4zOS0uMzktMS4wMjQtLjM5LTEuNDE0IDBMNy41IDEwLjU4NSA1LjIwNyA4LjI5M2wtLjA5NC0uMDgzYy0uMzkyLS4zMDUtLjk2LS4yNzgtMS4zMi4wODMtLjM5LjM5LS4zOSAxLjAyNCAwIDEuNDE0bDMgMyAuMDk0LjA4M2MuMzkyLjMwNS45Ni4yNzggMS4zMi0uMDgzbDYtNiAuMDgzLS4wOTRjLjMwNS0uMzkyLjI3OC0uOTYtLjA4My0xLjMyeiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTEwNTAgLTI5NikgdHJhbnNsYXRlKDc4OCAxOTIpIHRyYW5zbGF0ZSgyNjIgMTA0KSIvPgogICAgICAgICAgICAgICAgPC9nPgogICAgICAgICAgICA8L2c+CiAgICAgICAgPC9nPgogICAgPC9nPgo8L3N2Zz4K);
+  background: var(--koin-checked-background);
 }
 
 .toastui-editor-custom-block .toastui-editor-custom-block-editor {

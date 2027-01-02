@@ -128,7 +128,7 @@
     cursor: pointer;
 
     &[aria-selected="true"] {
-      color: tokens.$blue-500;
+      color: tokens.$primary-600;
     }
 
     &:hover {

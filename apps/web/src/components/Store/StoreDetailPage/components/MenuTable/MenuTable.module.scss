@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .table {
   margin-bottom: 50px;
 }
@@ -19,8 +21,8 @@
     cursor: pointer;
 
     &--active {
-      background-color: #175c8e;
-      border: 1px solid #175c8e;
+      background-color: tokens.$primary-600;
+      border: 1px solid tokens.$primary-600;
       color: #ffff;
     }
 
@@ -39,7 +41,7 @@
     gap: 8px;
     font-size: 18px;
     font-weight: 600;
-    color: #4590bb;
+    color: tokens.$primary-500;
     padding: 20px 0;
   }
 }
@@ -75,7 +77,7 @@
     }
 
     span:nth-child(2) {
-      color: #175c8e;
+      color: tokens.$primary-600;
     }
   }
 }

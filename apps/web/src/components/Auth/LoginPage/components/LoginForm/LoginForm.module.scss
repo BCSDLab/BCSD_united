@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .loginform {
   width: 100%;
@@ -7,20 +8,20 @@
     width: 390px;
     height: 45px;
     line-height: 1.3;
-    background-color: #175c8e;
+    background-color: tokens.$primary-600;
     color: #fff;
     font-size: 20px;
     letter-spacing: -1px;
     font-weight: 500;
     cursor: pointer;
-    border: 1px solid #175c8e;
+    border: 1px solid tokens.$primary-600;
     display: flex;
     justify-content: center;
     align-items: center;
 
     &:disabled {
-      background: #e5eaf0;
-      border: solid 1px #d2dae2;
+      background: tokens.$purple-gray-100;
+      border: solid 1px tokens.$purple-gray-300;
     }
 
     @include media.media-breakpoint(mobile) {
@@ -28,19 +29,29 @@
       padding: 0;
       margin: 24px auto 0;
       height: 44px;
-      color: #b611f5;
+      color: tokens.$primary-500;
       border-radius: 8px;
       background-color: #fff;
-      border: 1px solid #b611f5;
+      border: 1px solid tokens.$primary-500;
       font-size: 15px;
       font-weight: 500;
     }
   }
 
   &__first-button {
+    &:enabled:hover {
+      border-color: tokens.$primary-700;
+      background-color: tokens.$primary-700;
+    }
+
+    &:enabled:active {
+      border-color: tokens.$primary-800;
+      background-color: tokens.$primary-800;
+    }
+
     @include media.media-breakpoint(mobile) {
       margin: 36px auto 0;
-      background-color: #b611f5;
+      background-color: tokens.$primary-500;
       color: #fff;
     }
   }
@@ -60,7 +71,7 @@
   width: 390px;
   height: 45px;
   box-sizing: border-box;
-  border: #d2dae2 1px solid;
+  border: tokens.$purple-gray-300 1px solid;
   font-size: 15px;
   padding-left: 20px;
   margin-bottom: 12px;
@@ -68,13 +79,19 @@
   &::placeholder {
     font-size: 15px;
     letter-spacing: -0.8px;
-    color: #bec9d5;
+    color: tokens.$neutral-450;
+  }
+
+  &:focus {
+    border-color: tokens.$primary-600;
+    outline: 2px solid tokens.$primary-100;
+    outline-offset: 1px;
   }
 
   &:disabled {
-    background-color: #e5eaf0;
-    border: 1px solid #d2dae2;
-    color: #b5c1cd;
+    background-color: tokens.$purple-gray-100;
+    border: 1px solid tokens.$purple-gray-300;
+    color: tokens.$neutral-450;
   }
 
   @include media.media-breakpoint(mobile) {
@@ -85,7 +102,7 @@
 
     &::placeholder {
       font-size: 14px;
-      color: #cacaca;
+      color: tokens.$neutral-400;
     }
   }
 }
@@ -113,7 +130,7 @@
   &__label {
     margin-top: 10px;
     font-size: 12px;
-    color: #858585;
+    color: tokens.$neutral-475;
     letter-spacing: -0.6px;
     cursor: pointer;
     display: inline-block;
@@ -134,24 +151,14 @@
     position: relative;
     top: 3px;
     background-color: #fff;
-    border: 1px solid #d2dae2;
+    border: 1px solid tokens.$purple-gray-300;
     border-radius: 0;
     appearance: none;
     box-sizing: content-box;
   }
 
   &__checkbox:checked {
-    content: "";
-    background-image: url("https://static.koreatech.in/assets/img/check.png");
-    background-size: cover;
-    margin-right: 8px;
-
-    @include media.media-breakpoint(mobile) {
-      background-color: #b611f5;
-      background-image: url("../../../../../assets/svg/white-check-icon.svg");
-      background-repeat: no-repeat;
-      background-position: center;
-      background-size: auto;
-    }
+    border-color: tokens.$primary-600;
+    background: var(--koin-checked-background);
   }
 }

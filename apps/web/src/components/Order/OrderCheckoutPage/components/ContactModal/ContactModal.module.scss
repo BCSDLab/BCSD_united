@@ -1,5 +1,6 @@
 @use "src/utils/scss/order-palette" as palette;
 @use "src/utils/scss/order-preflight" as preflight;
+@use "src/utils/scss/tokens" as tokens;
 
 // order: relative > input(w-full rounded-xl border border-neutral-300 px-4 py-3 outline-none)
 .field {
@@ -65,7 +66,7 @@
   line-height: 160%;
 
   &__link {
-    color: palette.$info-500;
+    color: tokens.$primary-600;
     font-family: inherit;
     text-decoration: underline;
   }

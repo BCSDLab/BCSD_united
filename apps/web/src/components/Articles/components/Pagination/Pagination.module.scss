@@ -1,8 +1,9 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .pagination {
   background: #fff;
-  color: #858585;
+  color: tokens.$neutral-475;
   width: 100%;
   display: flex;
   margin-top: 22px;
@@ -14,8 +15,8 @@
     margin-left: 8px;
     margin-right: 8px;
     background: #fff;
-    border: 1px #edf0f3 solid;
-    color: #858585;
+    border: 1px tokens.$purple-gray-125 solid;
+    color: tokens.$neutral-475;
     font-size: 13px;
     letter-spacing: -0.7px;
     cursor: pointer;
@@ -27,7 +28,7 @@
 
     @media (hover: hover) {
       &:not(:disabled):hover {
-        background-color: #175c8e;
+        background-color: tokens.$primary-600;
         color: white;
       }
     }
@@ -38,22 +39,22 @@
     padding: 7px 12px;
     margin-left: 1px;
     margin-right: 1px;
-    border: 1px #edf0f3 solid;
+    border: 1px tokens.$purple-gray-125 solid;
     font-size: 13px;
     cursor: pointer;
-    color: #858585;
+    color: tokens.$neutral-475;
     background-color: #fff;
 
     @media (hover: hover) {
       &:hover {
-        background-color: #175c8e;
+        background-color: tokens.$primary-600;
         color: white;
       }
     }
 
     &--selected {
       color: #fff;
-      background-color: #175c8e;
+      background-color: tokens.$primary-600;
     }
   }
 }

@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 @keyframes fade-in {
   0% {
     opacity: 0;
@@ -19,7 +21,7 @@
 }
 
 .benefit-content {
-  color: #6dbbdd;
+  color: tokens.$primary-600;
   font-size: 12px;
 
   &__fade-in {

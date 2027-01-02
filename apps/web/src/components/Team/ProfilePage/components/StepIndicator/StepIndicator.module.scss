@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .indicator {
   display: flex;
@@ -51,11 +52,11 @@
     }
 
     &--current {
-      background: #175c8e;
+      background: tokens.$primary-600;
       color: #fff;
 
       @include media.media-breakpoint(mobile) {
-        background: #c358fc;
+        background: tokens.$primary-400;
       }
     }
   }
@@ -86,10 +87,10 @@
     }
 
     &--current {
-      color: #175c8e;
+      color: tokens.$primary-600;
 
       @include media.media-breakpoint(mobile) {
-        color: #c358fc;
+        color: tokens.$primary-400;
       }
     }
   }

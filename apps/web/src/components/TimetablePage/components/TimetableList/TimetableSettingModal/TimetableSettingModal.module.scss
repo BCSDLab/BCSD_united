@@ -1,4 +1,5 @@
 @use "src/utils/scss/media";
+@use "src/utils/scss/tokens" as tokens;
 
 .background {
   position: fixed;
@@ -71,11 +72,11 @@
     text-align: left;
 
     &:focus {
-      outline: 1px solid #4590bb;
+      outline: 1px solid tokens.$primary-500;
     }
 
     &:focus ~ .container__check-button {
-      background-color: #175c8e;
+      background-color: tokens.$primary-600;
       color: #fff;
     }
 
@@ -83,7 +84,7 @@
       outline: 1px solid #f7941e;
 
       &:focus {
-        outline: 1px solid #4590bb;
+        outline: 1px solid tokens.$primary-500;
       }
     }
   }
@@ -131,7 +132,7 @@
     &--save {
       width: 181.5px;
       padding: 8px 20px;
-      background-color: #175c8e;
+      background-color: tokens.$primary-600;
       border: none;
       border-radius: 4px;
       font-family: Pretendard, sans-serif;
@@ -143,7 +144,7 @@
       cursor: pointer;
 
       &:active {
-        background-color: #10477a;
+        background-color: tokens.$primary-700;
       }
     }
   }
@@ -159,7 +160,7 @@
     position: relative;
 
     &:checked {
-      background-color: #175c8e;
+      background-color: tokens.$primary-600;
       border: none;
     }
 

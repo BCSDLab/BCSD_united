@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 // LectureList
 .page {
   width: 613px;
@@ -92,7 +94,7 @@
     display: flex;
     padding: 10px 16px;
     text-align: left;
-    background-color: #175c8e1a;
+    background-color: tokens.$primary-50;
   }
 
   &__col {

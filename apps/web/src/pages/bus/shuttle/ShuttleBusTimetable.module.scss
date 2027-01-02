@@ -1,9 +1,10 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 $template-shuttle-colors: (
   "circulation": #4ed92c,
   "weekday": #ffb443,
-  "weekend": #34adff,
+  "weekend": tokens.$primary-500,
 );
 
 .timetable-container {
@@ -126,7 +127,12 @@ $template-shuttle-colors: (
       font-weight: 500;
 
       @each $type, $color,
-        $background in (("circulation", #0c9d61, #e5f5ec), ("weekday", #ffad0d, #fff9ee), ("weekend", #3a70e2, #e4f2ff))
+        $background
+          in (
+            ("circulation", #0c9d61, #e5f5ec),
+            ("weekday", #ffad0d, #fff9ee),
+            ("weekend", tokens.$primary-600, tokens.$primary-50)
+          )
       {
         &.bus-type--#{$type} {
           color: $color;
@@ -178,7 +184,7 @@ $template-shuttle-colors: (
 
     &--selected {
       border-radius: 50px;
-      background: #175c8e;
+      background: tokens.$primary-600;
       color: #fff;
       font-weight: 600;
       line-height: 1.6;

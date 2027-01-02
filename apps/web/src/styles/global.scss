@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 /* stylelint-disable scss/load-no-partial-leading-underscore */
 @import "reset-css/sass/_reset";
 /* stylelint-enable scss/load-no-partial-leading-underscore */
@@ -6,6 +7,24 @@
 
 :root {
   --font-pretendard: "Pretendard";
+  --koin-primary-100: #{tokens.$primary-100};
+  --koin-primary-500: #{tokens.$primary-500};
+  --koin-primary-600: #{tokens.$primary-600};
+  --koin-primary-700: #{tokens.$primary-700};
+  --koin-checked-background: #{tokens.$primary-600} url("../assets/svg/white-check-icon.svg") center no-repeat;
+  --toastify-color-info: #{tokens.$primary-600};
+  --swiper-theme-color: #{tokens.$primary-600};
+
+  accent-color: tokens.$primary-600;
+}
+
+:where(:focus-visible) {
+  outline-color: tokens.$primary-600;
+}
+
+::selection {
+  color: tokens.$primary-900;
+  background: tokens.$primary-100;
 }
 
 body {

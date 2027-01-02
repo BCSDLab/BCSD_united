@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .container {
   display: flex;
@@ -36,7 +37,7 @@
   font-size: 32px;
   font-weight: 500;
   line-height: normal;
-  color: #175c8e;
+  color: tokens.$primary-600;
 
   @include media.media-breakpoint(mobile) {
     display: none;
@@ -75,19 +76,19 @@
     justify-content: center;
     width: 100%;
     height: 48px;
-    border: 0.5px solid #175c8e;
+    border: 0.5px solid tokens.$primary-600;
     border-radius: 8px;
     background: #fff;
     font-size: 15px;
     font-weight: 600;
     line-height: 1.6;
-    color: #175c8e;
+    color: tokens.$primary-600;
     text-decoration: none;
 
     @include media.media-breakpoint(mobile) {
-      border: 0.5px solid #b611f5;
+      border: 0.5px solid tokens.$primary-500;
       border-radius: 16px;
-      color: #b611f5;
+      color: tokens.$primary-500;
     }
   }
 }

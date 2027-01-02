@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
 import { articleQueries } from 'api/articles/queries';
+import ChevronRight from 'assets/svg/common/chevron-right-icon.svg';
 import LoadingSpinner from 'components/feedback/LoadingSpinner';
-import Image from 'components/ui/Image';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
@@ -13,28 +13,24 @@ import styles from './HotArticles.module.scss';
 
 const LINK_LIST = [
   {
-    title: ['코리아텍', '바로가기'],
-    logValue: '코리아텍 바로가기',
+    title: '코리아텍',
+    action: '바로가기',
     url: 'https://www.koreatech.ac.kr/kor',
-    image: 'https://static.koreatech.in/assets/img/banner_koreatech.png',
   },
   {
-    title: ['아우누리', '바로가기'],
-    logValue: '아우누리 바로가기',
+    title: '아우누리',
+    action: '바로가기',
     url: 'https://portal.koreatech.ac.kr/login.jsp?sso=ok',
-    image: 'https://static.koreatech.in/assets/img/banner_awoonori.png',
   },
   {
-    title: ['새로운 서비스', '요청하기'],
-    logValue: '새로운 서비스 요청하기',
+    title: '새로운 서비스',
+    action: '요청하기',
     url: 'https://docs.google.com/forms/d/1VEuxVK9ioVRZN36eb6m0UClyTJwW4lYiKLWcaQw2JzQ/edit',
-    image: 'https://static.koreatech.in/assets/img/banner_add.png',
   },
   {
-    title: ['BCSDLab', '알아보기'],
-    logValue: 'BCSD Lab 알아보기',
+    title: 'BCSD Lab',
+    action: '알아보기',
     url: 'http://bcsdlab.com/',
-    image: 'https://static.koreatech.in/assets/img/banner_bcsd.png',
   },
 ];
 
@@ -85,11 +81,15 @@ export default function HotArticles() {
               logger.actionEventClick({
                 event_name: 'DA2',
                 event_label: 'board__main_notice__external_link__shortcut_entry__click',
-                value: link.logValue,
+                value: `${link.title} ${link.action}`,
               });
             }}
           >
-            <Image className={styles.link__image} src={link.image} alt="alineImg" width={120} height={50} />
+            <span>
+              <strong>{link.title}</strong>
+              {link.action}
+            </span>
+            <ChevronRight width={12} height={12} aria-hidden />
           </a>
         ))}
       </div>

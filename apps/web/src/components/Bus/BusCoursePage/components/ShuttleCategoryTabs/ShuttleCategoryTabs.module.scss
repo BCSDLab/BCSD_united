@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .course-category {
   width: 795px;
@@ -21,7 +22,7 @@
 
     &--selected {
       border-radius: 50px;
-      background: #175c8e;
+      background: tokens.$primary-600;
       color: #fff;
       font-weight: 600;
       line-height: 1.6;
@@ -35,7 +36,7 @@
       box-shadow: inset 0 0 0 1px #e1e1e1;
 
       &--selected {
-        background: #b611f5;
+        background: tokens.$primary-500;
         box-shadow: none;
       }
     }

@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .page {
   margin: 61px auto 0;
@@ -14,7 +15,7 @@
     margin-bottom: 32px;
     font-size: 32px;
     font-weight: 500;
-    color: #175c8e;
+    color: tokens.$primary-600;
 
     @include media.media-breakpoint(mobile) {
       display: none;
@@ -39,8 +40,8 @@
 }
 
 .header {
-  border-top: 3px solid #10477a;
-  border-bottom: 1px solid #10477a;
+  border-top: 3px solid tokens.$primary-700;
+  border-bottom: 1px solid tokens.$primary-700;
   width: 834px;
   height: 100%;
   display: flex;
@@ -94,7 +95,7 @@
 
     @include media.media-breakpoint(mobile) {
       width: 100%;
-      color: #b611f5;
+      color: tokens.$primary-500;
       font-weight: 600;
     }
   }
@@ -103,7 +104,7 @@
     font-size: 24px;
     padding: 0 12px;
     border-radius: 999px;
-    background-color: #175c8e;
+    background-color: tokens.$primary-600;
     white-space: nowrap;
     color: #fff;
 
@@ -154,7 +155,7 @@
   }
 
   &__author {
-    color: #175c8e;
+    color: tokens.$primary-600;
 
     @include media.media-breakpoint(mobile) {
       color: #727272;

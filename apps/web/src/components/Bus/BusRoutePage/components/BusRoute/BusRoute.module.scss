@@ -1,4 +1,5 @@
 @use "utils/scss/media.scss" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .box {
   width: 720px;
@@ -48,7 +49,7 @@
   &__chip {
     width: 48px;
     height: 29px;
-    background-color: #d7e6fb;
+    background-color: tokens.$primary-100;
     border-radius: 4px;
     display: flex;
     justify-content: center;
@@ -67,7 +68,7 @@
     }
 
     &--express {
-      background-color: #d7e6fb;
+      background-color: tokens.$primary-100;
     }
 
     &--shuttle {
@@ -109,7 +110,7 @@
 
 .before-arrive {
   &__text {
-    color: #3a70e2;
+    color: tokens.$primary-600;
     font-family: Pretendard, sans-serif;
     font-size: 18px;
     font-weight: 600;

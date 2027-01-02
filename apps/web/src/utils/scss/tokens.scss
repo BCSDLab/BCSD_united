@@ -1,5 +1,5 @@
 // KOIN 웹 디자인 토큰의 단일 진입점. 색·글자 크기·글자 굵기·모서리 반경은 이 모듈의 이름으로 쓴다.
-// 사용: @use "src/utils/scss/tokens" as tokens;  color: tokens.$blue-500;  font-size: tokens.$font-size-14;
+// 사용: @use "src/utils/scss/tokens" as tokens;  color: tokens.$primary-600;  font-size: tokens.$font-size-14;
 // - order-palette의 이름($primary-*, $neutral-*, $gray-*, $shadow-* 등)은 그대로 전달하므로 tokens.$primary-500처럼 쓴다.
 // - 한 값에는 이름이 하나다. order-palette에 이미 있는 값은 여기에 다시 정의하지 않는다(예: #d9d9d9는 $star-empty).
 // - 값은 코드에서 실제로 쓰는 값 그대로다. 비슷한 값끼리 합치지 않았으므로 단계 번호가 촘촘한 곳이 있다.
@@ -15,9 +15,19 @@ $black-alpha-8: #00000014;
 $black-alpha-15: #00000026;
 
 // primary 추가 단계 (order-palette: 100, 200, 300, 500, 700)
+$primary-25: #fbf7ff;
 $primary-400: #c358fc;
 $primary-550: #9b0dd0;
 $primary-600: #980ac9;
+$primary-800: #600481;
+$primary-900: #44025e;
+
+// 공모전·전자기기 배지와 일반 테두리
+$violet-50: #f0ebff;
+$violet-600: #6336b3;
+$purple-gray-100: #f1eff4;
+$purple-gray-125: #f0eef2;
+$purple-gray-300: #ded9e5;
 
 // blue (기존 KOIN 파랑, 500이 기본색)
 $blue-50: #f1f8ff;

@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .hot-article {
   float: left;
@@ -11,7 +12,7 @@
   &__list {
     color: #252525;
     padding: 16px 17px 6px;
-    border: 1px solid #d2dae2;
+    border: 1px solid tokens.$purple-gray-300;
     margin-bottom: 16px;
     text-align: left;
   }
@@ -36,7 +37,7 @@
   }
 
   &__rank {
-    color: #175c8e;
+    color: tokens.$primary-600;
     width: 20px;
     display: inline-block;
     font-weight: 400;
@@ -62,19 +63,37 @@
 }
 
 .link {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
 
   &__button {
-    width: 48.5%;
-    border: 0;
-    padding: 0;
-    background-color: #fff;
-    cursor: pointer;
-  }
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border: 1px solid tokens.$primary-100;
+    border-radius: 8px;
+    background-color: tokens.$primary-25;
+    color: tokens.$primary-700;
+    text-align: left;
+    font-size: 12px;
+    line-height: 1.4;
 
-  &__image {
-    width: 100%;
+    strong {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    path {
+      stroke: currentcolor;
+    }
+
+    &:hover,
+    &:focus-visible {
+      border-color: tokens.$primary-400;
+      background-color: tokens.$primary-50;
+    }
   }
 }

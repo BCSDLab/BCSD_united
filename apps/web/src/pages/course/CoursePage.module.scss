@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .viewport {
   width: 100vw;
   height: 100vh;
@@ -65,12 +67,12 @@
     border: none;
     padding: 0;
     cursor: pointer;
-    color: #175c8e;
+    color: tokens.$primary-600;
     text-decoration: underline;
     font-size: 13px;
 
     &:hover {
-      color: #0e3d5e;
+      color: tokens.$primary-800;
     }
   }
 }

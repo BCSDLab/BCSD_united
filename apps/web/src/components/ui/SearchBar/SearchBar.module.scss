@@ -15,7 +15,7 @@
   background: tokens.$white;
 
   &:focus-within {
-    outline: 2px solid tokens.$blue-500;
+    outline: 2px solid tokens.$primary-600;
     outline-offset: 2px;
 
     @include media.media-breakpoint(mobile) {

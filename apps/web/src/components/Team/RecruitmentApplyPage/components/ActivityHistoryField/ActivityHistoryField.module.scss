@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .activity {
   display: flex;
@@ -35,18 +36,18 @@
     box-sizing: border-box;
     width: 100%;
     height: 40px;
-    border: 0.5px solid #175c8e;
+    border: 0.5px solid tokens.$primary-600;
     border-radius: 8px;
     background: #fff;
     font-size: 14px;
     line-height: 1.6;
-    color: #175c8e;
+    color: tokens.$primary-600;
     cursor: pointer;
 
     @include media.media-breakpoint(mobile) {
-      border: 0.5px solid #b611f5;
+      border: 0.5px solid tokens.$primary-500;
       border-radius: 16px;
-      color: #b611f5;
+      color: tokens.$primary-500;
     }
   }
 }
@@ -94,17 +95,17 @@
     flex-shrink: 0;
     box-sizing: border-box;
     padding: 2px 8px;
-    border: 0.5px solid #175c8e;
+    border: 0.5px solid tokens.$primary-600;
     border-radius: 16px;
     background: #fff;
     font-size: 10px;
     line-height: 1.6;
-    color: #175c8e;
+    color: tokens.$primary-600;
     cursor: pointer;
 
     @include media.media-breakpoint(mobile) {
-      border: 0.5px solid #b611f5;
-      color: #b611f5;
+      border: 0.5px solid tokens.$primary-500;
+      color: tokens.$primary-500;
     }
   }
 
@@ -173,10 +174,10 @@
 
   &__required {
     margin-left: 2px;
-    color: #175c8e;
+    color: tokens.$primary-600;
 
     @include media.media-breakpoint(mobile) {
-      color: #b611f5;
+      color: tokens.$primary-500;
     }
   }
 
@@ -209,7 +210,7 @@
     }
 
     &:focus {
-      border-color: #175c8e;
+      border-color: tokens.$primary-600;
     }
 
     &:disabled {
@@ -221,7 +222,7 @@
       border-radius: 16px;
 
       &:focus {
-        border-color: #b611f5;
+        border-color: tokens.$primary-500;
       }
     }
   }
@@ -267,7 +268,7 @@
     outline: none;
 
     &:focus {
-      border-color: #175c8e;
+      border-color: tokens.$primary-600;
     }
 
     &:disabled {
@@ -280,7 +281,7 @@
       border-radius: 16px;
 
       &:focus {
-        border-color: #b611f5;
+        border-color: tokens.$primary-500;
       }
     }
   }
@@ -334,21 +335,21 @@
     width: 8px;
     height: 8px;
     border-radius: 100px;
-    background: #175c8e;
+    background: tokens.$primary-600;
     content: "";
     transform: translate(-50%, -50%);
 
     @include media.media-breakpoint(mobile) {
-      background: #b611f5;
+      background: tokens.$primary-500;
     }
   }
 
   &__checkboxInput:focus-visible ~ &__radioIcon::before {
-    outline: 2px solid #175c8e;
+    outline: 2px solid tokens.$primary-600;
     outline-offset: 2px;
 
     @include media.media-breakpoint(mobile) {
-      outline-color: #b611f5;
+      outline-color: tokens.$primary-500;
     }
   }
 
@@ -373,14 +374,14 @@
     }
 
     &:focus {
-      border-color: #175c8e;
+      border-color: tokens.$primary-600;
     }
 
     @include media.media-breakpoint(mobile) {
       border-radius: 16px;
 
       &:focus {
-        border-color: #b611f5;
+        border-color: tokens.$primary-500;
       }
     }
   }
@@ -391,7 +392,7 @@
     height: 35px;
     border: none;
     border-radius: 8px;
-    background: #175c8e;
+    background: tokens.$primary-600;
     font-size: 14px;
     line-height: 1.6;
     color: #fff;
@@ -399,7 +400,7 @@
 
     @include media.media-breakpoint(mobile) {
       border-radius: 16px;
-      background: #b611f5;
+      background: tokens.$primary-500;
     }
   }
 }

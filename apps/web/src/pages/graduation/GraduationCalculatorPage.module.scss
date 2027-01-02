@@ -1,4 +1,5 @@
 @use "utils/scss/media.scss" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .page {
   background-color: #f5f5f5;
@@ -28,7 +29,7 @@
     align-items: center;
     width: 40px;
     height: 40px;
-    fill: #175c8e;
+    fill: tokens.$primary-600;
   }
 
   &__title {
@@ -37,7 +38,7 @@
     align-items: center;
     font-size: 32px;
     font-weight: 500;
-    color: #175c8e;
+    color: tokens.$primary-600;
     padding: 0 12px 0 6px;
   }
 
@@ -111,7 +112,7 @@
   background: #fff;
 
   h2 {
-    color: #175c8e;
+    color: tokens.$primary-600;
     font-size: 20px;
     font-weight: 600;
   }
@@ -123,9 +124,9 @@
   button {
     min-height: 44px;
     padding: 8px 16px;
-    border: 1px solid #175c8e;
+    border: 1px solid tokens.$primary-600;
     border-radius: 4px;
-    color: #175c8e;
+    color: tokens.$primary-600;
 
     &:disabled {
       opacity: 0.5;
@@ -155,7 +156,7 @@
 
     button {
       color: #fff;
-      background: #175c8e;
+      background: tokens.$primary-600;
     }
   }
 }
@@ -195,7 +196,7 @@
       line-height: normal;
 
       &--link {
-        color: #3b82f6;
+        color: tokens.$primary-600;
       }
     }
   }

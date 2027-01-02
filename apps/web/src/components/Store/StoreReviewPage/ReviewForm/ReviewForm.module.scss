@@ -1,3 +1,5 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .form {
   width: 1131px;
   margin: 63px auto 0;
@@ -44,7 +46,7 @@
 
     &--active {
       color: #fff;
-      background-color: #175c8e;
+      background-color: tokens.$primary-600;
     }
   }
 }

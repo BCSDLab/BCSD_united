@@ -1,4 +1,5 @@
 @use "utils/scss/media.scss" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 @mixin modal-button-base {
   border: 0;
@@ -73,7 +74,7 @@
       width: 100%;
       height: 50px;
       border-radius: 4px;
-      background: #175c8e;
+      background: tokens.$primary-600;
       color: #fff;
       font-size: 16px;
       font-weight: 500;
@@ -123,7 +124,7 @@
         flex: 1;
         height: 44px;
         border-radius: 8px;
-        background: #b611f5;
+        background: tokens.$primary-500;
         font-size: 15px;
       }
 

@@ -1,4 +1,5 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .container {
   margin: 0 auto;
@@ -88,7 +89,7 @@
 .icon-wrapper {
   align-items: center;
   border-radius: 8px;
-  background: #f1f8ff;
+  background: tokens.$primary-25;
   display: flex;
   flex-shrink: 0;
   justify-content: center;
@@ -106,7 +107,7 @@
 }
 
 .icon-fallback {
-  color: #072552;
+  color: tokens.$primary-900;
   font-family: Pretendard, sans-serif;
   font-size: 18px;
   font-style: normal;
@@ -146,7 +147,7 @@
   background: #eee;
 
   & > th {
-    color: #072552;
+    color: tokens.$primary-900;
     font-family: Pretendard, sans-serif;
     font-size: 14px;
     font-style: normal;
@@ -165,7 +166,7 @@
 }
 
 .table-body__td {
-  color: #072552;
+  color: tokens.$primary-900;
   font-family: Pretendard, sans-serif;
   font-size: 14px;
   font-style: normal;
@@ -176,7 +177,7 @@
 }
 
 .closed {
-  color: #4590bb;
+  color: tokens.$primary-600;
 }
 
 .info-cafeteria {
@@ -192,7 +193,7 @@
 }
 
 .info-description {
-  color: #041a44;
+  color: tokens.$primary-900;
   font-family: Pretendard, sans-serif;
   font-size: 16px;
   font-style: normal;

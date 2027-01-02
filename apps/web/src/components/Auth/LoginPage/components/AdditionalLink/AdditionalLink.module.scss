@@ -1,7 +1,8 @@
 @use "src/utils/scss/media" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 .help {
-  border-top: 1px #d2dae2 solid;
+  border-top: 1px tokens.$purple-gray-300 solid;
   width: 100%;
   height: 43px;
   padding-top: 18px;
@@ -40,7 +41,7 @@
     }
 
     & + & {
-      border-left: 1px #d2dae2 solid;
+      border-left: 1px tokens.$purple-gray-300 solid;
     }
   }
 }

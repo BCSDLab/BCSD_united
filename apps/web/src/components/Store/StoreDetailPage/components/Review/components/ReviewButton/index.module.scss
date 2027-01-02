@@ -1,16 +1,18 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .container {
   width: 30%;
   height: 5vh;
   border-radius: 0.25em;
-  border: 1px solid #10477a;
-  color: #10477a;
+  border: 1px solid tokens.$primary-700;
+  color: tokens.$primary-700;
   background: white;
   transition:
     transform 0.2s,
     background-color 0.3s;
 
   &:active {
-    background-color: #10477a;
+    background-color: tokens.$primary-700;
     color: white;
     transform: scale(0.985);
     transition:

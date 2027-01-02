@@ -1,9 +1,10 @@
 @use "utils/scss/media.scss" as media;
+@use "src/utils/scss/tokens" as tokens;
 
 // PC는 웹 컴포넌트, 모바일은 앱 컴포넌트를 따른다. 두 디자인은 색과 크기가 다르다.
 // 터치 기기는 탭한 뒤에도 :hover가 남으므로, hover 효과는 마우스를 올릴 수 있는 기기에서만 준다.
-$web-color: #175c8e;
-$app-color: #b611f5;
+$web-color: tokens.$primary-600;
+$app-color: tokens.$primary-500;
 $app-hover-background: rgb(156 69 187 / 20%);
 
 .button {
@@ -32,7 +33,7 @@ $app-hover-background: rgb(156 69 187 / 20%);
 
   &--content {
     padding: 8px 12px;
-    border: 1px solid #4590bb;
+    border: 1px solid tokens.$primary-400;
     border-radius: 9999px;
     background: #fff;
     font-size: 18px;
@@ -41,7 +42,7 @@ $app-hover-background: rgb(156 69 187 / 20%);
     @media (hover: hover) {
       &:hover:not([aria-disabled="true"]) {
         border-color: $web-color;
-        background: rgb(69 144 187 / 20%);
+        background: tokens.$primary-50;
       }
     }
 

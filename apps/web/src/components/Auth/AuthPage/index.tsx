@@ -1,8 +1,8 @@
 import { Link, useLocation, useRouter } from '@tanstack/react-router';
 
 import ChevronLeftIcon from 'assets/svg/Login/chevron-left.svg';
-import Logo from 'assets/svg/Login/logo.svg';
 import MobileLogo from 'assets/svg/Login/mobile-logo.svg';
+import KoinLogo from 'components/ui/KoinLogo';
 import ROUTES from 'static/routes';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 
@@ -28,11 +28,7 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
       <div className={styles.template__content}>
         {routeLocation.pathname === ROUTES.Auth() && (
           <Link className={styles.template__logo} to={ROUTES.Main()}>
-            {!isMobile ? (
-              <Logo className={styles.template__image} width={107} height={60} aria-label="main logo" />
-            ) : (
-              <MobileLogo className={styles.template__image} width={117} height={111} aria-label="main logo" />
-            )}
+            {isMobile ? <MobileLogo width={105} height={111} aria-label="KOIN" /> : <KoinLogo />}
           </Link>
         )}
         {children}

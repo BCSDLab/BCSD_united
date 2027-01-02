@@ -1,7 +1,9 @@
+@use "src/utils/scss/tokens" as tokens;
+
 .badge {
   &.badge--electronics {
-    background-color: #e4f2ff !important;
-    color: #3a70e2 !important;
+    background-color: tokens.$violet-50 !important;
+    color: tokens.$violet-600 !important;
   }
 
   &.badge--card {
@@ -10,8 +12,8 @@
   }
 
   &.badge--wallet {
-    background-color: #ead3fe !important;
-    color: #980ac9 !important;
+    background-color: tokens.$primary-100 !important;
+    color: tokens.$primary-600 !important;
   }
 
   &.badge--id {
