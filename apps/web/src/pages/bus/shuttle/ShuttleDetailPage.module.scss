@@ -1,6 +1,12 @@
 @use "src/utils/scss/media" as media;
 @use "src/utils/scss/tokens" as tokens;
 
+.route-list {
+  color: #175c8e;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 .time-table-wrapper {
   width: 795px;
   border: 1px solid #eee;

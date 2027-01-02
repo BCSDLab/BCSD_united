@@ -1,20 +1,28 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { cn } from '@bcsdlab/utils';
 import { useQuery } from '@tanstack/react-query';
-import { createFileRoute, useNavigate, useSearch, useParams } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate, useSearch, useParams } from '@tanstack/react-router';
 
 import { busQueries } from 'api/bus/queries';
 import BusIcon from 'assets/svg/Bus/bus-icon-32x32.svg';
 import BusCoursePage from 'components/Bus/BusCoursePage';
 import { ShuttleCategoryTabs } from 'components/Bus/BusCoursePage/components/ShuttleCategoryTabs';
+import {
+  LAST_SHUTTLE_ROUTE,
+  LAST_TIMETABLE_TAB,
+  lastShuttleSelection,
+  RECENT_ROUTE_LABEL,
+} from 'components/Bus/BusCoursePage/recentTimetable';
 import ShuttleDetailMobile from 'components/Bus/ShuttleDetailMobile';
 import Layout from 'components/layout';
 import MobilePageHeader from 'components/layout/MobilePageHeader';
+import Tooltip from 'components/ui/Tooltip';
 import { SHUTTLE_ROUTE_TYPE_CLASS } from 'static/bus';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useMediaQuery from 'utils/hooks/layout/useMediaQuery';
 import useServerMessage from 'utils/language/useServerMessage';
+import { isomorphicLocalStorage } from 'utils/ts/env';
 
 import styles from 'pages/bus/shuttle/ShuttleDetailPage.module.scss';
 
@@ -33,11 +41,13 @@ function ShuttleDetailPage() {
   const { routeId } = routeQuery;
 
   const shuttleTimetableId = routeId ? asString(routeId) : null;
-  const { data: shuttleTimetableDetail } = useQuery({
+  const { data: shuttleTimetableDetail, isError } = useQuery({
     ...busQueries.shuttleTimetableDetail(shuttleTimetableId),
     staleTime: 1000 * 60 * 10,
   });
 
+  const [previous] = useState(lastShuttleSelection);
+  const isPrevious = previous.routeId === shuttleTimetableId;
   const [selectedDetail, setSelectedDetail] = useState<string | null>(null);
 
   const categoryFromURL = routeQuery.category;
@@ -46,16 +56,44 @@ function ShuttleDetailPage() {
   const isMobile = useMediaQuery();
   const logger = useLogger();
 
+  const preferred = selectedDetail ?? (isPrevious ? previous.direction : undefined);
+  const directions = shuttleTimetableDetail?.route_info;
+  const selectedName = directions?.find(({ name }) => name === preferred)?.name ?? directions?.[0]?.name ?? '';
+
+  useEffect(() => {
+    if (!shuttleTimetableDetail || shuttleTimetableDetail.id !== shuttleTimetableId) return;
+    isomorphicLocalStorage.setItem(LAST_TIMETABLE_TAB, 'shuttle');
+    isomorphicLocalStorage.setJSONItem(LAST_SHUTTLE_ROUTE, {
+      routeId: shuttleTimetableId,
+      category,
+      direction: selectedName,
+    });
+  }, [category, selectedName, shuttleTimetableDetail, shuttleTimetableId]);
+
+  const listLink = (
+    <Link className={styles['route-list']} to={ROUTES.BusCourseShuttle()} search={{ category }} replace>
+      노선 목록
+    </Link>
+  );
   const header = (
-    <MobilePageHeader title={shuttleTimetableDetail ? `${shuttleTimetableDetail.route_name} 시간표` : '버스 시간표'} />
+    <MobilePageHeader
+      title={shuttleTimetableDetail ? `${shuttleTimetableDetail.route_name} 시간표` : '버스 시간표'}
+      rightAction={listLink}
+    />
   );
 
+  if (isError && !shuttleTimetableDetail) return <BusCoursePage>시간표를 불러오지 못했어요. {listLink}</BusCoursePage>;
   if (!shuttleTimetableDetail) return header;
 
   const routeTypeClass = styles[SHUTTLE_ROUTE_TYPE_CLASS[shuttleTimetableDetail.route_type]];
   const rowLength = shuttleTimetableDetail.node_info.length + 1;
-  const fallbackName = shuttleTimetableDetail.route_info[0]?.name ?? '';
-  const selectedName = selectedDetail ?? fallbackName;
+  const routeBadge = (
+    <Tooltip open={isPrevious} arrow="left" content={RECENT_ROUTE_LABEL}>
+      <span className={`${styles['bus-type']} ${routeTypeClass ?? ''}`}>
+        {message('shuttle.type', shuttleTimetableDetail.route_type)}
+      </span>
+    </Tooltip>
+  );
 
   if (isMobile) {
     return (
@@ -63,6 +101,7 @@ function ShuttleDetailPage() {
         {header}
         <ShuttleDetailMobile
           timetable={shuttleTimetableDetail}
+          isPrevious={isPrevious}
           selectedName={selectedName}
           onSelect={(name) => {
             setSelectedDetail(name);
@@ -93,9 +132,7 @@ function ShuttleDetailPage() {
           <div className={styles['time-table-title']}>
             <div className={styles['bus-icon']}>
               <BusIcon />
-              <div className={`${styles['bus-type']} ${routeTypeClass ?? ''}`}>
-                {message('shuttle.type', shuttleTimetableDetail.route_type)}
-              </div>
+              {routeBadge}
             </div>
             <div className={styles.header__title}>{shuttleTimetableDetail.route_name} 시간표</div>
             {shuttleTimetableDetail.sub_name && (
@@ -106,6 +143,7 @@ function ShuttleDetailPage() {
                 <button
                   key={name}
                   type="button"
+                  aria-pressed={selectedName === name}
                   className={cn({
                     [styles.detail__button]: true,
                     [styles['detail__button--selected']]: selectedName === name,
@@ -170,9 +208,7 @@ function ShuttleDetailPage() {
           <div className={styles['time-table-title']}>
             <div className={styles['bus-icon']}>
               <BusIcon />
-              <div className={`${styles['bus-type']} ${routeTypeClass ?? ''}`}>
-                {message('shuttle.type', shuttleTimetableDetail.route_type)}
-              </div>
+              {routeBadge}
             </div>
             <div className={styles.header__title}>{shuttleTimetableDetail.route_name} 시간표</div>
             {shuttleTimetableDetail.sub_name && (
@@ -217,7 +253,8 @@ export const Route = createFileRoute('/bus/shuttle/$routeId/')({
 });
 
 function RouteComponent() {
-  const page = <ShuttleDetailPage />;
+  const { routeId } = Route.useParams();
+  const page = <ShuttleDetailPage key={routeId} />;
 
   return <Layout mobileHeader="page">{page}</Layout>;
 }

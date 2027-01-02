@@ -62,6 +62,11 @@ test('인라인 HTML은 외부 본문 URL로 취급하지 않고 이미지를 �
   );
 });
 
+test('철회한 문구는 원문과 번역 모두 취소선을 유지한다', () => {
+  const html = '<strike>신청하세요</strike><s>지원 기간</s><del>Apply now</del>';
+  assert.equal(sanitizeHtml(html), html);
+});
+
 test('본문 조회는 허용된 정적 출처와 경로만 접근한다', async (t) => {
   const fetchMock = t.mock.method(globalThis, 'fetch', () => {
     throw new Error('Unexpected fetch');

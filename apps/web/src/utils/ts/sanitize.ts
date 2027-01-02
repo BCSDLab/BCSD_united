@@ -33,6 +33,7 @@ const ALLOWED_TAGS = [
   'strong',
   'em',
   'del',
+  's',
   'strike',
   'h1',
   'h2',

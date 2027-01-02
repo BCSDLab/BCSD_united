@@ -85,6 +85,14 @@ $accent-mobile: tokens.$primary-500;
     list-style: none;
   }
 
+  &__explanation {
+    margin: 8px 0 0;
+    color: #616161;
+    font-size: 13px;
+    line-height: 1.6;
+    word-break: keep-all;
+  }
+
   &__message {
     margin: 0;
     padding: 16px 0;

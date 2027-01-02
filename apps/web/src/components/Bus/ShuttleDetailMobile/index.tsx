@@ -2,6 +2,8 @@ import { cn } from '@bcsdlab/utils';
 
 import type { ShuttleTimetableDetailInfoResponse } from 'api/bus/entity';
 import InformationIcon from 'assets/svg/Bus/info-gray.svg';
+import { RECENT_ROUTE_LABEL } from 'components/Bus/BusCoursePage/recentTimetable';
+import Tooltip from 'components/ui/Tooltip';
 import { BUS_FEEDBACK_FORM, SHUTTLE_ROUTE_TYPE_CLASS } from 'static/bus';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useServerMessage from 'utils/language/useServerMessage';
@@ -10,11 +12,17 @@ import styles from './ShuttleDetailMobile.module.scss';
 
 interface ShuttleDetailMobileProps {
   timetable: ShuttleTimetableDetailInfoResponse;
+  isPrevious: boolean;
   selectedName: string;
   onSelect: (name: string) => void;
 }
 
-export default function ShuttleDetailMobile({ timetable, selectedName, onSelect }: ShuttleDetailMobileProps) {
+export default function ShuttleDetailMobile({
+  timetable,
+  isPrevious,
+  selectedName,
+  onSelect,
+}: ShuttleDetailMobileProps) {
   const message = useServerMessage();
   const logger = useLogger();
   const isMultiple = timetable.route_info.length > 2;
@@ -30,9 +38,11 @@ export default function ShuttleDetailMobile({ timetable, selectedName, onSelect 
           [styles['detail__heading--divided']]: !showDirections,
         })}
       >
-        <span className={`${styles['bus-type']} ${routeTypeClass ?? ''}`}>
-          {message('shuttle.type', timetable.route_type)}
-        </span>
+        <Tooltip open={isPrevious} arrow="left" content={RECENT_ROUTE_LABEL}>
+          <span className={`${styles['bus-type']} ${routeTypeClass ?? ''}`}>
+            {message('shuttle.type', timetable.route_type)}
+          </span>
+        </Tooltip>
         <h2 className={styles.detail__title}>{timetable.route_name} 시간표</h2>
         {timetable.sub_name && <p className={styles.detail__subtitle}>{timetable.sub_name}</p>}
       </div>

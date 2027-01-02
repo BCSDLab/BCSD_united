@@ -1,9 +1,7 @@
-import { noticeBodyVersion } from '@koin/notice-source';
-import { parse, type DefaultTreeAdapterMap } from 'parse5';
+import { noticeSource } from '@koin/notice-source';
 import type { ArticleAiSummaryDto, SummarySource } from '@api/domains/community/summary';
 import { summaryItems } from './contract';
 import { portalPostNumber } from './portal';
-import { posterUrl } from './poster';
 
 export type Notice = {
   id: number;
@@ -126,94 +124,6 @@ export async function listNotices(
   return { notices, hasMore: page < result.total_page };
 }
 
-type HtmlNode = DefaultTreeAdapterMap['node'];
-const ignored: Record<string, true> = {
-  head: true,
-  script: true,
-  style: true,
-  template: true,
-  noscript: true,
-  nav: true,
-  header: true,
-  footer: true,
-  aside: true,
-  form: true,
-  iframe: true,
-  object: true,
-  svg: true,
-};
-const blocks: Record<string, true> = {
-  address: true,
-  article: true,
-  blockquote: true,
-  br: true,
-  dd: true,
-  div: true,
-  dl: true,
-  dt: true,
-  h1: true,
-  h2: true,
-  h3: true,
-  h4: true,
-  h5: true,
-  h6: true,
-  hr: true,
-  li: true,
-  main: true,
-  ol: true,
-  p: true,
-  pre: true,
-  section: true,
-  table: true,
-  tbody: true,
-  td: true,
-  th: true,
-  tr: true,
-  ul: true,
-};
-
-function noticeBody(html: string) {
-  const document = parse(html);
-  let region: HtmlNode | undefined;
-  let body: HtmlNode | undefined;
-  const find = (node: HtmlNode): void => {
-    if ('tagName' in node) {
-      if (node.tagName === 'body') body = node;
-      if (node.attrs.some((attr) => attr.name === 'class' && attr.value.split(/\s+/).includes('bc-s-post-ctnt-area')))
-        region ??= node;
-    }
-    if ('childNodes' in node) for (const child of node.childNodes) find(child);
-  };
-  find(document);
-  const parts: string[] = [];
-  const images = new Set<string>();
-  const walk = (node: HtmlNode): void => {
-    if (node.nodeName === '#text' && 'value' in node) {
-      parts.push(node.value);
-      return;
-    }
-    if ('tagName' in node && ignored[node.tagName]) return;
-    if ('tagName' in node && node.tagName === 'img') {
-      const url = posterUrl(node.attrs.find((attr) => attr.name === 'src')?.value ?? '');
-      if (url) images.add(url);
-      return;
-    }
-    const block = 'tagName' in node && !!blocks[node.tagName];
-    if (block) parts.push(' ');
-    if ('childNodes' in node) for (const child of node.childNodes) walk(child);
-    if (block) parts.push(' ');
-  };
-  walk(region ?? body ?? document);
-  const text = parts
-    .join('')
-    .normalize('NFC')
-    .replace(/[\s\u00a0]+/gu, ' ')
-    .trim();
-  // Don't send decorative images alongside a normal text notice.
-  const posterOnly = !text || (text.length <= 120 && /첨부|붙임|파일|문서|이미지/.test(text));
-  return { text, posters: posterOnly ? [...images] : [] };
-}
-
 function contentUrl(content: string): string | null {
   const value = content.trim();
   if (!/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(value) || /\s/.test(value)) return null;
@@ -267,11 +177,8 @@ export async function readNoticeSource(
   let content = result.content;
   const url = contentUrl(content);
   if (url) content = await boundedText(url, read, 'content');
-  const { text: cleaned, posters } = noticeBody(content);
   const title = result.title.normalize('NFC').trim();
-  const fingerprintInput = [title, cleaned, ...posters].join('\n');
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fingerprintInput));
-  const fingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const { text: cleaned, posters, fingerprint, bodyVersion, struckOnly } = await noticeSource(title, content);
   const contentText = cleaned.slice(0, MAX_SOURCE_CHARS);
   const existing = summaryItems.safeParse(
     record(result.ai_summary) && result.ai_summary.status === 'SUCCESS' ? result.ai_summary.items : [],
@@ -279,7 +186,8 @@ export async function readNoticeSource(
   return {
     html: content,
     posters,
-    bodyVersion: await noticeBodyVersion(content),
+    struckOnly,
+    bodyVersion,
     portalNum: portalPostNumber(notice.boardId, result.url),
     version:
       typeof result.translation_source_version === 'string' && /^[a-f0-9]{64}$/.test(result.translation_source_version)

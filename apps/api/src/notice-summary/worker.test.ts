@@ -673,6 +673,79 @@ test('public image-only notices use measured transcription for both the Korean s
   assert.equal(sqlite.prepare('SELECT sum(total_tokens) AS n FROM notice_ai_usage').get()!.n, 360);
 });
 
+test('a closed notice replaces cached and upstream invitations, then reuses the corrected result', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const title = '[마감] 교육 신청';
+  const notice = { ...item(42), title };
+  const existing = [{ icon: 'x', text: '교육을 신청해 주세요.' }];
+  const load = async () => ({ ...(await source()), title, existing });
+  const { fingerprint, version, bodyVersion } = await load();
+  await sync(db, [notice], now, 0);
+  sqlite
+    .prepare(`UPDATE notice_summaries SET status='SUCCESS',source_fingerprint=?,summary_json=?`)
+    .run(fingerprint, JSON.stringify(existing));
+  sqlite
+    .prepare(
+      `UPDATE notice_translations SET status='SUCCESS',title_en='Closed',source_version=?,body_version=?,source_fingerprint=?`,
+    )
+    .run(version, bodyVersion, fingerprint);
+  const corrected = await executeOne(
+    db,
+    null,
+    async (prompt, record) => {
+      record(usage);
+      if (prompt.user.includes('texts'))
+        return JSON.stringify(['Registration is closed.', 'Please register for the course.']);
+      return JSON.stringify({ items: [{ icon_key: 'NOTICE', text: '교육 신청이 마감되었습니다.' }] });
+    },
+    load,
+  );
+  assert.equal(corrected.status, 'SUCCESS');
+  const stored = sqlite.prepare('SELECT summary_json FROM notice_summaries WHERE article_id=42').get()!;
+  assert.equal(JSON.parse(String(stored.summary_json))[0].text, '교육 신청이 마감되었습니다.');
+  await sync(db, [notice], now + 1, 42, true);
+  const verified = await executeOne(db, '2026-12', async () => assert.fail('corrected notice billed twice'), load);
+  assert.equal(verified.status, 'SUCCESS');
+});
+
+test('a previously skipped full strike can publish the title status without replaying cancelled instructions', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const title = '(마감) 교육 모집';
+  const notice = { ...item(42), title };
+  const snapshot = await source();
+  await sync(db, [notice], now, 0);
+  sqlite.prepare(`UPDATE notice_summaries SET status='SKIPPED',source_fingerprint=?`).run(snapshot.fingerprint);
+  sqlite
+    .prepare(`UPDATE notice_translations SET status='SUCCESS',title_en='Recruiting',body_version=?,source_version=?`)
+    .run(snapshot.bodyVersion, snapshot.version);
+  const result = await executeOne(
+    db,
+    null,
+    async (prompt, record) => {
+      record(usage);
+      if (prompt.user.includes('texts'))
+        return JSON.stringify(['Training applications closed', 'Applications have closed.', 'Apply now.']);
+      assert.doesNotMatch(prompt.user, /지금 신청/);
+      return JSON.stringify({ items: [{ icon_key: 'NOTICE', text: '교육 모집이 마감되었습니다.' }] });
+    },
+    async () => ({
+      ...snapshot,
+      title,
+      contentText: '',
+      html: '<p><strike>지금 신청하세요.</strike></p>',
+      struckOnly: true,
+      existing: [{ icon: 'x', text: '지금 신청하세요.' }],
+    }),
+  );
+  assert.equal(result.status, 'SUCCESS');
+  assert.equal(result.summary, 'SUCCESS');
+  const row = sqlite
+    .prepare('SELECT s.summary_json,t.content_en FROM notice_summaries s JOIN notice_translations t USING(article_id)')
+    .get()!;
+  assert.match(String(row.summary_json), /교육 모집이 마감되었습니다/);
+  assert.equal(row.content_en, '<p><del>Apply now.</del></p>');
+});
+
 test('a real upstream summary is reused; a missing version never publishes an unpinned translation', async (t) => {
   const { db, sqlite } = fixture(t);
   await sync(db, [item(42)], now, 0);
@@ -892,6 +965,45 @@ test('the live window keeps every citation from the last published date across a
       .map((row) => row.day),
     ['2026-12-30', '2026-12-31'],
   );
+});
+
+test('backfill keeps a published citation through formatting changes but not a changed registration link', async (t) => {
+  const { db, sqlite, report, notices } = await dailyFixture(t);
+  await publishDaily(db, report, async (_prompt, record) => {
+    record(usage);
+    return JSON.stringify(story);
+  });
+  sqlite
+    .prepare(`UPDATE notice_translations SET content_en=?,source_version=?`)
+    .run('<p><a href="https://school.test/enroll">Enroll</a></p>', 'e'.repeat(64));
+  await sync(db, notices.slice(0, 2), now + 1, 5, true);
+  for (let i = 0; i < 2; i++) {
+    const result = await executeOne(
+      db,
+      '2026-12',
+      async (_prompt, record) => {
+        record(usage);
+        return JSON.stringify(['Course registration notice.', 'Enroll']);
+      },
+      async ({ id }) => ({
+        ...(await source()),
+        articleId: id,
+        title: notices[id - 1]!.title,
+        bodyVersion: 'c'.repeat(64),
+        portalNum: 100 + id,
+        html: `<p><a href="https://school.test/${id === 1 ? 'enroll' : 'changed'}">등록</a></p>`,
+      }),
+    );
+    assert.equal(result.status, 'SUCCESS');
+    assert.equal(result.summary, 'CACHED');
+  }
+  const edition = sqlite.prepare('SELECT title,source_key FROM notice_daily').get()!;
+  assert.equal(edition.title, story.title);
+  const pins = JSON.parse(String(edition.source_key));
+  assert.equal(pins[0].version, 'c'.repeat(64));
+  assert.equal(pins[1].version, 'b'.repeat(64));
+  assert.equal(pins[2].version, 'b'.repeat(64));
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM notice_daily_runs').get()!.n, 1);
 });
 
 test('with no new edition, a same-title correction to a retained citation invalidates the old body', async (t) => {

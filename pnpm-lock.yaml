@@ -606,7 +606,11 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
-  packages/notice-source: {}
+  packages/notice-source:
+    dependencies:
+      parse5:
+        specifier: ^8.1.1
+        version: 8.1.1
 
   packages/telemetry:
     dependencies:

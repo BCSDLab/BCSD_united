@@ -160,6 +160,79 @@ test('worker refines too many candidates then corrects remaining invalid values'
   assert.equal(generated.skipped, null);
 });
 
+test('a closed title overrides an old application window even after partial validation and correction', async () => {
+  const closed = { ...source, title: '(마감) 장학금 신청 안내' };
+  const replies = [
+    result('접수는 5월 21일에 마감되었습니다.', '재학생은 5월 20일까지 신청해야 합니다.'),
+    result('장학금 신청은 마감되었습니다.', '10명을 선발합니다.'),
+  ];
+  const generated = await generateSummary(closed, 1, async () => replies.shift()!);
+  assert.match(generated.lines[0]!, /신청은 마감되었습니다/);
+  assert.doesNotMatch(generated.lines.join(' '), /신청해야/);
+  await assert.rejects(
+    generateSummary({ ...source, title: '장학금 신청 안내 [마감]' }, 1, async () =>
+      result('신청은 마감되었습니다.', '5월 20일까지 신청할 수 있습니다.'),
+    ),
+    SummaryValidationError,
+  );
+  const pending = await generateSummary({ ...source, title: '장학금 신청 (마감 예정)' }, 1, async () =>
+    result('재학생은 5월 20일까지 신청할 수 있습니다.'),
+  );
+  assert.match(pending.lines[0]!, /신청할 수 있습니다/);
+  const followUp = await generateSummary(closed, 1, async () =>
+    result(
+      '장학금 신청은 마감되었습니다.',
+      '선발 결과에 이의를 신청할 수 있습니다.',
+      '선발자는 오리엔테이션을 신청해야 합니다.',
+    ),
+  );
+  assert.equal(followUp.lines.length, 3);
+  const appeal = await generateSummary(closed, 1, async () =>
+    result('장학금 신청은 마감되었습니다.', '이의신청을 할 수 있습니다.'),
+  );
+  assert.deepEqual(
+    appeal.lines.map((line) => line.replace(/^\p{So}\s*/u, '')),
+    ['장학금 신청은 마감되었습니다.', '이의신청을 할 수 있습니다.'],
+  );
+});
+
+test('a struck-out recruitment cannot carry the old invitation forward from the title', async () => {
+  const replies = [
+    result('교육 신청이 마감되었습니다. 재학생도 참여할 수 있습니다.'),
+    result('교육 신청이 마감되었습니다.'),
+  ];
+  const summarized = await generateSummary(
+    { ...source, title: '(마감) 교육 모집! 재학생 참여 가능!', contentText: '', struckOnly: true },
+    1,
+    async () => replies.shift()!,
+  );
+  assert.match(summarized.lines[0]!, /교육 신청이 마감되었습니다\.$/);
+  await assert.rejects(
+    generateSummary(
+      { ...source, title: '(마감) 교육 모집! 재학생 참여 가능!', contentText: '', struckOnly: true },
+      1,
+      async () => result('재학생이 참여할 수 있는 교육 신청이 마감되었습니다.'),
+    ),
+    SummaryValidationError,
+  );
+});
+
+test('struck text alone never implies completion and a confirmed status cannot be cached as an empty result', async () => {
+  const inactive = { ...source, contentText: '', struckOnly: true };
+  const empty = await generateSummary(inactive, 1, async () => assert.fail('no verified status'));
+  assert.ok(empty.skipped);
+  for (const text of ['점검은 완료 예정입니다.', '점검은 아직 완료되지 않았습니다.']) {
+    await assert.rejects(
+      generateSummary({ ...inactive, title: '점검 공지(완료)' }, 1, async () => result(text)),
+      SummaryValidationError,
+    );
+  }
+  await assert.rejects(
+    generateSummary({ ...inactive, title: '점검 공지(완료)' }, 1, async () => result()),
+    SummaryValidationError,
+  );
+});
+
 test('worker keeps initial valid lines when correction loses all valid information', async () => {
   const replies = [result('재학생은 5월 20일까지 신청합니다.', '신청은 5월 21일까지입니다.'), result()];
   const generated = await generateSummary(source, 1, async () => replies.shift()!);

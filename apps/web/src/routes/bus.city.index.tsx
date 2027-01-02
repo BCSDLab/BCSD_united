@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cn } from '@bcsdlab/utils';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
+import { createServerFn } from '@tanstack/react-start';
 import dayjs from 'dayjs';
 
 import type { DirectionType } from 'api/bus/entity';
@@ -11,9 +12,22 @@ import CityArrivalHistory from 'components/Bus/BusCoursePage/components/CityArri
 import Template from 'components/Bus/BusCoursePage/components/ExternalTemplate';
 import InfoFooter from 'components/Bus/BusCoursePage/components/InfoFooter';
 import useBusPrefetch from 'components/Bus/BusCoursePage/hooks/useBusPrefetch';
-import Layout from 'components/layout';
-import { CITY_COURSES, CITY_COURSES_MAP } from 'static/bus';
+import {
+  type CitySelection,
+  LAST_CITY_ROUTE,
+  lastCityRoute,
+  RECENT_ROUTE_LABEL,
+} from 'components/Bus/BusCoursePage/recentTimetable';
+import { SSRLayout } from 'components/layout';
+import Tooltip from 'components/ui/Tooltip';
+import { CITY_COURSES, CITY_COURSES_MAP, DEFAULT_CITY_BUS_NUMBER } from 'static/bus';
 import useLogger from 'utils/hooks/analytics/useLogger';
+import useMount from 'utils/hooks/state/useMount';
+import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
+import { createPageLoader, definePageLoad } from 'utils/ssr/pageLoader';
+import { useServerNow } from 'utils/ssr/useServerNow';
+import { kstDayOfWeek } from 'utils/ts/calendar';
+import { isomorphicLocalStorage } from 'utils/ts/env';
 
 import styles from 'pages/bus/city/CityBusTimetable.module.scss';
 
@@ -30,11 +44,31 @@ const cityBusDirections: CityDirectionOption[] = [
   { label: '병천방면', value: 'to' },
 ];
 
+const routeOptions = CITY_COURSES.filter((course) => course.direction_type === 'from');
+const tooltipArrows = ['bottom-left', 'bottom', 'bottom-right'] as const;
+
 const getHours = (time: string) => parseInt(time.split(':')[0], 10);
+const DEFAULT_CITY_SELECTION: CitySelection = {
+  busNumber: DEFAULT_CITY_BUS_NUMBER,
+  directionType: 'from',
+  station: null,
+};
 
 function CityBusTimetable() {
-  const [selectedBusNumber, setSelectedBusNumber] = useState(CITY_COURSES[3].bus_number); // 400
-  const [selectedDirectionType, setSelectedDirectionType] = useState<DirectionType>(CITY_COURSES[3].direction_type); // to (병천 방면)
+  // 서버와 첫 클라이언트 렌더는 기본 노선으로 일치시키고 저장된 노선은 하이드레이션 이후 복원한다.
+  const mounted = useMount();
+  const [saved] = useState(() => lastCityRoute(CITY_COURSES));
+  const [selection, setSelection] = useState(saved ?? DEFAULT_CITY_SELECTION);
+  const previous = mounted ? saved : null;
+  const {
+    busNumber: selectedBusNumber,
+    directionType: selectedDirectionType,
+    station,
+  } = mounted ? selection : DEFAULT_CITY_SELECTION;
+
+  useEffect(() => {
+    if (mounted) isomorphicLocalStorage.setJSONItem(LAST_CITY_ROUTE, selection);
+  }, [mounted, selection]);
 
   const prefetchBusTimetable = useBusPrefetch();
   const logger = useLogger();
@@ -53,7 +87,7 @@ function CityBusTimetable() {
   });
 
   const handleBusNumberButton = (busNum: number) => {
-    setSelectedBusNumber(busNum);
+    setSelection({ ...selection, busNumber: busNum });
     logger.actionEventClick({
       event_name: 'DA1',
       event_label: 'bus__bus_timetable__filter__city_route__select',
@@ -63,7 +97,7 @@ function CityBusTimetable() {
   };
 
   const handleDirectionButton = (direction: CityDirectionOption) => {
-    setSelectedDirectionType(direction.value);
+    setSelection({ ...selection, directionType: direction.value });
 
     logger.actionEventClick({
       event_name: 'DA1',
@@ -77,7 +111,7 @@ function CityBusTimetable() {
     return CITY_COURSES_MAP.get(`${bus_number}-${direction_type}`)?.direction ?? '';
   }
 
-  const today = dayjs().day();
+  const today = kstDayOfWeek(useServerNow());
   const dayType: DayType = today === 0 || today === 6 ? '주말' : '평일';
   const busTimetables = timetable.info.bus_timetables ?? [];
   const todayTimetable = busTimetables.find((item) => item.day_of_week === dayType);
@@ -96,31 +130,42 @@ function CityBusTimetable() {
     <BusCoursePage boardingLocation={selectedDirectionType === 'from' ? '코리아텍' : '천안 터미널'}>
       <div className={styles['timetable-container']}>
         <div className={styles['city-container']}>
-          <div className={styles['city-label']}>
+          <div
+            role="group"
+            aria-label="노선"
+            className={cn({ [styles['city-label']]: true, [styles['city-label--recent']]: !!previous })}
+          >
             <div className={`${styles['city-label__button']} ${styles['city-label__title']}`}>노선</div>
-            {CITY_COURSES.slice(0, 3).map((cityCourse) => (
-              <button
-                key={cityCourse.bus_number}
-                className={cn({
-                  [styles['city-label__button']]: true,
-                  [styles['city-label__button--selected']]: cityCourse.bus_number === selectedBusNumber,
-                })}
-                type="button"
-                onClick={() => handleBusNumberButton(cityCourse.bus_number)}
-                onMouseEnter={() =>
-                  prefetchBusTimetable({
-                    type: 'city',
-                    bus_number: cityCourse.bus_number,
-                    direction: getDirection(cityCourse.bus_number, selectedDirectionType),
-                  })
-                }
+            {routeOptions.map(({ bus_number: number }, index) => (
+              <Tooltip
+                key={number}
+                open={previous?.busNumber === number}
+                arrow={tooltipArrows[index]}
+                content={RECENT_ROUTE_LABEL}
               >
-                {cityCourse.bus_number}번
-              </button>
+                <button
+                  className={cn({
+                    [styles['city-label__button']]: true,
+                    [styles['city-label__button--selected']]: number === selectedBusNumber,
+                  })}
+                  type="button"
+                  aria-pressed={number === selectedBusNumber}
+                  onClick={() => handleBusNumberButton(number)}
+                  onMouseEnter={() =>
+                    prefetchBusTimetable({
+                      type: 'city',
+                      bus_number: number,
+                      direction: getDirection(number, selectedDirectionType),
+                    })
+                  }
+                >
+                  {number}번
+                </button>
+              </Tooltip>
             ))}
           </div>
 
-          <div className={styles['city-label']}>
+          <div className={styles['city-label']} role="group" aria-label="운행 방향">
             <div className={`${styles['city-label__button']} ${styles['city-label__title']}`}>운행</div>
             {cityBusDirections.map((cityBusDirection) => (
               <button
@@ -131,6 +176,7 @@ function CityBusTimetable() {
                   [styles['city-label__button--byeongcheon']]: cityBusDirection.value === 'to',
                 })}
                 type="button"
+                aria-pressed={cityBusDirection.value === selectedDirectionType}
                 onClick={() => handleDirectionButton(cityBusDirection)}
                 onMouseEnter={() =>
                   prefetchBusTimetable({
@@ -146,7 +192,12 @@ function CityBusTimetable() {
           </div>
         </div>
 
-        <CityArrivalHistory busNumber={selectedBusNumber} directionType={selectedDirectionType} />
+        <CityArrivalHistory
+          busNumber={selectedBusNumber}
+          directionType={selectedDirectionType}
+          station={station}
+          onStationChange={(next) => setSelection({ ...selection, station: next })}
+        />
 
         <Template typeNumber={2} arrivalList={processedTimetable} />
 
@@ -156,13 +207,34 @@ function CityBusTimetable() {
   );
 }
 
+const loadPage = definePageLoad(async ({ queryClient }, cacheControl) => {
+  const direction = CITY_COURSES_MAP.get(`${DEFAULT_CITY_BUS_NUMBER}-from`)?.direction ?? '';
+  await Promise.all([
+    queryClient.fetchQuery(busQueries.cityTimetable({ bus_number: DEFAULT_CITY_BUS_NUMBER, direction })),
+    queryClient.fetchQuery(busQueries.notice()),
+  ]);
+
+  cacheControl.enablePublicCache('public, s-maxage=60, stale-while-revalidate=300');
+
+  return {};
+});
+
+const getPageData = createServerFn({ method: 'GET', strict: { output: false } })
+  .validator(validatePageInput)
+  .handler(({ data }) => loadPageData(data, loadPage));
+const pageLoader = createPageLoader(getPageData, loadPage);
+
 export const Route = createFileRoute('/bus/city/')({
   validateSearch: (search: Record<string, unknown>) => search as Record<string, string | string[] | undefined>,
+  loaderDeps: ({ search }) => ({ search }),
+  loader: ({ params, deps, context }) => pageLoader({ params, search: deps.search }, context),
   component: RouteComponent,
 });
 
 function RouteComponent() {
-  const page = <CityBusTimetable />;
-
-  return <Layout mobileHeader="page">{page}</Layout>;
+  return (
+    <SSRLayout mobileHeader="page">
+      <CityBusTimetable />
+    </SSRLayout>
+  );
 }

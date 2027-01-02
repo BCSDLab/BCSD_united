@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { noticeBodyVersion } from '@koin/notice-source';
+import { noticeCacheKeys } from '@koin/notice-source';
 import { traceOperation } from '@koin/telemetry/runtime';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, notFound } from '@tanstack/react-router';
@@ -100,14 +100,14 @@ const loadPage = definePageLoad(async ({ params }, cacheControl, serverRequest) 
     const [hotArticles, notice] = await Promise.all([
       withStaticFetchRetry('article.hot', () => getHotArticles()).catch(() => []),
       isPublicNoticeBoard(article.board_id)
-        ? noticeBodyVersion(article.content).then((bodyVersion) =>
+        ? noticeCacheKeys(article.title, article.content).then((keys) =>
             getNoticeCache({
               data: {
                 id: article.id,
                 boardId: article.board_id,
                 title: article.title,
                 sourceVersion: article.translation_source_version,
-                bodyVersion,
+                ...keys,
               },
             }),
           )
