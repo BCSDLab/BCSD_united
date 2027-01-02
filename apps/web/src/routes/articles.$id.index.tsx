@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { noticeBodyVersion } from '@koin/notice-source';
 import { traceOperation } from '@koin/telemetry/runtime';
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 
@@ -9,6 +9,7 @@ import { getArticle, getHotArticles } from 'api/articles';
 import { isPublicNoticeBoard, type ArticleResponseWithNew, type HotArticle } from 'api/articles/entity';
 import { getNoticeCache, type NoticeCacheRequest } from 'api/articles/noticeCache.functions';
 import type { NoticeCache } from 'api/articles/noticeCache.server';
+import { createNoticePollingOptions } from 'api/articles/noticePolling';
 import ArticlesPageLayout from 'components/Articles/ArticlesPage';
 import ArticleAiSummary from 'components/Articles/components/ArticleAiSummary';
 import ArticleContent from 'components/Articles/components/ArticleContent';
@@ -40,17 +41,11 @@ function ArticlesDetailPage({
   pendingNotice: NoticeCacheRequest | null;
 }) {
   const [language, setLanguage] = useState<NoticeLanguage>('ko');
-  // 상세 API를 다시 호출하면 조회수가 올라간다. 처음 연 원문과 일치하는 캐시만 최대 5분간 확인한다.
-  const { data: refreshed } = useQuery({
-    queryKey: ['articles', 'notice-cache', pendingNotice],
-    queryFn: pendingNotice ? () => getNoticeCache({ data: pendingNotice }) : skipToken,
-    initialData: pendingNotice ? initialCache : null,
-    staleTime: 15_000,
-    enabled: ({ state }) =>
-      !!pendingNotice && !state.data?.english && state.dataUpdateCount + state.errorUpdateCount < 20,
-    refetchInterval: 15_000,
-    retry: false,
-  });
+  // 조회수를 올리는 상세 API는 다시 호출하지 않고, 화면을 열 때마다 저장된 결과만 최대 20회 확인한다.
+  const [noticePollingOptions] = useState(createNoticePollingOptions);
+  const { data: refreshed } = useQuery(
+    noticePollingOptions(pendingNotice, initialCache, (request) => getNoticeCache({ data: request })),
+  );
   const noticeCache = refreshed ?? initialCache;
   const english = language === 'en' ? noticeCache?.english : null;
   const isNotice = isPublicNoticeBoard(article.board_id);

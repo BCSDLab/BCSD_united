@@ -76,18 +76,19 @@ export async function runBatch(context) {
   // One request chain per board. A failure cannot abandon another board mid-commit.
   /** @type {unknown[]} */
   const failed = [];
+  /** @type {Promise<void>[]} */
+  const enqueues = [];
   const results = await Promise.allSettled(
     [5, 6, 7].map(async (id) => {
       const result = await collect(context, id);
       const { receipt, snapshot } = result;
       if (env.MODE === 'production' && receipt?.created.length) {
-        try {
-          // 다른 게시판이나 Slack 전송을 기다리지 않고 이 게시판의 저장 직후 요약을 요청한다.
-          await run(`enqueue-${id}`, () => enqueueCreated(env, snapshot, receipt.created));
-        } catch (error) {
-          // 알림과 수집 완료 보고는 계속한다. 누락된 공지는 공개 목록에서도 확인한다.
-          failed.push(error);
-        }
+        // Attach the rejection handler immediately; a slow enqueue cannot hold up another board or the daily report.
+        enqueues.push(
+          run(`enqueue-${id}`, () => enqueueCreated(env, snapshot, receipt.created)).catch((error) => {
+            failed.push(error);
+          }),
+        );
       }
       return result;
     }),
@@ -133,11 +134,16 @@ export async function runBatch(context) {
     }
   }
   let publication = null;
-  if (env.MODE === 'production' && snapshots.length === 3) {
-    // Persist the completion time outside the POST retry. It is also the D1 idempotency key.
-    const finishedAt = await run('finished-at', async () => Date.now());
-    publication = await run('publish', () => publish(env, snapshots, finishedAt));
+  try {
+    if (env.MODE === 'production' && snapshots.length === 3) {
+      // Persist the completion time outside the POST retry. It is also the D1 idempotency key.
+      const finishedAt = await run('finished-at', async () => Date.now());
+      publication = await run('publish', () => publish(env, snapshots, finishedAt));
+    }
+  } catch (error) {
+    failed.unshift(error);
   }
+  await Promise.all(enqueues);
   if (failed.length) throw failed[0];
   return { mode: env.MODE, boards, publication };
 }

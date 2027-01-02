@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { alertsFor } from '../src/alerts.js';
 import { runBatch } from '../src/collection.js';
 import { serveContent } from '../src/content.js';
@@ -309,6 +310,95 @@ test('a lost detail notification does not repeat board writes or suppress approv
   assert.deepEqual(s.commits.map(({ boardId }) => boardId).sort(), [5, 6, 7]);
   assert.equal(s.approvals.length, 1);
   assert.equal(s.messages[0].views.length, 3);
+});
+
+test('a delayed enqueue starts at its board commit but cannot delay other boards or the daily report', async (t) => {
+  const s = scenario(t, 'production');
+  const gate = Promise.withResolvers();
+  const reported = Promise.withResolvers();
+  const originalFetch = s.context.env.SUMMARY.fetch;
+  const originalRun = s.context.run;
+  const steps = [];
+  s.context.run = async (key, work, retry) => {
+    steps.push(key);
+    return originalRun(key, work, retry);
+  };
+  s.context.env.SUMMARY.fetch = async (url, init) => {
+    if (new URL(url).pathname === '/ingest' && JSON.parse(init.body).notices[0].boardId === 5) {
+      await gate.promise;
+      return new Response('unavailable', { status: 503 });
+    }
+    const response = await originalFetch(url, init);
+    if (new URL(url).pathname === '/batch' && response.ok) reported.resolve();
+    return response;
+  };
+  let settled = false;
+  const collecting = runBatch(s.context);
+  collecting.then(
+    () => {
+      settled = true;
+    },
+    () => {
+      settled = true;
+    },
+  );
+  try {
+    await Promise.race([
+      reported.promise,
+      delay(3000).then(() => {
+        throw new Error('Daily report waited for enqueue');
+      }),
+    ]);
+    assert.ok(steps.indexOf('enqueue-5') > steps.indexOf('commit-5'));
+    assert.ok(steps.indexOf('enqueue-5') < steps.indexOf('publish'));
+    assert.deepEqual(s.commits.map(({ boardId }) => boardId).sort(), [5, 6, 7]);
+    assert.deepEqual(s.ingested.map(({ notices }) => notices[0].boardId).sort(), [6, 7]);
+    assert.equal(settled, false);
+  } finally {
+    gate.resolve();
+  }
+  await assert.rejects(collecting, /summary: HTTP 503/);
+  assert.equal(s.messages.length, 1);
+});
+
+test('publication failure still waits for pending enqueues and reports the publication error', async (t) => {
+  const s = scenario(t, 'production');
+  const gate = Promise.withResolvers();
+  const reported = Promise.withResolvers();
+  const originalFetch = s.context.env.SUMMARY.fetch;
+  let reports = 0;
+  s.context.env.SUMMARY.fetch = async (url, init) => {
+    if (new URL(url).pathname === '/batch') {
+      if (++reports === 2) reported.resolve();
+      return new Response('daily unavailable', { status: 503 });
+    }
+    if (JSON.parse(init.body).notices[0].boardId === 5) await gate.promise;
+    return originalFetch(url, init);
+  };
+  let settled = false;
+  const collecting = runBatch(s.context);
+  collecting.then(
+    () => {
+      settled = true;
+    },
+    () => {
+      settled = true;
+    },
+  );
+  try {
+    await Promise.race([
+      reported.promise,
+      delay(3000).then(() => {
+        throw new Error('Daily report waited for enqueue');
+      }),
+    ]);
+    assert.equal(settled, false);
+  } finally {
+    gate.resolve();
+  }
+  await assert.rejects(collecting, /summary: HTTP 503/);
+  assert.equal(reports, 2);
+  assert.deepEqual(s.ingested.map(({ notices }) => notices[0].boardId).sort(), [5, 6, 7]);
 });
 
 test('stage commits without production alerts and a zero-post KST day remains publishable', async (t) => {
