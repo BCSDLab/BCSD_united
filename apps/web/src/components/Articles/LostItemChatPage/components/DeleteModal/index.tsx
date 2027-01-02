@@ -11,11 +11,12 @@ interface DeleteModalProps {
   articleId: number;
   chatroomId: number;
   closeDeleteModal: () => void;
+  successHref?: string;
 }
 
-export default function DeleteModal({ articleId, chatroomId, closeDeleteModal }: DeleteModalProps) {
+export default function DeleteModal({ articleId, chatroomId, closeDeleteModal, successHref }: DeleteModalProps) {
   const isMobile = useMediaQuery();
-  const { mutate: blockChatroom } = useDeleteLostItemChatroom();
+  const { mutate: blockChatroom } = useDeleteLostItemChatroom(successHref);
 
   useEscapeKeyDown({ onEscape: closeDeleteModal });
   useBodyScrollLock();

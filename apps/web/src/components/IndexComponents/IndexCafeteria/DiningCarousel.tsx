@@ -4,8 +4,9 @@ import { cn } from '@bcsdlab/utils';
 
 import type { Dining, DiningPlace, DiningType } from 'api/dinings/entity';
 import { filterDinings } from 'components/cafeteria/utils/filter';
-import { DINING_TYPE_MAP } from 'static/cafeteria';
-import useServerMessage from 'utils/language/useServerMessage';
+import { DINING_MEAL_KEYS } from 'components/cafeteria/utils/messages';
+import { useLanguage } from 'utils/language/useLanguage';
+import useUiText from 'utils/language/useUiText';
 
 import styles from './DiningCarousel.module.scss';
 
@@ -26,7 +27,8 @@ interface DiningCardProps {
 }
 
 function DiningCard({ place, dining, diningType, onClick, onInteract }: DiningCardProps) {
-  const message = useServerMessage();
+  const t = useUiText();
+  const { language } = useLanguage();
 
   return (
     <button
@@ -39,9 +41,9 @@ function DiningCard({ place, dining, diningType, onClick, onInteract }: DiningCa
       onKeyDown={onInteract}
     >
       <div className={styles['meal-card__meta']}>
-        <span>{message('dining.type', diningType, DINING_TYPE_MAP[diningType])}</span>
+        <span>{t(DINING_MEAL_KEYS[diningType])}</span>
         <span className={styles['meal-card__details']}>
-          {!!dining.price_cash && <span>{`₩${dining.price_cash.toLocaleString('ko-KR')}`}</span>}
+          {!!dining.price_cash && <span>{`₩${dining.price_cash.toLocaleString(language)}`}</span>}
           {!!dining.price_cash && !!dining.kcal && <span>·</span>}
           {!!dining.kcal && <strong>{`${dining.kcal}kcal`}</strong>}
         </span>
@@ -49,7 +51,7 @@ function DiningCard({ place, dining, diningType, onClick, onInteract }: DiningCa
       <div className={styles['meal-card__title-row']}>
         <span className={styles['meal-card__title']}>{dining.display_place ?? place}</span>
         {dining.soldout_at && (
-          <span className={styles['meal-card__soldout']}>{message('status', 'SOLD_OUT', '품절')}</span>
+          <span className={styles['meal-card__soldout']}>{t('dining__shared__sold_out__label')}</span>
         )}
       </div>
       <p className={styles['meal-card__menu']}>
@@ -69,6 +71,7 @@ export default function DiningCarousel({
   onDiningClick,
   onPlaceClick,
 }: DiningCarouselProps) {
+  const t = useUiText();
   const [selectedPlace, setSelectedPlace] = useState<DiningPlace>('A코너');
   const [hasPreviousCards, setHasPreviousCards] = useState(false);
   const [hasMoreCards, setHasMoreCards] = useState(true);
@@ -201,7 +204,7 @@ export default function DiningCarousel({
   }, [updateCarouselState]);
 
   const placeTabs = (
-    <div className={styles.place}>
+    <div className={styles.place} role="group" aria-label={t('dining__home__corner_selection__a11y')}>
       {availableDinings.map(({ place: placeName, display_place: displayPlace }) => (
         <button
           type="button"
@@ -212,7 +215,9 @@ export default function DiningCarousel({
           })}
           onClick={() => handlePlaceClick(placeName)}
         >
-          {(displayPlace ?? placeName) === '2캠퍼스' ? '2캠' : (displayPlace ?? placeName)}
+          {(displayPlace ?? placeName) === '2캠퍼스'
+            ? t('dining__home__second_campus__label')
+            : (displayPlace ?? placeName)}
         </button>
       ))}
     </div>
@@ -234,7 +239,7 @@ export default function DiningCarousel({
             [styles['carousel__viewport--dragging']]: isDragging,
           })}
           role="group"
-          aria-label={`${dayLabel}의 식단 목록`}
+          aria-label={t(dayLabel === '오늘' ? 'dining__home__today_menu__a11y' : 'dining__home__tomorrow_menu__a11y')}
           onScroll={updateCarouselState}
           onWheel={() => handleCarouselInteraction()}
           onPointerDown={handleCarouselPointerDown}
@@ -247,16 +252,22 @@ export default function DiningCarousel({
           onLostPointerCapture={handleCarouselPointerEnd}
           onClickCapture={handleCarouselClickCapture}
         >
-          {availableDinings.map((dining) => (
-            <DiningCard
-              key={dining.place}
-              place={dining.place}
-              dining={dining}
-              diningType={diningType}
-              onClick={onDiningClick}
-              onInteract={() => handleCarouselInteraction(dining.place)}
-            />
-          ))}
+          {availableDinings.length > 0 ? (
+            availableDinings.map((dining) => (
+              <DiningCard
+                key={dining.place}
+                place={dining.place}
+                dining={dining}
+                diningType={diningType}
+                onClick={onDiningClick}
+                onInteract={() => handleCarouselInteraction(dining.place)}
+              />
+            ))
+          ) : (
+            <p className={styles['meal-card__menu']}>
+              {t(dayLabel === '오늘' ? 'dining__home__menu__empty' : 'dining__home__tomorrow_menu__empty')}
+            </p>
+          )}
         </div>
       </div>
       {placeTabs}

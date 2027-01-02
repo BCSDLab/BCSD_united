@@ -75,12 +75,6 @@ export const SHORTCUT_LOGGING_MAP: Partial<Record<SubmenuTitle, ShortcutLoggingI
     header: 'chat__header__chat_entry__header_entry__click',
     footer: 'chat__footer__chat_entry__footer_entry__click',
   },
-  동아리: {
-    event_name: 'DA1',
-    value: '동아리',
-    header: 'club__header__club_entry__header_entry__click',
-    footer: 'club__footer__club_entry__footer_entry__click',
-  },
   '팀원 모집': {
     event_name: 'DA1',
     value: '팀원 모집',

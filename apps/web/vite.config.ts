@@ -8,6 +8,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import svgr from 'vite-plugin-svgr';
 
 import { isStageBuild, resolveNaverMapsClientId } from './scripts/build-target.mjs';
+import { stageSourceMaps } from './scripts/stage-maps.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const publicEnvironmentKeys = [
@@ -80,6 +81,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
   env.NEXT_PUBLIC_API_PATH = '/api';
   const offlineSmoke = env.AUTOFIX_OFFLINE_SMOKE === '1' && env.WORKERS_CI !== '1';
   const devServer = command === 'serve' && !isPreview;
+  const stage = command === 'build' && isStageBuild(env);
   // 클라이언트와 SSR의 쿠키 이름은 API 프록시 경로가 아닌 배포 환경으로 결정한다.
   env.NEXT_PUBLIC_KOIN_ENVIRONMENT = !offlineSmoke && (devServer || isStageBuild(env)) ? 'preview' : 'main';
   env.NEXT_PUBLIC_SENTRY_ENVIRONMENT = branch === productionBranch ? 'production' : 'preview';
@@ -97,6 +99,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       sourcemap: true,
       assetsInlineLimit: (filePath) => (/\.(woff2?|ttf|otf)$/i.test(filePath) ? false : undefined),
     },
+    environments: stage ? { client: { build: { minify: false, sourcemap: 'hidden' } } } : undefined,
     plugins: [
       cloudflare({
         viteEnvironment: { name: 'ssr' },
@@ -124,10 +127,11 @@ export default defineConfig(({ command, mode, isPreview }) => {
         },
         sourcemaps: {
           disable: !env.SENTRY_AUTH_TOKEN,
-          filesToDeleteAfterUpload: ['dist/client/**/*.map'],
+          filesToDeleteAfterUpload: stage ? undefined : ['dist/client/**/*.map'],
         },
         telemetry: false,
       }),
+      stage && stageSourceMaps(env.WORKERS_CI_COMMIT_SHA),
     ],
   };
 });

@@ -12,6 +12,7 @@ import useLogger from 'utils/hooks/analytics/useLogger';
 import { useBodyScrollLock } from 'utils/hooks/ui/useBodyScrollLock';
 import { useOutsideClick } from 'utils/hooks/ui/useOutsideClick';
 import useUploadFile from 'utils/hooks/uploadFile/useUploadFile';
+import useUiText from 'utils/language/useUiText';
 
 import PhotoCapture from './components/PhotoCapture';
 import useCreateSoldoutReport from './hooks/useCreateSoldoutReport';
@@ -24,6 +25,7 @@ interface SoldoutReportModalProps {
 }
 
 export default function SoldoutReportModal({ initialPlace, variantLabel, onClose }: SoldoutReportModalProps) {
+  const t = useUiText();
   const logger = useLogger();
   const { date, diningType } = useCafeteriaParams();
   const { dinings } = useDinings(date.current());
@@ -34,7 +36,9 @@ export default function SoldoutReportModal({ initialPlace, variantLabel, onClose
   );
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
-  const { uploadFile, isPending: isUploading } = useUploadFile();
+  const { uploadFile, isPending: isUploading } = useUploadFile({
+    errorMessage: t('dining__main__report_photo_upload_failed__error'),
+  });
   const { mutate: createSoldoutReport, isPending: isSubmitting } = useCreateSoldoutReport();
 
   useBodyScrollLock();
@@ -80,7 +84,7 @@ export default function SoldoutReportModal({ initialPlace, variantLabel, onClose
 
     const targetDining = dinings.find((dining) => dining.place === selectedPlace && dining.type === diningType);
     if (!targetDining) {
-      showMobileToast('error', '식단 정보를 찾을 수 없습니다.');
+      showMobileToast('error', t('dining__main__report_dining_not_found__error'));
 
       return;
     }
@@ -104,7 +108,12 @@ export default function SoldoutReportModal({ initialPlace, variantLabel, onClose
       { diningId: targetDining.id, imageUrl },
       {
         onSuccess: () => {
-          showMobileToast('success', `${selectedPlace} 품절 제보되었습니다.`);
+          showMobileToast(
+            'success',
+            t('dining__main__report_submitted__toast', {
+              corner_name: targetDining.display_place ?? selectedPlace,
+            }),
+          );
           onClose();
         },
       },
@@ -127,14 +136,19 @@ export default function SoldoutReportModal({ initialPlace, variantLabel, onClose
     <div className={styles.background} ref={backgroundRef}>
       <div className={styles.container}>
         <div className={styles.container__header}>
-          <span className={styles.container__title}>식단 품절 제보하기</span>
-          <button type="button" className={styles.container__close} aria-label="닫기" onClick={handleClose}>
+          <span className={styles.container__title}>{t('dining__main__report_submission__title')}</span>
+          <button
+            type="button"
+            className={styles.container__close}
+            aria-label={t('dining__main__report_close__a11y')}
+            onClick={handleClose}
+          >
             <CloseIcon />
           </button>
         </div>
 
         <div className={styles.section}>
-          <span className={styles.section__label}>품절 코너 선택</span>
+          <span className={styles.section__label}>{t('dining__main__report_course_selection__title')}</span>
           <div className={styles.chips}>
             {SOLDOUT_REPORT_PLACES.map((place) => {
               const isSoldout = soldoutPlaces.includes(place);
@@ -152,7 +166,7 @@ export default function SoldoutReportModal({ initialPlace, variantLabel, onClose
                   disabled={isSoldout || isLockedByVariant}
                   onClick={() => handlePlaceSelect(place)}
                 >
-                  {place}
+                  {dinings.find((dining) => dining.place === place)?.display_place ?? place}
                 </button>
               );
             })}
@@ -160,16 +174,16 @@ export default function SoldoutReportModal({ initialPlace, variantLabel, onClose
         </div>
 
         <div className={styles.section}>
-          <span className={styles.section__label}>품절 사진 촬영</span>
+          <span className={styles.section__label}>{t('dining__main__report_photo_capture__title')}</span>
           <div className={styles.photo}>
             <PhotoCapture previewUrl={photoPreviewUrl} onCapture={handlePhotoCapture} />
             <div className={styles.photo__guide}>
               <ul>
-                <li>배식대의 품절 안내판 촬영</li>
-                <li>학식당 앞 품절 식판 안내</li>
-                <li>품절 상태 확인 가능한 사진</li>
-                <li>품절 미확인 시 제보 반려</li>
-                <li>앱 내 직접 촬영 사진만 가능</li>
+                <li>{t('dining__main__report_photo_counter_sign__description')}</li>
+                <li>{t('dining__main__report_photo_tray_notice__description')}</li>
+                <li>{t('dining__main__report_photo_sold_out__description')}</li>
+                <li>{t('dining__main__report_photo_rejection__description')}</li>
+                <li>{t('dining__main__report_photo_in_app_only__description')}</li>
               </ul>
             </div>
           </div>
@@ -184,7 +198,7 @@ export default function SoldoutReportModal({ initialPlace, variantLabel, onClose
           disabled={!canSubmit || isProcessing}
           onClick={handleSubmit}
         >
-          품절 제보하기
+          {t('dining__main__report_submit_confirm__button')}
         </button>
       </div>
     </div>

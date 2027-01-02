@@ -11,6 +11,7 @@ import { DINING_TYPE_MAP } from 'static/cafeteria';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useBooleanState from 'utils/hooks/state/useBooleanState';
+import useUiText from 'utils/language/useUiText';
 import { isomorphicLocalStorage } from 'utils/ts/env';
 
 import DiningCarousel from './DiningCarousel';
@@ -29,6 +30,7 @@ interface IndexCafeteriaProps {
 function IndexCafeteria({ serverDining }: IndexCafeteriaProps) {
   const router = useRouter();
   const logger = useLogger();
+  const t = useUiText();
   const { dinings } = useDinings(new Date(serverDining.date));
   const [isTooltipOpen, openTooltip, closeTooltip] = useBooleanState(false);
 
@@ -73,10 +75,10 @@ function IndexCafeteria({ serverDining }: IndexCafeteriaProps) {
     <section>
       <h2 className={styles.header}>
         <button type="button" className={styles.header__title} onClick={() => handleMealClick('제목')}>
-          {`${dayLabel}의 식단`}
+          {t(dayLabel === '오늘' ? 'dining__home__today_menu__title' : 'dining__home__tomorrow_menu__title')}
         </button>
         <button type="button" className={styles.header__more} onClick={() => handleMealClick('전체보기')}>
-          전체보기
+          {t('dining__home__view_all_menus__button')}
           <ArrowRightIcon aria-hidden />
         </button>
         {isTooltipOpen && (
@@ -86,14 +88,12 @@ function IndexCafeteria({ serverDining }: IndexCafeteriaProps) {
               className={styles['header__tooltip-content']}
               onClick={handleTooltipContentButtonClick}
             >
-              식단 사진 기능이 생겼어요!
-              <br />
-              오늘의 식단을 확인해보세요.
+              {t('dining__home__meal_photo_feature__description')}
             </button>
 
             <button
               type="button"
-              aria-label="close"
+              aria-label={t('dining__home__meal_photo_close__a11y')}
               className={styles['header__tooltip-close']}
               onClick={handleTooltipCloseButtonClick}
             >

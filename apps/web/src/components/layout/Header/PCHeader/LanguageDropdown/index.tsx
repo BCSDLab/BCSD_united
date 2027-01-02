@@ -6,12 +6,7 @@ import { useLocation } from '@tanstack/react-router';
 import ArrowDownIcon from 'assets/svg/language/arrow-down.svg';
 import CheckIcon from 'assets/svg/language/check.svg';
 import FlagEnUS from 'assets/svg/language/flag-en-US.svg';
-import FlagJaJP from 'assets/svg/language/flag-ja-JP.svg';
 import FlagKoKR from 'assets/svg/language/flag-ko-KR.svg';
-import FlagMnMN from 'assets/svg/language/flag-mn-MN.svg';
-import FlagMyMM from 'assets/svg/language/flag-my-MM.svg';
-import FlagUzLatn from 'assets/svg/language/flag-uz-Latn.svg';
-import FlagZhHans from 'assets/svg/language/flag-zh-Hans.svg';
 import { LANGUAGE_CODES, LANGUAGE_LOG_VALUES, LANGUAGE_NATIVE_NAMES, type LanguageCode } from 'static/language';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
@@ -25,11 +20,6 @@ import styles from './LanguageDropdown.module.scss';
 const FLAG_ICONS: Record<LanguageCode, ComponentType<SVGProps<SVGSVGElement>>> = {
   'ko-KR': FlagKoKR,
   'en-US': FlagEnUS,
-  'zh-Hans': FlagZhHans,
-  'mn-MN': FlagMnMN,
-  'uz-Latn': FlagUzLatn,
-  'my-MM': FlagMyMM,
-  'ja-JP': FlagJaJP,
 };
 
 export default function LanguageDropdown() {

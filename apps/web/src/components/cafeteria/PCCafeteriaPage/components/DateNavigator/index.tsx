@@ -4,26 +4,27 @@ import LeftArrow from 'assets/svg/left-angle-bracket.svg';
 import RightArrow from 'assets/svg/right-angle-bracket.svg';
 import CafeteriaInfoBoundary from 'components/cafeteria/components/CafeteriaInfoBoundary';
 import { useCafeteriaParams } from 'components/cafeteria/hooks/useCafeteriaParams';
+import { DINING_WEEKDAY_FULL_KEYS, DINING_WEEKDAY_SHORT_KEYS } from 'components/cafeteria/utils/messages';
+import { useLanguage } from 'utils/language/useLanguage';
+import useUiText from 'utils/language/useUiText';
 import { kstDateKey, kstDayOfWeek } from 'utils/ts/calendar';
 
 import CafeteriaInfoTrigger from './components/CafeteriaInfoTrigger';
 import styles from './DateNavigator.module.css';
 
 interface DayInfo {
-  weekDay: string;
+  weekDay: number;
   dateOfMonth: number;
   date: Date;
 }
 
 const generateWeek = (today: Date) => {
-  const WEEK = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-
   const currentDate = new Date(`${kstDateKey(today)}T00:00:00Z`);
   currentDate.setUTCDate(currentDate.getUTCDate() - kstDayOfWeek(currentDate));
 
   const week: DayInfo[] = [];
   for (let i = 0; i < 7; i += 1) {
-    const weekDay = WEEK[i];
+    const weekDay = i;
     const dateOfMonth = currentDate.getUTCDate();
     const newDate = new Date(currentDate);
     week.push({
@@ -38,7 +39,15 @@ const generateWeek = (today: Date) => {
 };
 
 export default function DateNavigator() {
+  const t = useUiText();
+  const { language } = useLanguage();
   const { date } = useCafeteriaParams();
+  const dateFormatter = new Intl.DateTimeFormat(language, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'Asia/Seoul',
+  });
 
   const thisWeek = generateWeek(date.current());
 
@@ -46,7 +55,12 @@ export default function DateNavigator() {
     <div className={styles.container}>
       <div className={styles['date-wrapper']}>
         <div className={styles.date}>
-          <button className={styles.date__button} type="button" aria-label="이전 날짜" onClick={date.setPrevWeek}>
+          <button
+            className={styles.date__button}
+            type="button"
+            aria-label={t('dining__main__previous_date__a11y')}
+            onClick={date.setPrevWeek}
+          >
             <LeftArrow />
           </button>
           <button
@@ -55,12 +69,17 @@ export default function DateNavigator() {
               [styles['date__button--today']]: date.checkToday(date.current()),
             })}
             type="button"
-            aria-label="오늘 날짜"
+            aria-label={t('dining__main__today_date__a11y')}
             onClick={date.setToday}
           >
-            오늘
+            {t('dining__main__go_to_today__button')}
           </button>
-          <button className={styles.date__button} type="button" aria-label="다음 날짜" onClick={date.setNextWeek}>
+          <button
+            className={styles.date__button}
+            type="button"
+            aria-label={t('dining__main__next_date__a11y')}
+            onClick={date.setNextWeek}
+          >
             <RightArrow />
           </button>
         </div>
@@ -78,6 +97,10 @@ export default function DateNavigator() {
               [styles['week__one-day--selected']]: kstDateKey(dayInfo.date) === kstDateKey(date.current()),
             })}
             type="button"
+            title={t('dining__main__calendar_date__a11y', {
+              date: dateFormatter.format(dayInfo.date),
+              weekday: t(DINING_WEEKDAY_SHORT_KEYS[dayInfo.weekDay]),
+            })}
             onClick={() => date.set(dayInfo.date)}
           >
             <span
@@ -87,7 +110,7 @@ export default function DateNavigator() {
                 [styles['week--past']]: date.checkPast(dayInfo.date),
               })}
             >
-              {dayInfo.weekDay}
+              {t(DINING_WEEKDAY_FULL_KEYS[dayInfo.weekDay])}
             </span>
             <span
               className={cn({

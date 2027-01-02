@@ -5,10 +5,12 @@ import InformationIcon from 'assets/svg/common/information/information-icon-grey
 import CafeteriaInfo from 'components/cafeteria/components/CafeteriaInfo';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
+import useUiText from 'utils/language/useUiText';
 
 import styles from 'components/cafeteria/PCCafeteriaPage/components/DateNavigator/DateNavigator.module.css';
 
 export default function CafeteriaInfoTrigger() {
+  const t = useUiText();
   const portalManager = useModalPortal();
   const logger = useLogger();
   const { data: cafeteriaInfo } = useSuspenseQuery(coopshopQueries.cafeteriaInfo());
@@ -23,9 +25,14 @@ export default function CafeteriaInfoTrigger() {
   };
 
   return (
-    <button type="button" className={styles.information} onClick={handleInformationClick}>
+    <button
+      type="button"
+      className={styles.information}
+      title={t('dining__main__cafeteria_info__a11y')}
+      onClick={handleInformationClick}
+    >
       <InformationIcon />
-      학생식당정보
+      {t('dining__main__cafeteria_info__button')}
     </button>
   );
 }

@@ -7,12 +7,13 @@ import ArrowBackNewIcon from 'assets/svg/arrow-back-new.svg';
 import StoreCtaIcon from 'assets/svg/Store/store-cta-icon.svg';
 import CafeteriaInfoBoundary from 'components/cafeteria/components/CafeteriaInfoBoundary';
 import { useCafeteriaParams } from 'components/cafeteria/hooks/useCafeteriaParams';
+import { DINING_MEAL_KEYS } from 'components/cafeteria/utils/messages';
 import { DINING_TYPES, DINING_TYPE_MAP } from 'static/cafeteria';
 import ROUTES from 'static/routes';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import { useSessionLogger } from 'utils/hooks/analytics/useSessionLogger';
 import useScrollToTop from 'utils/hooks/ui/useScrollToTop';
-import useServerMessage from 'utils/language/useServerMessage';
+import useUiText from 'utils/language/useUiText';
 
 import CafeteriaInfoWidget from './components/CafeteriaInfoWidget';
 import MobileDiningBlocks from './components/MobileDiningBlocks';
@@ -24,7 +25,7 @@ interface MobileCafeteriaPageProps {
 }
 
 export default function MobileCafeteriaPage({ onReportSoldout }: MobileCafeteriaPageProps) {
-  const message = useServerMessage();
+  const t = useUiText();
   const { diningType, setDiningType } = useCafeteriaParams();
   const logger = useLogger();
   const router = useRouter();
@@ -79,7 +80,7 @@ export default function MobileCafeteriaPage({ onReportSoldout }: MobileCafeteria
   return (
     <>
       <WeeklyDatePicker />
-      <div className={styles['type-select']}>
+      <div className={styles['type-select']} role="group" aria-label={t('dining__main__meal_selection__a11y')}>
         {DINING_TYPES.map((dining) => (
           <button
             className={cn({
@@ -91,7 +92,7 @@ export default function MobileCafeteriaPage({ onReportSoldout }: MobileCafeteria
             aria-pressed={dining === diningType}
             onClick={() => handleDiningTypeChange(dining)}
           >
-            {message('dining.type', dining, DINING_TYPE_MAP[dining])}
+            {t(DINING_MEAL_KEYS[dining])}
           </button>
         ))}
       </div>
@@ -99,13 +100,13 @@ export default function MobileCafeteriaPage({ onReportSoldout }: MobileCafeteria
         <button type="button" className={styles['recommend-banner']} onClick={handleDiningToStore}>
           <StoreCtaIcon />
           <div className={styles['recommend-banner__text']}>
-            <p className={styles['recommend-banner__text-main']}>다른 메뉴를 찾고 있나요?</p>
-            <p className={styles['recommend-banner__text-sub']}>내 주변 음식점 보기</p>
+            <p className={styles['recommend-banner__text-main']}>{t('dining__main__nearby_restaurants__title')}</p>
+            <p className={styles['recommend-banner__text-sub']}>{t('dining__main__nearby_restaurants__button')}</p>
           </div>
           <ArrowBackNewIcon className={styles['recommend-banner__arrow']} />
         </button>
         <MobileDiningBlocks diningType={diningType} onReportSoldout={onReportSoldout} />
-        <span className={styles.blocks__caution}>식단 정보는 운영 상황 따라 변동될 수 있습니다.</span>
+        <span className={styles.blocks__caution}>{t('dining__main__menu_operation_changes__description')}</span>
       </div>
       <CafeteriaInfoBoundary>
         <CafeteriaInfoWidget />

@@ -4,18 +4,20 @@ import { useMutation } from '@tanstack/react-query';
 import { cafeteriaMutations } from 'api/cafeteria/mutations';
 import showMobileToast from 'components/feedback/Toast/showMobileToast';
 import { isKoinError } from 'interfaces/APIError';
+import useUiText from 'utils/language/useUiText';
 
 const useCreateSoldoutReport = () => {
+  const t = useUiText();
   const mutation = cafeteriaMutations.createSoldoutReport();
 
   const { mutate, isPending } = useMutation({
     ...mutation,
     onError: (error) => {
       if (isKoinError(error)) {
-        showMobileToast('error', error.message || '품절 제보에 실패했습니다.');
+        showMobileToast('error', error.message || t('dining__main__report_submit_failed__error'));
       } else {
         captureError(error);
-        showMobileToast('error', '품절 제보에 실패했습니다.');
+        showMobileToast('error', t('dining__main__report_submit_failed__error'));
       }
     },
   });

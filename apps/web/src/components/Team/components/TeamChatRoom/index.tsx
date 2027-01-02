@@ -31,8 +31,8 @@ interface AuthenticatedTeamChatRoomProps extends TeamChatRoomProps {
 
 interface TeamChatRoomDetailProps {
   selectedRoom: ChatRoomResponse;
-  chatRooms: ChatRoomResponse[];
   userId: number;
+  onBack?: () => void;
 }
 
 const PREVIOUS_MESSAGE_LOAD_THRESHOLD = 80;
@@ -102,12 +102,34 @@ function AuthenticatedTeamChatRoom({ recruitmentId, chatRoomId, userId }: Authen
     throw new Error('채팅방을 찾을 수 없습니다.');
   }
 
+  const sidebarItems = chatRooms.map((room) => ({
+    key: room.room_id,
+    href: ROUTES.TeamChat({
+      recruitmentId: String(room.context_id),
+      chatRoomId: String(room.chat_room_id),
+    }),
+    title: room.room_name,
+    timeLabel: room.last_message_at ? formatChatRoomListTime(room.last_message_at) : undefined,
+    preview: getChatRoomPreview(room),
+    unreadCount: room.unread_message_count,
+    avatar: <DefaultPhotoIcon />,
+    avatarAriaHidden: true,
+    isActive: room.room_id === selectedRoom.room_id,
+  }));
+
   return (
-    <TeamChatRoomDetail key={selectedRoom.room_id} selectedRoom={selectedRoom} chatRooms={chatRooms} userId={userId} />
+    <ChatLayout
+      className={styles.chat}
+      sidebarClassName={styles.chat__sidebar}
+      panelClassName={styles['chat-room']}
+      sidebar={<ChatRoomList items={sidebarItems} />}
+    >
+      <TeamChatRoomDetail key={selectedRoom.room_id} selectedRoom={selectedRoom} userId={userId} />
+    </ChatLayout>
   );
 }
 
-function TeamChatRoomDetail({ selectedRoom, chatRooms, userId }: TeamChatRoomDetailProps) {
+export function TeamChatRoomDetail({ selectedRoom, userId, onBack }: TeamChatRoomDetailProps) {
   const queryClient = useQueryClient();
   const roomId = selectedRoom.room_id;
   const { data: chatRoom } = useSuspenseQuery({
@@ -172,21 +194,6 @@ function TeamChatRoomDetail({ selectedRoom, chatRooms, userId }: TeamChatRoomDet
       window.removeEventListener('resize', scheduleRead);
     };
   }, [messages, chatRoom.supports_read_receipts, markRead]);
-
-  const sidebarItems = chatRooms.map((room) => ({
-    key: room.room_id,
-    href: ROUTES.TeamChat({
-      recruitmentId: String(room.context_id),
-      chatRoomId: String(room.chat_room_id),
-    }),
-    title: room.room_name,
-    timeLabel: room.last_message_at ? formatChatRoomListTime(room.last_message_at) : undefined,
-    preview: getChatRoomPreview(room),
-    unreadCount: room.unread_message_count,
-    avatar: <DefaultPhotoIcon />,
-    avatarAriaHidden: true,
-    isActive: room.room_id === selectedRoom.room_id,
-  }));
 
   const isTeamRoom = chatRoom.room_type === 'GROUP';
   const messageGroups = mapTeamChatMessageGroups(messages, userId, {
@@ -262,13 +269,8 @@ function TeamChatRoomDetail({ selectedRoom, chatRooms, userId }: TeamChatRoomDet
   };
 
   return (
-    <ChatLayout
-      className={styles.chat}
-      sidebarClassName={styles.chat__sidebar}
-      panelClassName={styles['chat-room']}
-      sidebar={<ChatRoomList items={sidebarItems} />}
-    >
-      <MobilePageHeader title={chatRoom.room_name} rightAction={memberCount} />
+    <>
+      <MobilePageHeader title={chatRoom.room_name} onBack={onBack} rightAction={memberCount} />
       <div className={styles['chat-room__desktopHeader']}>
         <h2>{chatRoom.room_name}</h2>
         {memberCount}
@@ -290,6 +292,6 @@ function TeamChatRoomDetail({ selectedRoom, chatRooms, userId }: TeamChatRoomDet
         onSend={handleSend}
         onImageSelect={handleImageSelect}
       />
-    </ChatLayout>
+    </>
   );
 }

@@ -165,7 +165,7 @@ const sections: CategorySection[] = [
     items: [
       {
         title: '채팅',
-        href: ROUTES.LostItemChat(),
+        href: ROUTES.Chat(),
         Icon: ChatIcon,
         logging: {
           event_name: 'DA2',
@@ -224,7 +224,7 @@ function CategoryPage() {
 
   const handleMenuClick = (e: MouseEvent<HTMLAnchorElement>, item: CategoryItem) => {
     handleCategoryClick(item.logging);
-    if (!isLoggedIn && item.href === ROUTES.LostItemChat()) {
+    if (!isLoggedIn && item.href === ROUTES.Chat()) {
       e.preventDefault();
       openLoginModal();
     }

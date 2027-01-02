@@ -17,6 +17,9 @@
   align-items: center;
   gap: 16px;
   width: 336px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 16px 20px;
   border-radius: 8px;
@@ -41,6 +44,7 @@
   display: flex;
   width: 24px;
   height: 24px;
+  flex-shrink: 0;
 }
 
 .section {
@@ -61,7 +65,9 @@
 .chips {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+  width: 100%;
 }
 
 .chip {
@@ -101,9 +107,9 @@
   flex-direction: column;
   justify-content: center;
   width: 158px;
-  height: 168px;
+  min-height: 168px;
   box-sizing: border-box;
-  padding: 0 4px;
+  padding: 8px 4px;
   border: 1px solid #e1e1e1;
   border-radius: 8px;
 }
