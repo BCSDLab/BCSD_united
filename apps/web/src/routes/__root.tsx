@@ -73,16 +73,7 @@ export const Route = createRootRoute({
       </Layout>
     );
   },
-  errorComponent: ({ reset }) => (
-    <Layout>
-      <main>
-        <h1>페이지를 불러오지 못했습니다.</h1>
-        <button type="button" onClick={reset}>
-          다시 시도
-        </button>
-      </main>
-    </Layout>
-  ),
+  errorComponent: PageLoadError,
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
