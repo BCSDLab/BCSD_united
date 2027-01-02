@@ -22,8 +22,11 @@ import { SSRLayout } from 'components/layout';
 import Tooltip from 'components/ui/Tooltip';
 import { CITY_COURSES, CITY_COURSES_MAP, DEFAULT_CITY_BUS_NUMBER } from 'static/bus';
 import useLogger from 'utils/hooks/analytics/useLogger';
+import useMount from 'utils/hooks/state/useMount';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
 import { createPageLoader, definePageLoad } from 'utils/ssr/pageLoader';
+import { useServerNow } from 'utils/ssr/useServerNow';
+import { kstDayOfWeek } from 'utils/ts/calendar';
 import { isomorphicLocalStorage } from 'utils/ts/env';
 
 import styles from 'pages/bus/city/CityBusTimetable.module.scss';
@@ -53,19 +56,19 @@ const DEFAULT_CITY_SELECTION: CitySelection = {
 
 function CityBusTimetable() {
   // 서버와 첫 클라이언트 렌더는 기본 노선으로 일치시키고 저장된 노선은 하이드레이션 이후 복원한다.
-  const [previous, setPrevious] = useState<CitySelection | null | undefined>(undefined);
-  const [selection, setSelection] = useState<CitySelection>(DEFAULT_CITY_SELECTION);
-  const { busNumber: selectedBusNumber, directionType: selectedDirectionType, station } = selection;
+  const mounted = useMount();
+  const [saved] = useState(() => lastCityRoute(CITY_COURSES));
+  const [selection, setSelection] = useState(saved ?? DEFAULT_CITY_SELECTION);
+  const previous = mounted ? saved : null;
+  const {
+    busNumber: selectedBusNumber,
+    directionType: selectedDirectionType,
+    station,
+  } = mounted ? selection : DEFAULT_CITY_SELECTION;
 
   useEffect(() => {
-    const saved = lastCityRoute(CITY_COURSES);
-    setPrevious(saved);
-    if (saved) setSelection(saved);
-  }, []);
-
-  useEffect(() => {
-    if (previous !== undefined) isomorphicLocalStorage.setJSONItem(LAST_CITY_ROUTE, selection);
-  }, [previous, selection]);
+    if (mounted) isomorphicLocalStorage.setJSONItem(LAST_CITY_ROUTE, selection);
+  }, [mounted, selection]);
 
   const prefetchBusTimetable = useBusPrefetch();
   const logger = useLogger();
@@ -108,7 +111,7 @@ function CityBusTimetable() {
     return CITY_COURSES_MAP.get(`${bus_number}-${direction_type}`)?.direction ?? '';
   }
 
-  const today = dayjs().day();
+  const today = kstDayOfWeek(useServerNow());
   const dayType: DayType = today === 0 || today === 6 ? '주말' : '평일';
   const busTimetables = timetable.info.bus_timetables ?? [];
   const todayTimetable = busTimetables.find((item) => item.day_of_week === dayType);
@@ -212,6 +215,7 @@ const loadPage = definePageLoad(async ({ queryClient }, cacheControl) => {
   ]);
 
   cacheControl.enablePublicCache('public, s-maxage=60, stale-while-revalidate=300');
+
   return {};
 });
 
