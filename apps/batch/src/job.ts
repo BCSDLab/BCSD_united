@@ -126,25 +126,25 @@ export function parseList(html: string): { post: number; date: string }[] {
   return [...entries.values()];
 }
 
-function attachmentUrl(href: string): string {
+export function jobAttachmentUrl(href: string): string | null {
   let url;
   try {
     url = new URL(href, JOB_ORIGIN);
   } catch {
-    throw new Error('Invalid job attachment URL');
+    return null;
   }
   if (
     url.origin !== JOB_ORIGIN ||
     url.username ||
     url.password ||
     url.pathname !== DOWNLOAD_PATH ||
-    url.hash ||
-    url.searchParams.size !== 1 ||
-    url.searchParams.getAll('fN').length !== 1 ||
+    url.href.includes('#') ||
+    !url.search.startsWith('?fN=') ||
+    /&|%(?![0-9a-f]{2})/i.test(url.search) ||
     !(url.searchParams.get('fN') ?? '').trim() ||
     url.href.length > 2048
   )
-    throw new Error('Wrong job attachment identity');
+    return null;
   return url.href;
 }
 
@@ -175,7 +175,9 @@ export function parseDetail(post: number, html: string): ArticleData {
     for (const anchor of all(lists[0], (node) => node.tagName === 'a')) {
       const name = text(anchor).trim();
       if (!name) throw new Error('Missing job attachment name');
-      attachments.push({ name, url: attachmentUrl(attr(anchor, 'href')) });
+      const url = jobAttachmentUrl(attr(anchor, 'href'));
+      if (!url) throw new Error('Wrong job attachment identity');
+      attachments.push({ name, url });
     }
   }
   return {

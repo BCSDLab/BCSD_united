@@ -30,6 +30,8 @@ export async function handleNotice(request: Request, env: Bindings, url: URL): P
   const path = url.pathname;
   const get = request.method === 'GET' || request.method === 'HEAD';
   const article = get ? detail.exec(path) : null;
+  const sourceOnly =
+    article !== null && path.startsWith('/v2/') && url.searchParams.get('view') === 'translation-source';
   const related = get ? comments.exec(path) : request.method === 'POST' ? translations.exec(path) : null;
   const ingest = path === '/internal/notice-batch/snapshot' || path === '/internal/notice-batch/candidates';
   if (!article && !related && !ingest && !(get && (Object.hasOwn(feedPaths, path) || path === '/bus/notice')))
@@ -39,7 +41,7 @@ export async function handleNotice(request: Request, env: Bindings, url: URL): P
       owner: string;
       ready: number;
     }>();
-    if (state?.owner === 'mysql') return null;
+    if (state?.owner === 'mysql' && !sourceOnly) return null;
     if (state?.owner !== 'd1' || state.ready !== 1) throw new Error('Missing authoritative notice database');
     if (ingest) return new Response(null, { status: 410 });
     // nginx overwrites the visitor header. Direct workers.dev requests must not select their IP.
@@ -73,7 +75,7 @@ export async function handleNotice(request: Request, env: Bindings, url: URL): P
         env,
         javaInteger(article[1]!),
         boardId,
-        url.pathname.startsWith('/v2/'),
+        sourceOnly ? 'translation-source' : path.startsWith('/v2/') ? 'v2' : 'v1',
         Date.now(),
       );
     if (path !== '/articles/hot' && boardId !== undefined && javaBoards.has(boardId)) return null;
