@@ -1,6 +1,8 @@
-import React, { lazy, useEffect } from 'react';
+import React, { lazy, useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, ClientOnly } from '@tanstack/react-router';
 
+import { graduationCalculatorQueries } from 'api/graduationCalculator/queries';
 import AcademicCapIcon from 'assets/svg/academic-cap-icon.svg';
 import BubbleTailBottom from 'assets/svg/bubble-tail-bottom.svg';
 import CloseIcon from 'assets/svg/common/close/close-icon-grey.svg';
@@ -9,9 +11,14 @@ import CalculatorHelpModal from 'components/GraduationCalculatorPage/CalculatorH
 import CourseTable from 'components/GraduationCalculatorPage/components/CourseTable';
 import ExcelUploader from 'components/GraduationCalculatorPage/components/ExcelUploader';
 import GeneralCourse from 'components/GraduationCalculatorPage/components/GeneralCourse';
-// import CreditChart from 'components/GraduationCalculatorPage/components/CreditChart';
 import GraduationCalculatorAuthModal from 'components/GraduationCalculatorPage/components/GraduationCalculatorAuthModal';
 import StudentForm from 'components/GraduationCalculatorPage/components/StudentForm';
+import {
+  agreementMessages,
+  classifyAgreementFailure,
+  agreementReadFailure,
+  hasCurrentAgreement,
+} from 'components/GraduationCalculatorPage/hooks/agreementState';
 import useAgreeGraduationCreidts from 'components/GraduationCalculatorPage/hooks/useAgreeGraduationCreidts';
 import PageLayout from 'components/layout';
 import Suspense from 'components/ssr/SSRSuspense';
@@ -20,8 +27,9 @@ import useTotalGrades from 'components/TimetablePage/hooks/useTotalGrades';
 import useLogger from 'utils/hooks/analytics/useLogger';
 import useModalPortal from 'utils/hooks/layout/useModalPortal';
 import useBooleanState from 'utils/hooks/state/useBooleanState';
-import useIsLoggedIn from 'utils/hooks/state/useIsLoggedIn';
+import { useUser } from 'utils/hooks/state/useUser';
 import { useScrollLock } from 'utils/hooks/ui/useScrollLock';
+import { useLanguage } from 'utils/language/useLanguage';
 import { isomorphicSessionStorage } from 'utils/ts/env';
 import { useSemester } from 'utils/zustand/semester';
 
@@ -37,17 +45,55 @@ function CreditChart(props: React.ComponentProps<typeof CreditChartContent>) {
   );
 }
 
-function GraduationCalculatorComponent() {
-  const isLoggedIn = useIsLoggedIn();
+function GraduationCalculatorComponent({ userId }: { userId: number | null }) {
+  const isLoggedIn = userId !== null;
+  const { language } = useLanguage();
+  const messages = agreementMessages[language];
+  const [confirmed, setConfirmed] = useState(false);
+  const submitting = useRef(false);
   const semester = useSemester();
   const { lock, unlock } = useScrollLock(false);
   const { data: timetableFrameList } = useTimetableFrameList(semester);
   const [isTooltipOpen, openTooltip, closeTooltip] = useBooleanState(false);
   const mainFrame = timetableFrameList.find((frame) => frame.is_main === true);
-  const { mutate: agreeGraduationCreidts } = useAgreeGraduationCreidts();
+  const agreement = useAgreeGraduationCreidts();
+  const status = useQuery(graduationCalculatorQueries.agreement(userId));
+  const agreed = hasCurrentAgreement(isLoggedIn, status.data?.agreed, status.error);
+  const failure = agreement.isError ? classifyAgreementFailure(agreement.error) : null;
+  const canAgree =
+    status.isSuccess && !status.data.agreed && !status.isFetching && (failure === null || failure === 'missingInfo');
   const currentFrameIndex = mainFrame?.id ? mainFrame.id : 0;
   const { data: totalGrades } = useTotalGrades(currentFrameIndex);
   const portalManager = useModalPortal();
+
+  const submitAgreement = () => {
+    if (!isLoggedIn || !canAgree || !confirmed || agreement.isPending || submitting.current) return;
+    submitting.current = true;
+    agreement.mutate(undefined, {
+      onSuccess: () => setConfirmed(false),
+      onSettled: () => {
+        submitting.current = false;
+      },
+    });
+  };
+
+  const handleAcademicInfoSaved = () => {
+    if (failure === 'missingInfo' && !submitting.current) agreement.reset();
+  };
+
+  const checkAgreement = async () => {
+    if (submitting.current || status.isFetching) return;
+    const result = await status.refetch();
+    if (result.isSuccess) agreement.reset();
+  };
+
+  const agreementNotice = () => {
+    if (agreement.isPending) return messages.submitting;
+    if (status.isPending || status.isFetching) return messages.checking;
+    if (status.isError) return messages[agreementReadFailure(status.error)];
+
+    return messages[failure ?? 'required'];
+  };
 
   const closeInfo = () => {
     portalManager.close();
@@ -59,11 +105,8 @@ function GraduationCalculatorComponent() {
   };
 
   useEffect(() => {
-    if (!isLoggedIn) return;
-
-    agreeGraduationCreidts();
-    openTooltip();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 마운트 시 1회만 실행 (isLoggedIn은 이 시점 값만 확인)
+    if (isLoggedIn) openTooltip();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 마운트 시 1회만 툴팁을 연다
   }, []);
 
   useEffect(() => {
@@ -147,32 +190,63 @@ function GraduationCalculatorComponent() {
             </div>
           )}
         </div>
+        {isLoggedIn && !agreed && (
+          <section className={styles.agreement} aria-label={messages.title}>
+            <h2>{messages.title}</h2>
+            <p aria-live="polite">{agreementNotice()}</p>
+            {canAgree ? (
+              <div className={styles.agreement__consent}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(event) => setConfirmed(event.target.checked)}
+                    disabled={agreement.isPending}
+                  />
+                  {messages.confirm}
+                </label>
+                <button type="button" onClick={submitAgreement} disabled={!confirmed || agreement.isPending}>
+                  {agreement.isPending ? messages.submitting : messages.agree}
+                </button>
+              </div>
+            ) : (
+              !status.isFetching &&
+              !agreement.isPending && (
+                <button type="button" onClick={checkAgreement}>
+                  {messages.checkAgain}
+                </button>
+              )
+            )}
+          </section>
+        )}
         <div className={styles.content}>
           <div className={styles.content__inputs}>
-            <StudentForm />
-            <CourseTable frameId={currentFrameIndex} />
-            <ExcelUploader />
+            {isLoggedIn && <StudentForm onSaved={handleAcademicInfoSaved} />}
+            {agreed && <CourseTable frameId={currentFrameIndex} />}
+            {agreed && <ExcelUploader />}
           </div>
-          <div className={styles.content__results}>
-            <div className={styles.content__description}>
-              <p className={styles['content__description-title']}>
-                <a
-                  href="https://portal.koreatech.ac.kr"
-                  className={styles['content__description-title--link']}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  아우누리
-                </a>
-                에서 받은 엑셀을 넣을 수 있어요.
-              </p>
-              <p className={styles['content__description-title']}>
-                이수구분 등 잘못된 정보를 정정하면 아래의 그래프에 바로 적용돼요.
-              </p>
+          {agreed && (
+            <div className={styles.content__results}>
+              <div className={styles.content__description}>
+                <p className={styles['content__description-title']}>
+                  <a
+                    href="https://portal.koreatech.ac.kr"
+                    className={styles['content__description-title--link']}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    아우누리
+                  </a>
+                  에서 받은 엑셀을 넣을 수 있어요.
+                </p>
+                <p className={styles['content__description-title']}>
+                  이수구분 등 잘못된 정보를 정정하면 아래의 그래프에 바로 적용돼요.
+                </p>
+              </div>
+              <GeneralCourse />
+              <CreditChart totalGrades={totalGrades ?? 0} />
             </div>
-            <GeneralCourse />
-            <CreditChart totalGrades={totalGrades ?? 0} />
-          </div>
+          )}
         </div>
       </div>
       {!isLoggedIn && <GraduationCalculatorAuthModal />}
@@ -180,10 +254,17 @@ function GraduationCalculatorComponent() {
   );
 }
 
+function ViewerCalculator() {
+  const { data: user } = useUser();
+
+  // 계정이 바뀌면 이전 사용자의 동의 체크·제출 상태와 입력값을 모두 폐기한다.
+  return <GraduationCalculatorComponent key={user?.id ?? 'guest'} userId={user?.id ?? null} />;
+}
+
 function GraduationCalculatorPage() {
   return (
     <Suspense fallback={null}>
-      <GraduationCalculatorComponent />
+      <ViewerCalculator />
     </Suspense>
   );
 }

@@ -3,10 +3,11 @@ import { queryOptions } from '@tanstack/react-query';
 import { getViewerScope } from 'utils/ts/getViewerScope';
 
 import type { Semester } from './entity';
-import { calculateGraduationCredits, getCourseType, getGeneralEducation } from './index';
+import { calculateGraduationCredits, getCourseType, getGeneralEducation, getGraduationAgreement } from './index';
 
 export const graduationCalculatorQueryKeys = {
   all: ['graduation-calculator'] as const,
+  agreement: (userId: number | null) => ['graduation-calculator', 'agreement', userId] as const,
   creditsByCourseType: (isLoggedIn?: boolean) =>
     ['graduation-calculator', 'credits-by-course-type', getViewerScope(isLoggedIn)] as const,
   generalEducation: (isLoggedIn?: boolean) =>
@@ -26,6 +27,16 @@ export const graduationCalculatorQueryKeys = {
 };
 
 export const graduationCalculatorQueries = {
+  agreement: (userId: number | null) =>
+    queryOptions({
+      queryKey: graduationCalculatorQueryKeys.agreement(userId),
+      queryFn: getGraduationAgreement,
+      enabled: userId !== null,
+      staleTime: 0,
+      gcTime: 0,
+      retry: false,
+    }),
+
   creditsByCourseType: (isLoggedIn?: boolean) =>
     queryOptions({
       queryKey: graduationCalculatorQueryKeys.creditsByCourseType(isLoggedIn),

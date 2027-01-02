@@ -2,6 +2,10 @@ import type { APIResponse } from 'interfaces/APIResponse';
 
 export type GraduationAgree = APIResponse;
 
+export interface GraduationAgreementStatus extends APIResponse {
+  agreed: boolean;
+}
+
 export interface GeneralEducationArea {
   course_type: string;
   required_credit: number;

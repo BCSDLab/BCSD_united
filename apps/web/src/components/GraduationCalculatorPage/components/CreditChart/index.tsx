@@ -23,6 +23,7 @@ function CreditChart({ totalGrades }: { totalGrades: number }) {
   const { data: calculateCredits } = useQuery({
     ...graduationCalculatorQueries.creditsByCourseType(isLoggedIn),
     enabled: isLoggedIn,
+    retry: false,
   });
   const { data: multiMajorLecture } = useGetMultiMajorLecture();
 
