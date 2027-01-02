@@ -7,7 +7,7 @@ import { createServerFn } from '@tanstack/react-start';
 
 import { getArticle, getHotArticles } from 'api/articles';
 import { isPublicNoticeBoard, type ArticleResponseWithNew, type HotArticle } from 'api/articles/entity';
-import { getNoticeCache, type NoticeCacheRequest } from 'api/articles/noticeCache.functions';
+import { getNoticeCache, type NoticeCacheRequest, refreshNoticeCache } from 'api/articles/noticeCache.functions';
 import type { NoticeCache } from 'api/articles/noticeCache.server';
 import { createNoticePollingOptions } from 'api/articles/noticePolling';
 import ArticlesPageLayout from 'components/Articles/ArticlesPage';
@@ -44,7 +44,7 @@ function ArticlesDetailPage({
   // 조회수를 올리는 상세 API는 다시 호출하지 않고, 화면을 열 때마다 저장된 결과만 최대 20회 확인한다.
   const [noticePollingOptions] = useState(createNoticePollingOptions);
   const { data: refreshed } = useQuery(
-    noticePollingOptions(pendingNotice, initialCache, (request) => getNoticeCache({ data: request })),
+    noticePollingOptions(pendingNotice, initialCache, (request) => refreshNoticeCache({ data: request })),
   );
   const noticeCache = refreshed ?? initialCache;
   const english = language === 'en' ? noticeCache?.english : null;
@@ -100,17 +100,17 @@ const loadPage = definePageLoad(async ({ params }, cacheControl, serverRequest) 
     const [hotArticles, notice] = await Promise.all([
       withStaticFetchRetry('article.hot', () => getHotArticles()).catch(() => []),
       isPublicNoticeBoard(article.board_id)
-        ? noticeBodyVersion(article.content).then(async (bodyVersion) => {
-            const data = {
-              id: article.id,
-              boardId: article.board_id,
-              title: article.title,
-              sourceVersion: article.translation_source_version,
-              bodyVersion,
-            };
-
-            return { data, cache: await getNoticeCache({ data }) };
-          })
+        ? noticeBodyVersion(article.content).then((bodyVersion) =>
+            getNoticeCache({
+              data: {
+                id: article.id,
+                boardId: article.board_id,
+                title: article.title,
+                sourceVersion: article.translation_source_version,
+                bodyVersion,
+              },
+            }),
+          )
         : Promise.resolve(null),
     ]);
     const serverTime = new Date(serverRequest.now);

@@ -1,16 +1,15 @@
 import { queryOptions, skipToken } from '@tanstack/react-query';
 
-import type { NoticeCacheRequest } from './noticeCache.functions';
 import type { NoticeCache } from './noticeCache.server';
 
 /** Create once per detail view so shared query results never consume the next view's polling budget. */
 export function createNoticePollingOptions() {
   let checks = 0;
 
-  return (
-    pendingNotice: NoticeCacheRequest | null,
+  return <TRequest extends object>(
+    pendingNotice: TRequest | null,
     initialCache: NoticeCache | null,
-    fetchCache: (request: NoticeCacheRequest) => Promise<NoticeCache | null>,
+    fetchCache: (request: TRequest) => Promise<NoticeCache | null>,
   ) =>
     // eslint-disable-next-line @tanstack/query/exhaustive-deps -- The budget is per view, not part of the shared cache key.
     queryOptions({
