@@ -153,6 +153,9 @@ test('일반 공지는 서식 변경만 허용하고 같은 문구의 링크나 
   assert.equal((await read(legacy))?.english?.title, 'Tuition notice');
   assert.equal((await read(current))?.koreanSummary?.[0]?.text, '신청 기간 안내');
   assert.equal((await read(current))?.english, null);
+  for (const cancelled of ['<del>기존 자격</del>', '<s>기존 자격</s>', '<strike>기존 자격</strike>']) {
+    assert.equal(await read(`${current}${cancelled}`), null);
+  }
   assert.equal(await read(current.replace('신청', '마감')), null);
   assert.equal(await read(current.replace('/apply', '/closed')), null);
   assert.equal(await read(current.replace('fee.png', 'revised.png')), null);

@@ -187,6 +187,13 @@ test('a closed title overrides an old application window even after partial vali
     ),
   );
   assert.equal(followUp.lines.length, 3);
+  const appeal = await generateSummary(closed, 1, async () =>
+    result('장학금 신청은 마감되었습니다.', '이의신청을 할 수 있습니다.'),
+  );
+  assert.deepEqual(
+    appeal.lines.map((line) => line.replace(/^\p{So}\s*/u, '')),
+    ['장학금 신청은 마감되었습니다.', '이의신청을 할 수 있습니다.'],
+  );
 });
 
 test('a struck-out recruitment cannot carry the old invitation forward from the title', async () => {

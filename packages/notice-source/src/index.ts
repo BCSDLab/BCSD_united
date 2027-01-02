@@ -76,18 +76,45 @@ function noticeBody(markup: string) {
   };
   find(document);
   const parts: string[] = [];
+  let semanticParts: string[] | null = null;
   const images = new Set<string>();
   const resources: string[] = [];
   let struckText = false;
+  let struckContent = false;
   const walk = (node: HtmlNode, struck = false): void => {
     if (node.nodeName === '#text' && 'value' in node) {
-      if (struck) struckText ||= !!node.value.trim();
-      else parts.push(node.value);
+      if (struck) {
+        semanticParts?.push(node.value);
+        struckText ||= !!node.value.trim();
+        struckContent ||= !!node.value.trim();
+      } else {
+        parts.push(node.value);
+        semanticParts?.push(node.value);
+      }
       return;
     }
     if ('tagName' in node && ignored[node.tagName]) return;
-    if (struck || ('tagName' in node && isStruckTag(node.tagName))) {
-      if (!struckText && 'childNodes' in node) for (const child of node.childNodes) walk(child, true);
+    if ('tagName' in node && isStruckTag(node.tagName) && !struck) {
+      semanticParts ??= [...parts];
+      semanticParts.push('\u0001');
+      if ('childNodes' in node) for (const child of node.childNodes) walk(child, true);
+      semanticParts.push('\u0002');
+      return;
+    }
+    if (struck) {
+      const block = 'tagName' in node && !!blocks[node.tagName];
+      if (block) semanticParts?.push(' ');
+      if ('tagName' in node && (node.tagName === 'a' || node.tagName === 'img' || node.tagName === 'source')) {
+        const attr = node.tagName === 'a' ? 'href' : 'src';
+        const value = node.attrs.find((item) => item.name === attr)?.value;
+        const srcset = node.attrs.find((item) => item.name === 'srcset')?.value;
+        if (value || srcset) {
+          semanticParts?.push(JSON.stringify([node.tagName, value, srcset]));
+          struckContent = true;
+        }
+      }
+      if ('childNodes' in node) for (const child of node.childNodes) walk(child, true);
+      if (block) semanticParts?.push(' ');
       return;
     }
     if ('tagName' in node && (node.tagName === 'img' || node.tagName === 'source')) {
@@ -105,9 +132,15 @@ function noticeBody(markup: string) {
       }
     }
     const block = 'tagName' in node && !!blocks[node.tagName];
-    if (block) parts.push(' ');
+    if (block) {
+      parts.push(' ');
+      semanticParts?.push(' ');
+    }
     if ('childNodes' in node) for (const child of node.childNodes) walk(child);
-    if (block) parts.push(' ');
+    if (block) {
+      parts.push(' ');
+      semanticParts?.push(' ');
+    }
   };
   walk(region ?? body ?? document);
   const text = parts
@@ -116,18 +149,29 @@ function noticeBody(markup: string) {
     .replace(/[\s\u00a0]+/gu, ' ')
     .trim();
   const posterOnly = !text || (text.length <= 120 && /첨부|붙임|파일|문서|이미지/.test(text));
-  return { text, posters: posterOnly ? [...images] : [], resources, struckText };
+  const semanticText = struckContent
+    ? semanticParts!
+        .join('')
+        .normalize('NFC')
+        .replace(/[\s\u00a0]+/gu, ' ')
+        .trim()
+    : null;
+  return { text, posters: posterOnly ? [...images] : [], resources, struckText, semanticText };
 }
 
 export async function noticeSource(title: string, html: string) {
   const markup = noticeBodyMarkup(html);
-  const { text, posters, resources, struckText } = noticeBody(markup);
+  const { text, posters, resources, struckText, semanticText } = noticeBody(markup);
   const struckOnly = struckText && !text && !posters.length;
   const heading = title.normalize('NFC').trim();
   const [bodyVersion, fingerprint] = await Promise.all([
     // 과거 번역은 일부 취소선도 통째로 생략했다. 해당 본문만 새 번역 형식으로 갱신한다.
     digest(struckText ? `preserve-del-v1\n${markup}` : markup),
-    digest(struckOnly ? JSON.stringify({ heading, struckOnly }) : [heading, text, ...posters].join('\n')),
+    digest(
+      struckOnly
+        ? JSON.stringify({ heading, struckOnly })
+        : [heading, text, ...posters, ...(semanticText === null ? [] : ['\u0000cancelled', semanticText])].join('\n'),
+    ),
   ]);
   return { text, posters, bodyVersion, fingerprint, resources, struckOnly };
 }
