@@ -81,6 +81,8 @@ pnpm build
 
 웹은 `KOIN_API_ORIGIN`으로 Java API를 호출합니다. 운영은 `https://api.koreatech.in`, Preview와 로컬은 `https://api.stage.koreatech.in`입니다. stage API가 발급하는 `__Secure-koin-stage-web-*` 쿠키 이름 같은 stage 전용 값은 빌드 상수 `NEXT_PUBLIC_KOIN_ENVIRONMENT`로 고릅니다. Workers Builds의 `KOIN_PREVIEW_BRANCH` 빌드와 로컬 개발 서버는 `preview`, 나머지 빌드는 `main`입니다.
 
+운영 웹의 SSR과 `/api`는 쿠키·인증·조건부 헤더가 없는 일부 JSON GET만 `KOIN_PUBLIC_API` 서비스 바인딩으로 `koin-api`에 직접 전달합니다. 공지 목록·시내버스·식단·날씨·학과 등 [허용 경로](apps/web/src/utils/ssr/apiTarget.ts)만 해당합니다. `X-Koin-Transport: service`는 직접 연결을, `X-Koin-Backend: workers`는 원본 호출 없이 Worker에서 응답했음을 뜻합니다. 상세·검색·쓰기·로그인 요청과 Preview는 기존 HTTP 경로를 사용합니다. 직접 연결이 실패하거나 5초 안에 응답 헤더를 받지 못하거나 5xx가 반환되면 같은 공개 GET만 기존 경로로 한 번 전달합니다. 호출자가 취소한 요청은 재전송하지 않습니다. 롤백은 웹에서 `KOIN_PUBLIC_API` 바인딩만 제거하고 재배포합니다.
+
 웹 게시글 상세는 Java v2의 인라인 HTML과 `static.koreatech.in`·`stage-static.koreatech.in`의 `/articles/content/board_<번호>/<파일>.txt` 본문 URL을 모두 처리합니다. 정적 본문은 웹 서버 함수가 쿠키 없이 조회하며 redirect·2 MiB 초과·20초 초과·HTML/텍스트 이외 MIME을 거부합니다. 두 형식 모두 같은 HTML 정제 정책으로 렌더링합니다.
 
 운영 `koreatech.in`과 stage `stage.koreatech.in`의 HTTP 요청과 비표준 HTTPS 포트 요청은 SSR·Java API 호출 전에 경로와 쿼리를 보존한 기본 HTTPS Origin(443)의 308로 이동합니다. 로컬 개발 서버의 `http://localhost:3000`은 그대로 사용합니다. Java API의 Origin 허용 목록을 우회하거나 웹 요청의 Origin을 임의로 바꾸지 않습니다.
