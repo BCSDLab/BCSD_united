@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { noticeBodyVersion } from '@koin/notice-source';
 import { traceOperation } from '@koin/telemetry/runtime';
+import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 
 import { getArticle, getHotArticles } from 'api/articles';
 import { isPublicNoticeBoard, type ArticleResponseWithNew, type HotArticle } from 'api/articles/entity';
-import { getNoticeCache } from 'api/articles/noticeCache.functions';
+import { getNoticeCache, type NoticeCacheRequest, refreshNoticeCache } from 'api/articles/noticeCache.functions';
 import type { NoticeCache } from 'api/articles/noticeCache.server';
+import { createNoticePollingOptions } from 'api/articles/noticePolling';
 import ArticlesPageLayout from 'components/Articles/ArticlesPage';
 import ArticleAiSummary from 'components/Articles/components/ArticleAiSummary';
 import ArticleContent from 'components/Articles/components/ArticleContent';
@@ -20,6 +22,7 @@ import { SSRLayout } from 'components/layout';
 import Seo from 'components/seo/Seo';
 import { loadPageData, validatePageInput } from 'utils/ssr/pageData';
 import { createPageLoader, definePageLoad } from 'utils/ssr/pageLoader';
+import { toKoreanCalendarDate } from 'utils/ts/calendar';
 import { ARTICLE_DETAIL_EDGE_CACHE_SECONDS, withStaticFetchRetry } from 'utils/ts/edgeCache';
 import { isNotFoundKoinError } from 'utils/ts/httpError';
 import { parseQueryId } from 'utils/ts/parseServerSideParams';
@@ -29,13 +32,21 @@ import styles from './notice-detail.module.scss';
 function ArticlesDetailPage({
   article,
   hotArticles,
-  noticeCache,
+  noticeCache: initialCache,
+  pendingNotice,
 }: {
   article: ArticleResponseWithNew;
   hotArticles?: HotArticle[];
   noticeCache: NoticeCache | null;
+  pendingNotice: NoticeCacheRequest | null;
 }) {
   const [language, setLanguage] = useState<NoticeLanguage>('ko');
+  // 조회수를 올리는 상세 API는 다시 호출하지 않고, 화면을 열 때마다 저장된 결과만 최대 20회 확인한다.
+  const [noticePollingOptions] = useState(createNoticePollingOptions);
+  const { data: refreshed } = useQuery(
+    noticePollingOptions(pendingNotice, initialCache, (request) => refreshNoticeCache({ data: request })),
+  );
+  const noticeCache = refreshed ?? initialCache;
   const english = language === 'en' ? noticeCache?.english : null;
   const isNotice = isPublicNoticeBoard(article.board_id);
   const showOriginalSummary =
@@ -63,7 +74,7 @@ function ArticlesDetailPage({
         isNew={article.isNew}
       />
       {showOriginalSummary ? (
-        <ArticleAiSummary articleId={article.id} aiSummary={article.ai_summary} />
+        <ArticleAiSummary articleId={article.id} aiSummary={article.ai_summary} awaitingNotice={!!pendingNotice} />
       ) : (
         summary && <NoticeSummary items={summary} language={english ? 'en' : 'ko'} />
       )}
@@ -86,7 +97,7 @@ const loadPage = definePageLoad(async ({ params }, cacheControl, serverRequest) 
 
   try {
     const article = await withStaticFetchRetry('article.detail', () => getArticle(id));
-    const [hotArticles, noticeCache] = await Promise.all([
+    const [hotArticles, notice] = await Promise.all([
       withStaticFetchRetry('article.hot', () => getHotArticles()).catch(() => []),
       isPublicNoticeBoard(article.board_id)
         ? noticeBodyVersion(article.content).then((bodyVersion) =>
@@ -113,13 +124,20 @@ const loadPage = definePageLoad(async ({ params }, cacheControl, serverRequest) 
       },
       (): ArticleResponseWithNew => ({
         ...article,
-        isNew: isNewArticle(article.registered_at, serverTime),
+        isNew: isNewArticle(article.registered_at, toKoreanCalendarDate(serverTime)),
       }),
     );
 
-    cacheControl.enablePublicCache(`public, s-maxage=${ARTICLE_DETAIL_EDGE_CACHE_SECONDS}, stale-while-revalidate=300`);
+    // 새 공지의 첫 조회가 요약·번역보다 빨라도 준비 중인 화면을 10분 동안 저장하지 않는다.
+    const noticeCache = notice?.cache ?? null;
+    const pendingNotice = articleWithNew.isNew && notice && !noticeCache?.english ? notice.data : null;
+    cacheControl.enablePublicCache(
+      pendingNotice
+        ? 'public, s-maxage=30'
+        : `public, s-maxage=${ARTICLE_DETAIL_EDGE_CACHE_SECONDS}, stale-while-revalidate=300`,
+    );
 
-    return { article: articleWithNew, hotArticles: hotArticles ?? [], noticeCache };
+    return { article: articleWithNew, hotArticles: hotArticles ?? [], noticeCache, pendingNotice };
   } catch (error) {
     if (isNotFoundKoinError(error)) {
       cacheControl.enablePublicCache(

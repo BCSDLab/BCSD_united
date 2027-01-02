@@ -1,5 +1,5 @@
 import { alertsFor, sendAlert } from './alerts.js';
-import { commitBoard, findCandidates, publish } from './delivery.js';
+import { commitBoard, enqueueCreated, findCandidates, publish } from './delivery.js';
 import { detailUrl, postVisibility } from './portal.js';
 import { article, attachment, listing, readHtml, Rejected } from './source.js';
 
@@ -74,11 +74,28 @@ export async function runBatch(context) {
     throw new Rejected('Production publication is not configured');
   }
   // One request chain per board. A failure cannot abandon another board mid-commit.
-  const results = await Promise.allSettled([5, 6, 7].map((id) => collect(context, id)));
+  /** @type {unknown[]} */
+  const failed = [];
+  /** @type {Promise<void>[]} */
+  const enqueues = [];
+  const results = await Promise.allSettled(
+    [5, 6, 7].map(async (id) => {
+      const result = await collect(context, id);
+      const { receipt, snapshot } = result;
+      if (env.MODE === 'production' && receipt?.created.length) {
+        // Attach the rejection handler immediately; a slow enqueue cannot hold up another board or the daily report.
+        enqueues.push(
+          run(`enqueue-${id}`, () => enqueueCreated(env, snapshot, receipt.created)).catch((error) => {
+            failed.push(error);
+          }),
+        );
+      }
+      return result;
+    }),
+  );
   const boards = [];
   /** @type {import('./delivery.js').Snapshot[]} */
   const snapshots = [];
-  const failed = [];
   for (const result of results) {
     if (result.status === 'rejected') {
       failed.push(result.reason);
@@ -117,11 +134,16 @@ export async function runBatch(context) {
     }
   }
   let publication = null;
-  if (env.MODE === 'production' && snapshots.length === 3) {
-    // Persist the completion time outside the POST retry. It is also the D1 idempotency key.
-    const finishedAt = await run('finished-at', async () => Date.now());
-    publication = await run('publish', () => publish(env, snapshots, finishedAt));
+  try {
+    if (env.MODE === 'production' && snapshots.length === 3) {
+      // Persist the completion time outside the POST retry. It is also the D1 idempotency key.
+      const finishedAt = await run('finished-at', async () => Date.now());
+      publication = await run('publish', () => publish(env, snapshots, finishedAt));
+    }
+  } catch (error) {
+    failed.unshift(error);
   }
+  await Promise.all(enqueues);
   if (failed.length) throw failed[0];
   return { mode: env.MODE, boards, publication };
 }

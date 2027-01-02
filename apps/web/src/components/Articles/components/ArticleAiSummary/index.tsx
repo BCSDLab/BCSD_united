@@ -12,13 +12,19 @@ import styles from './ArticleAiSummary.module.scss';
 interface ArticleAiSummaryProps {
   articleId: number;
   aiSummary: ArticleAiSummaryData;
+  awaitingNotice?: boolean;
 }
 
-export default function ArticleAiSummary({ articleId, aiSummary: initialAiSummary }: ArticleAiSummaryProps) {
+export default function ArticleAiSummary({
+  articleId,
+  aiSummary: initialAiSummary,
+  awaitingNotice,
+}: ArticleAiSummaryProps) {
   // 409로 글을 다시 받았으면 새 요약을 그려 번역문·아이콘과 원문 버전을 맞춘다
   const { data: refetchedArticle } = useQuery({ ...articleQueries.detail(String(articleId)), enabled: false });
   const aiSummary = refetchedArticle?.ai_summary ?? initialAiSummary;
   const isNonSuccessStatus = aiSummary.status !== 'SUCCESS';
+  const unavailableMessage = awaitingNotice ? '아직 요약이 준비되지 않았어요.' : '요약할 내용이 없어요.';
   const translation = useContentTranslation<{ items?: ArticleAiSummaryItem[] | null }>({
     resourceType: 'ARTICLE_SUMMARY',
     resourceId: articleId,
@@ -74,7 +80,7 @@ export default function ArticleAiSummary({ articleId, aiSummary: initialAiSummar
       )}
 
       {isNonSuccessStatus && (
-        <p className={styles.message}>{aiSummary.status === 'PENDING' ? '요약중...' : '요약할 내용이 없어요.'}</p>
+        <p className={styles.message}>{aiSummary.status === 'PENDING' ? '요약중...' : unavailableMessage}</p>
       )}
     </section>
   );

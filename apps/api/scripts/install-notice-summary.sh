@@ -18,9 +18,13 @@ umask 077
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
 cd "$HOME/.local/share/koin-notice-summary"
 if [[ ${1:-} == --status ]]; then exec "$HOME/.local/share/koin-stage-qa/bun" ./runner.mjs "$@"; fi
-lock=run.lock
-if [[ ${1:-} == --backfill ]]; then lock=backfill.lock; fi
-exec /usr/bin/flock -n "$lock" "$HOME/.local/share/koin-stage-qa/bun" ./runner.mjs "$@"
+# 18:30 발행은 먼저 시작한 개별 요약이 끝나기를 기다린다.
+case ${1:-} in
+  --notices) exec 9>run.lock; /usr/bin/flock -n 9 || exit 0 ;;
+  --backfill) exec 9>backfill.lock; /usr/bin/flock -n 9 ;;
+  *) exec 9>run.lock; /usr/bin/flock 9 ;;
+esac
+exec "$HOME/.local/share/koin-stage-qa/bun" ./runner.mjs "$@"
 RUN
 chmod 700 "$stage/run"
 read_crontab() {
@@ -37,7 +41,8 @@ read_crontab "$stage/current"
 awk '!/# koin-notice-summary$/' "$stage/current" > "$stage/next"
 # Rocky Desktop runs crond in KST. Do not change the timezone of other jobs in this crontab.
 [[ $(date +%z) == +0900 ]]
-echo '30 18 * * * $HOME/.local/share/koin-notice-summary/run > $HOME/.local/share/koin-notice-summary/last-run.log 2>&1 # koin-notice-summary' >> "$stage/next"
+echo '* * * * * $HOME/.local/share/koin-notice-summary/run --notices >> $HOME/.local/share/koin-notice-summary/updates.log 2>&1 # koin-notice-summary' >> "$stage/next"
+echo '30 18 * * * $HOME/.local/share/koin-notice-summary/run --daily > $HOME/.local/share/koin-notice-summary/last-run.log 2>&1 # koin-notice-summary' >> "$stage/next"
 echo '1 0 * * * $HOME/.local/share/koin-notice-summary/run --metrics > $HOME/.local/share/koin-notice-summary/metrics.log 2>&1 # koin-notice-summary' >> "$stage/next"
 mv -fT "$stage/runner.mjs" "$base/runner.mjs"
 mv -fT "$stage/run" "$base/run"

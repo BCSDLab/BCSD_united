@@ -12,6 +12,13 @@ const noticeRequest = z.object({
   bodyVersion: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
-export const getNoticeCache = createServerFn({ method: 'GET' })
+export type NoticeCacheRequest = z.infer<typeof noticeRequest>;
+
+export const refreshNoticeCache = createServerFn({ method: 'GET' })
   .validator(noticeRequest)
   .handler(({ data }) => readNoticeCache(env.DB, data));
+
+/** 첫 조회의 원문 식별자를 그대로 보관해 재확인할 때도 동일한 캐시만 읽는다. */
+export async function getNoticeCache({ data }: { data: NoticeCacheRequest }) {
+  return { data, cache: await refreshNoticeCache({ data }) };
+}
